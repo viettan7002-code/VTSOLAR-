@@ -19,6 +19,7 @@ private val Context.solarDataStore: DataStore<Preferences> by preferencesDataSto
 
 data class SolarUserPreferences(
     val keepScreenOn: Boolean = false,
+    val orangeGrayThemeEnabled: Boolean = true,
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
 )
@@ -28,6 +29,7 @@ class SolarPreferencesRepository(
 ) {
     private object Keys {
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val ORANGE_GRAY_THEME_ENABLED = booleanPreferencesKey("orange_gray_theme_enabled")
         val FAB_VERTICAL_FRACTION = floatPreferencesKey("fab_vertical_fraction")
         val FAB_ANCHORED_RIGHT = booleanPreferencesKey("fab_anchored_right")
     }
@@ -43,6 +45,7 @@ class SolarPreferencesRepository(
         .map { prefs ->
             SolarUserPreferences(
                 keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
+                orangeGrayThemeEnabled = prefs[Keys.ORANGE_GRAY_THEME_ENABLED] ?: true,
                 fabVerticalFraction = (prefs[Keys.FAB_VERTICAL_FRACTION] ?: 0.04f)
                     .coerceIn(0.02f, 0.88f),
                 fabAnchoredRight = prefs[Keys.FAB_ANCHORED_RIGHT] ?: true,
@@ -52,6 +55,12 @@ class SolarPreferencesRepository(
     suspend fun setKeepScreenOn(enabled: Boolean) {
         context.solarDataStore.edit { prefs ->
             prefs[Keys.KEEP_SCREEN_ON] = enabled
+        }
+    }
+
+    suspend fun setOrangeGrayThemeEnabled(enabled: Boolean) {
+        context.solarDataStore.edit { prefs ->
+            prefs[Keys.ORANGE_GRAY_THEME_ENABLED] = enabled
         }
     }
 

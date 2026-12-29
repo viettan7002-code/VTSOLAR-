@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
@@ -43,9 +42,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -97,78 +95,6 @@ fun TopEnergyProgressBar(
                             colors = listOf(EnergyOrange, EnergyOrangeLight),
                         ),
                     ),
-            )
-        }
-    }
-}
-
-@Composable
-fun PullToRefreshPill(
-    pullOffsetPx: Float,
-    triggerPx: Float,
-    isRefreshing: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val isVisible = isRefreshing || pullOffsetPx > 12f
-    val readyToTrigger = pullOffsetPx >= triggerPx
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (readyToTrigger) 180f else 0f,
-        label = "pull_arrow_rotation",
-    )
-
-    AnimatedVisibility(
-        visible = isVisible,
-        enter = fadeIn() + slideInVertically(initialOffsetY = { -it }),
-        exit = fadeOut() + slideOutVertically(targetOffsetY = { -it }),
-        modifier = modifier,
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .padding(top = 14.dp)
-                .neumorphicSurface(
-                    cornerRadius = 24.dp,
-                    surfaceColor = CementGrayBase,
-                    borderColor = EnergyOrange,
-                    borderWidth = 1.dp,
-                    shadowOffset = 4.dp,
-                    shadowBlur = 8.dp,
-                    isActiveGlow = isRefreshing || readyToTrigger,
-                )
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .testTag("pull_to_refresh_pill"),
-        ) {
-            if (isRefreshing) {
-                CircularProgressIndicator(
-                    color = EnergyOrangeLight,
-                    trackColor = EnergyOrangeSubtle,
-                    strokeWidth = 2.4.dp,
-                    modifier = Modifier.size(18.dp),
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Rounded.ArrowDownward,
-                    contentDescription = null,
-                    tint = if (readyToTrigger) EnergyOrangeLight else EnergyOrange,
-                    modifier = Modifier
-                        .size(18.dp)
-                        .rotate(arrowRotation),
-                )
-            }
-
-            Text(
-                text = stringResource(
-                    when {
-                        isRefreshing -> R.string.pull_to_refresh_loading
-                        readyToTrigger -> R.string.pull_to_refresh_release
-                        else -> R.string.pull_to_refresh_pull
-                    },
-                ),
-                style = MaterialTheme.typography.labelLarge,
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -453,7 +379,7 @@ fun ExitConfirmationDialog(
 @Composable
 private fun NeumorphicDialogButton(
     text: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    icon: ImageVector?,
     isPrimary: Boolean,
     testTag: String,
     onClick: () -> Unit,

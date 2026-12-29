@@ -23,6 +23,7 @@ data class MonitorUiState(
     val showExitDialog: Boolean = false,
     val isCapturingShare: Boolean = false,
     val keepScreenOn: Boolean = false,
+    val orangeGrayThemeEnabled: Boolean = true,
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
     val statusBannerMessage: String? = null,
@@ -43,6 +44,7 @@ class MonitorViewModel(
                 _uiState.update { state ->
                     state.copy(
                         keepScreenOn = prefs.keepScreenOn,
+                        orangeGrayThemeEnabled = prefs.orangeGrayThemeEnabled,
                         fabVerticalFraction = prefs.fabVerticalFraction,
                         fabAnchoredRight = prefs.fabAnchoredRight,
                     )
@@ -95,12 +97,13 @@ class MonitorViewModel(
         }
     }
 
-    fun onRefreshStarted() {
+    fun onRefreshStarted(message: String? = null) {
         _uiState.update {
             it.copy(
                 isRefreshing = true,
                 errorMessage = null,
                 loadingProgress = 18,
+                statusBannerMessage = message ?: it.statusBannerMessage,
             )
         }
     }
@@ -126,6 +129,22 @@ class MonitorViewModel(
         }
         viewModelScope.launch {
             preferencesRepository.setKeepScreenOn(nextValue)
+        }
+    }
+
+    fun toggleOrangeGrayTheme(
+        enabledMsg: String,
+        disabledMsg: String,
+    ) {
+        val nextValue = !_uiState.value.orangeGrayThemeEnabled
+        _uiState.update {
+            it.copy(
+                orangeGrayThemeEnabled = nextValue,
+                statusBannerMessage = if (nextValue) enabledMsg else disabledMsg,
+            )
+        }
+        viewModelScope.launch {
+            preferencesRepository.setOrangeGrayThemeEnabled(nextValue)
         }
     }
 

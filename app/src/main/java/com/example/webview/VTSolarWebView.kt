@@ -10,9 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.util.AttributeSet
-import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
@@ -25,7 +23,6 @@ import android.webkit.WebViewClient
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import com.example.R
-import kotlin.math.abs
 
 object SolarPortalConfig {
     const val HOME_URL = "https://manhquansolar.io.vn/"
@@ -33,8 +30,8 @@ object SolarPortalConfig {
 }
 
 /**
- * Custom WebView subclass supporting smooth, conflict-free Pull-to-Refresh when scrolled to top,
- * while preserving horizontal scrolling for solar charts and multi-touch pinch zoom.
+ * Dedicated WebView for Mạnh Quân Solar with native, uninterrupted scrolling for internal
+ * overflow-y scroll containers (no gesture swipe-to-refresh interception) and live CSS theme sync.
  */
 class VTSolarWebView @JvmOverloads constructor(
     context: Context,
@@ -42,88 +39,16 @@ class VTSolarWebView @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : WebView(context, attrs, defStyleAttr) {
 
-    var isRefreshBusy: Boolean = false
-    var onPullOffsetChanged: ((offsetPx: Float, triggerPx: Float) -> Unit)? = null
-    var onPullRefreshTriggered: (() -> Unit)? = null
+    @Volatile
+    var isOrangeGrayThemeEnabled: Boolean = true
 
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private val density = resources.displayMetrics.density
-    private val triggerThresholdPx = 84f * density
-    private val maxPullPx = 148f * density
-
-    private var downX = 0f
-    private var downY = 0f
-    private var isTrackingPull = false
-    private var currentPullPx = 0f
-
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.pointerCount > 1) {
-            if (isTrackingPull) {
-                resetPull()
-            }
-            return super.onTouchEvent(event)
+    fun syncInjectedTheme(enabled: Boolean) {
+        isOrangeGrayThemeEnabled = enabled
+        if (enabled) {
+            SolarThemeInjector.applyTheme(this)
+        } else {
+            SolarThemeInjector.removeTheme(this)
         }
-
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = event.x
-                downY = event.y
-                isTrackingPull = false
-                currentPullPx = 0f
-            }
-
-            MotionEvent.ACTION_MOVE -> {
-                val dx = event.x - downX
-                val dy = event.y - downY
-
-                if (!isTrackingPull) {
-                    val atTop = scrollY <= 0
-                    val isVerticalDownPull = dy > touchSlop && dy > abs(dx) * 1.35f
-                    if (atTop && isVerticalDownPull && !isRefreshBusy) {
-                        isTrackingPull = true
-                        downY = event.y
-                        // Send cancel to WebView content so links/cards don't stay pressed
-                        val cancelEvent = MotionEvent.obtain(event).apply {
-                            action = MotionEvent.ACTION_CANCEL
-                        }
-                        super.onTouchEvent(cancelEvent)
-                        cancelEvent.recycle()
-                        return true
-                    }
-                } else {
-                    val rawPull = (event.y - downY).coerceAtLeast(0f)
-                    if (rawPull <= 0f) {
-                        resetPull()
-                        return super.onTouchEvent(event)
-                    }
-                    // Smooth rubber-band damping
-                    val damped = (rawPull * 0.48f).coerceAtMost(maxPullPx)
-                    currentPullPx = damped
-                    onPullOffsetChanged?.invoke(damped, triggerThresholdPx)
-                    return true
-                }
-            }
-
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (isTrackingPull) {
-                    val shouldTrigger = currentPullPx >= triggerThresholdPx && !isRefreshBusy
-                    resetPull()
-                    if (shouldTrigger) {
-                        onPullRefreshTriggered?.invoke()
-                    }
-                    return true
-                }
-            }
-        }
-
-        return super.onTouchEvent(event)
-    }
-
-    private fun resetPull() {
-        isTrackingPull = false
-        currentPullPx = 0f
-        onPullOffsetChanged?.invoke(0f, triggerThresholdPx)
     }
 }
 
@@ -206,9 +131,21 @@ fun VTSolarWebView.configureForManhQuanSolar(
             )
         }
 
+        override fun onPageCommitVisible(view: WebView, url: String?) {
+            super.onPageCommitVisible(view, url)
+            if (isOrangeGrayThemeEnabled) {
+                SolarThemeInjector.applyTheme(view)
+            }
+        }
+
         override fun onPageFinished(view: WebView, url: String?) {
             super.onPageFinished(view, url)
             CookieManager.getInstance().flush()
+            if (isOrangeGrayThemeEnabled) {
+                SolarThemeInjector.applyTheme(view)
+            } else {
+                SolarThemeInjector.removeTheme(view)
+            }
             callbacks.onPageFinished(
                 url = url ?: SolarPortalConfig.HOME_URL,
                 title = view.title,
@@ -311,7 +248,6 @@ private fun handleSafeDownload(
 
     val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
 
-    // On Android 10+ (API 29+), DownloadManager writes to public Downloads without storage permissions.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
         try {
             val request = DownloadManager.Request(uri).apply {
@@ -341,7 +277,6 @@ private fun handleSafeDownload(
         }
     }
 
-    // Zero-permission fallback for older APIs or restricted downloads
     callbacks.onStatusMessage(context.getString(R.string.download_fallback_browser))
     openExternalUriSafely(context, uri, callbacks)
 }

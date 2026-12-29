@@ -17,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,7 +35,6 @@ import com.example.ui.components.ExitConfirmationDialog
 import com.example.ui.components.InitialLoadingOverlay
 import com.example.ui.components.NeumorphicStatusToast
 import com.example.ui.components.OfflineErrorOverlay
-import com.example.ui.components.PullToRefreshPill
 import com.example.ui.components.QuickControlOverlay
 import com.example.ui.components.TopEnergyProgressBar
 import com.example.ui.theme.CementGrayBase
@@ -62,8 +60,6 @@ fun SolarMonitorScreen(
     val coroutineScope = rememberCoroutineScope()
 
     var webViewRef by remember { mutableStateOf<VTSolarWebView?>(null) }
-    var pullOffsetPx by remember { mutableFloatStateOf(0f) }
-    var pullTriggerPx by remember { mutableFloatStateOf(200f) }
     var pendingFileChooserCallback by remember {
         mutableStateOf<ValueCallback<Array<Uri>>?>(null)
     }
@@ -111,17 +107,17 @@ fun SolarMonitorScreen(
         }
     }
 
+    // Live-toggle Cement Gray Neumorphism + Energy Orange CSS injection in WebView
+    LaunchedEffect(uiState.orangeGrayThemeEnabled, webViewRef) {
+        webViewRef?.syncInjectedTheme(uiState.orangeGrayThemeEnabled)
+    }
+
     // Auto-dismiss status toast after a short delay
     LaunchedEffect(uiState.statusBannerMessage) {
         if (uiState.statusBannerMessage != null) {
             delay(2600L)
             viewModel.clearStatusMessage()
         }
-    }
-
-    // Sync refresh busy state to custom WebView pull detector
-    LaunchedEffect(uiState.isRefreshing, webViewRef) {
-        webViewRef?.isRefreshBusy = uiState.isRefreshing
     }
 
     // Physical / gesture back navigation: collapse menu -> WebView history -> Exit confirmation
@@ -176,7 +172,7 @@ fun SolarMonitorScreen(
 
     fun triggerRefresh() {
         val wv = webViewRef ?: return
-        viewModel.onRefreshStarted()
+        viewModel.onRefreshStarted(context.getString(R.string.status_refreshing))
         flushPersistentCookies()
         if (wv.url.isNullOrBlank() || wv.url == "about:blank") {
             wv.loadUrl(SolarPortalConfig.HOME_URL)
@@ -220,7 +216,7 @@ fun SolarMonitorScreen(
             .navigationBarsPadding()
             .testTag("solar_monitor_root"),
     ) {
-        // Primary Fullscreen WebView for Mạnh Quân Solar
+        // Primary Fullscreen WebView for Mạnh Quân Solar (native uninterrupted scrolling)
         AndroidView(
             factory = { viewContext ->
                 VTSolarWebView(viewContext).apply {
@@ -228,22 +224,14 @@ fun SolarMonitorScreen(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     )
+                    isOrangeGrayThemeEnabled = uiState.orangeGrayThemeEnabled
                     configureForManhQuanSolar(callbacks = webCallbacks)
-                    onPullOffsetChanged = { offset, trigger ->
-                        pullOffsetPx = offset
-                        pullTriggerPx = trigger
-                    }
-                    onPullRefreshTriggered = {
-                        triggerRefresh()
-                    }
                     loadUrl(SolarPortalConfig.HOME_URL)
                     webViewRef = this
                 }
             },
             onRelease = { webView ->
                 flushPersistentCookies()
-                webView.onPullOffsetChanged = null
-                webView.onPullRefreshTriggered = null
                 webView.stopLoading()
                 webView.destroy()
                 if (webViewRef === webView) {
@@ -261,14 +249,6 @@ fun SolarMonitorScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
-        // Neumorphic Pull-to-Refresh Indicator Pill
-        PullToRefreshPill(
-            pullOffsetPx = pullOffsetPx,
-            triggerPx = pullTriggerPx,
-            isRefreshing = uiState.isRefreshing,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
-
         // Offline / Network Error State Overlay
         val errorMsg = uiState.errorMessage
         if (errorMsg != null) {
@@ -282,11 +262,13 @@ fun SolarMonitorScreen(
         // First-launch VTSOLAR Splash Loading Overlay
         InitialLoadingOverlay(visible = uiState.isInitialLoad && errorMsg == null)
 
-        // Compact Draggable Neumorphic FAB & 4-Action Quick Menu (hidden while snapping screenshot)
+        // Draggable Control Dock (1-Tap Refresh Button + Menu FAB) & Quick Menu
         if (!uiState.isCapturingShare) {
             QuickControlOverlay(
                 isExpanded = uiState.isMenuExpanded,
+                isRefreshing = uiState.isRefreshing,
                 keepScreenOn = uiState.keepScreenOn,
+                orangeGrayThemeEnabled = uiState.orangeGrayThemeEnabled,
                 fabVerticalFraction = uiState.fabVerticalFraction,
                 fabAnchoredRight = uiState.fabAnchoredRight,
                 onToggleMenu = { viewModel.toggleMenu() },
@@ -300,6 +282,12 @@ fun SolarMonitorScreen(
                     viewModel.toggleKeepScreenOn(
                         activeMsg = context.getString(R.string.status_keep_screen_on_active),
                         inactiveMsg = context.getString(R.string.status_keep_screen_on_inactive),
+                    )
+                },
+                onToggleOrangeGrayTheme = {
+                    viewModel.toggleOrangeGrayTheme(
+                        enabledMsg = context.getString(R.string.status_orange_gray_theme_enabled),
+                        disabledMsg = context.getString(R.string.status_orange_gray_theme_disabled),
                     )
                 },
                 onCaptureAndShare = { triggerCaptureAndShare() },

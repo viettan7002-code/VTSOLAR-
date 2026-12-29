@@ -16,8 +16,8 @@ android {
     applicationId = "com.vtsolar.monitor"
     minSdk = 24
     targetSdk = 37
-    versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.coerceAtLeast(1) ?: 1
-    versionName = "1.0.${System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.coerceAtLeast(0) ?: 0}"
+    versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.coerceAtLeast(1) ?: 2
+    versionName = "1.1.${System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.coerceAtLeast(0) ?: 0}"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

@@ -5,14 +5,19 @@
     <!-- Quick Menu & FAB -->
     <string name="cd_quick_menu_toggle">Mở bảng điều khiển nhanh VTSOLAR</string>
     <string name="cd_quick_menu_close">Thu gọn bảng điều khiển nhanh</string>
+    <string name="cd_quick_refresh_fab">Làm mới dữ liệu ngay lập tức</string>
     <string name="cd_drag_handle">Kéo để di chuyển nút điều khiển</string>
     <string name="quick_menu_title">Điều khiển nhanh</string>
     <string name="action_refresh">Làm mới</string>
     <string name="action_home">Trang chủ</string>
     <string name="action_keep_screen_on">Giữ sáng</string>
+    <string name="action_orange_gray_theme">Giao diện Cam-Xám</string>
     <string name="action_capture_share">Chụp &amp; Chia sẻ</string>
     <string name="status_keep_screen_on_active">Đang bật giữ sáng màn hình</string>
     <string name="status_keep_screen_on_inactive">Đã tắt giữ sáng màn hình</string>
+    <string name="status_orange_gray_theme_enabled">Đã bật giao diện Xám xi măng viền cam</string>
+    <string name="status_orange_gray_theme_disabled">Đã chuyển về giao diện gốc của web</string>
+    <string name="status_refreshing">Đang làm mới thông số điện mặt trời…</string>
 
     <!-- Pull to Refresh & Loading -->
     <string name="pull_to_refresh_pull">Kéo xuống để làm mới dữ liệu</string>

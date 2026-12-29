@@ -1,0 +1,172 @@
+package com.example.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.SolarPreferencesRepository
+import com.example.webview.SolarPortalConfig
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class MonitorUiState(
+    val currentUrl: String = SolarPortalConfig.HOME_URL,
+    val pageTitle: String = "VTSOLAR",
+    val isInitialLoad: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val loadingProgress: Int = 0,
+    val canGoBack: Boolean = false,
+    val errorMessage: String? = null,
+    val isMenuExpanded: Boolean = false,
+    val showExitDialog: Boolean = false,
+    val isCapturingShare: Boolean = false,
+    val keepScreenOn: Boolean = false,
+    val fabVerticalFraction: Float = 0.04f,
+    val fabAnchoredRight: Boolean = true,
+    val statusBannerMessage: String? = null,
+)
+
+class MonitorViewModel(
+    application: Application,
+) : AndroidViewModel(application) {
+
+    private val preferencesRepository = SolarPreferencesRepository(application)
+
+    private val _uiState = MutableStateFlow(MonitorUiState())
+    val uiState: StateFlow<MonitorUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            preferencesRepository.preferencesFlow.collect { prefs ->
+                _uiState.update { state ->
+                    state.copy(
+                        keepScreenOn = prefs.keepScreenOn,
+                        fabVerticalFraction = prefs.fabVerticalFraction,
+                        fabAnchoredRight = prefs.fabAnchoredRight,
+                    )
+                }
+            }
+        }
+    }
+
+    fun onPageStarted(url: String, canGoBack: Boolean) {
+        _uiState.update {
+            it.copy(
+                currentUrl = url,
+                canGoBack = canGoBack,
+                errorMessage = null,
+                loadingProgress = it.loadingProgress.coerceAtLeast(12),
+            )
+        }
+    }
+
+    fun onProgressChanged(progress: Int) {
+        _uiState.update {
+            it.copy(
+                loadingProgress = progress.coerceIn(0, 100),
+                isInitialLoad = if (progress >= 85) false else it.isInitialLoad,
+            )
+        }
+    }
+
+    fun onPageFinished(url: String, title: String?, canGoBack: Boolean) {
+        _uiState.update {
+            it.copy(
+                currentUrl = url,
+                pageTitle = title?.takeIf { t -> t.isNotBlank() } ?: "VTSOLAR",
+                canGoBack = canGoBack,
+                isInitialLoad = false,
+                isRefreshing = false,
+                loadingProgress = 100,
+            )
+        }
+    }
+
+    fun onMainFrameError(description: String) {
+        _uiState.update {
+            it.copy(
+                isInitialLoad = false,
+                isRefreshing = false,
+                loadingProgress = 0,
+                errorMessage = description.ifBlank { "Lỗi kết nối mạng" },
+            )
+        }
+    }
+
+    fun onRefreshStarted() {
+        _uiState.update {
+            it.copy(
+                isRefreshing = true,
+                errorMessage = null,
+                loadingProgress = 18,
+            )
+        }
+    }
+
+    fun toggleMenu() {
+        _uiState.update { it.copy(isMenuExpanded = !it.isMenuExpanded) }
+    }
+
+    fun closeMenu() {
+        _uiState.update { it.copy(isMenuExpanded = false) }
+    }
+
+    fun toggleKeepScreenOn(
+        activeMsg: String,
+        inactiveMsg: String,
+    ) {
+        val nextValue = !_uiState.value.keepScreenOn
+        _uiState.update {
+            it.copy(
+                keepScreenOn = nextValue,
+                statusBannerMessage = if (nextValue) activeMsg else inactiveMsg,
+            )
+        }
+        viewModelScope.launch {
+            preferencesRepository.setKeepScreenOn(nextValue)
+        }
+    }
+
+    fun updateFabPosition(
+        verticalFraction: Float,
+        anchoredRight: Boolean,
+    ) {
+        val clamped = verticalFraction.coerceIn(0.02f, 0.88f)
+        _uiState.update {
+            it.copy(
+                fabVerticalFraction = clamped,
+                fabAnchoredRight = anchoredRight,
+            )
+        }
+        viewModelScope.launch {
+            preferencesRepository.saveFabPosition(clamped, anchoredRight)
+        }
+    }
+
+    fun setCapturingShare(capturing: Boolean) {
+        _uiState.update {
+            it.copy(
+                isCapturingShare = capturing,
+                isMenuExpanded = if (capturing) false else it.isMenuExpanded,
+            )
+        }
+    }
+
+    fun showExitConfirmation() {
+        _uiState.update { it.copy(showExitDialog = true, isMenuExpanded = false) }
+    }
+
+    fun dismissExitConfirmation() {
+        _uiState.update { it.copy(showExitDialog = false) }
+    }
+
+    fun showStatusMessage(message: String) {
+        _uiState.update { it.copy(statusBannerMessage = message) }
+    }
+
+    fun clearStatusMessage() {
+        _uiState.update { it.copy(statusBannerMessage = null) }
+    }
+}

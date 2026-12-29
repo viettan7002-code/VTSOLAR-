@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Dark Cement Gray Base with Subtle Diagonal 3D Lighting -->
+    <path android:pathData="M0,0h108v108h-108z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="108"
+                android:endY="108"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear">
+                <item android:color="#2E3137" android:offset="0.0" />
+                <item android:color="#25272B" android:offset="0.52" />
+                <item android:color="#1C1E22" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Neumorphic Outer Dark Shadow (Bottom-Right) -->
+    <path
+        android:fillColor="#99141619"
+        android:pathData="M31,26 L83,26 C87.4,26 91,29.6 91,34 L91,86 C91,90.4 87.4,94 83,94 L31,94 C26.6,94 23,90.4 23,86 L23,34 C23,29.6 26.6,26 31,26 Z" />
+
+    <!-- Neumorphic Outer Light Highlight (Top-Left) -->
+    <path
+        android:fillColor="#553A3D42"
+        android:pathData="M25,18 L77,18 C81.4,18 85,21.6 85,26 L85,78 C85,82.4 81.4,86 77,86 L25,86 C20.6,86 17,82.4 17,78 L17,26 C17,21.6 20.6,18 25,18 Z" />
+
+    <!-- Raised Embossed Cement Plate -->
+    <path
+        android:pathData="M28,22 L80,22 C83.3,22 86,24.7 86,28 L86,80 C86,83.3 83.3,86 80,86 L28,86 C24.7,86 22,83.3 22,80 L22,28 C22,24.7 24.7,22 28,22 Z"
+        android:strokeWidth="1.2"
+        android:strokeColor="#44FF6B00">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="86"
+                android:endY="86"
+                android:startX="22"
+                android:startY="22"
+                android:type="linear">
+                <item android:color="#2C2F35" android:offset="0.0" />
+                <item android:color="#25272B" android:offset="0.55" />
+                <item android:color="#1F2125" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Subtle Top-Left Specular Bevel -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M23.5,79 L23.5,28 C23.5,25.5 25.5,23.5 28,23.5 L79,23.5"
+        android:strokeWidth="0.9"
+        android:strokeColor="#553A3D42" />
+</vector>

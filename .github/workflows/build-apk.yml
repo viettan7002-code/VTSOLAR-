@@ -1,0 +1,81 @@
+name: Build VTSOLAR Release APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    name: Build Signed VTSOLAR APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Release Keystore (Fixed Signature for In-Place Updates)
+        env:
+          SECRET_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KEYSTORE_FILE="${GITHUB_WORKSPACE}/my-upload-key.jks"
+          if [ -n "$SECRET_KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
+            echo "Using fixed production keystore from GitHub Secrets."
+            echo "$SECRET_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "::warning::GitHub Secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) chưa được thiết lập. Tạo keystore tạm cho lần build này."
+            echo "Để cài đè bản cập nhật APK mới mà không mất đăng nhập, hãy tạo keystore cố định 1 lần duy nhất:"
+            echo "  keytool -genkey -v -keystore vtsolar-release.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000"
+            echo "  base64 -w 0 vtsolar-release.jks"
+            echo "Sau đó thêm 3 GitHub Secrets: KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD."
+            FALLBACK_PASS="vtsolar_temp_keystore_pass"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE_FILE" \
+              -alias upload \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -storepass "$FALLBACK_PASS" \
+              -keypass "$FALLBACK_PASS" \
+              -dname "CN=VTSOLAR, OU=Monitor, O=VTSOLAR, L=Hanoi, ST=VN, C=VN"
+            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+            echo "STORE_PASSWORD=$FALLBACK_PASS" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$FALLBACK_PASS" >> "$GITHUB_ENV"
+          fi
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build Release APK (Auto versionCode = github.run_number)
+        env:
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Prepare versioned APK output
+        run: |
+          mkdir -p release-apk
+          APK_SOURCE=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          cp "$APK_SOURCE" "release-apk/VTSOLAR-v1.0.${{ github.run_number }}.apk"
+
+      - name: Upload VTSOLAR APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VTSOLAR-APK-build-${{ github.run_number }}
+          path: release-apk/VTSOLAR-v1.0.${{ github.run_number }}.apk
+          retention-days: 30

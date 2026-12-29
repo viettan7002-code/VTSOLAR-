@@ -1,0 +1,45 @@
+<resources>
+    <string name="app_name">VTSOLAR</string>
+    <string name="app_subtitle">Mạnh Quân Solar Monitor</string>
+
+    <!-- Quick Menu & FAB -->
+    <string name="cd_quick_menu_toggle">Mở bảng điều khiển nhanh VTSOLAR</string>
+    <string name="cd_quick_menu_close">Thu gọn bảng điều khiển nhanh</string>
+    <string name="cd_drag_handle">Kéo để di chuyển nút điều khiển</string>
+    <string name="quick_menu_title">Điều khiển nhanh</string>
+    <string name="action_refresh">Làm mới</string>
+    <string name="action_home">Trang chủ</string>
+    <string name="action_keep_screen_on">Giữ sáng</string>
+    <string name="action_capture_share">Chụp &amp; Chia sẻ</string>
+    <string name="status_keep_screen_on_active">Đang bật giữ sáng màn hình</string>
+    <string name="status_keep_screen_on_inactive">Đã tắt giữ sáng màn hình</string>
+
+    <!-- Pull to Refresh & Loading -->
+    <string name="pull_to_refresh_pull">Kéo xuống để làm mới dữ liệu</string>
+    <string name="pull_to_refresh_release">Thả tay để cập nhật công suất</string>
+    <string name="pull_to_refresh_loading">Đang cập nhật thông số…</string>
+    <string name="initial_loading_title">VTSOLAR</string>
+    <string name="initial_loading_subtitle">Đang kết nối hệ thống Mạnh Quân Solar…</string>
+
+    <!-- Offline / Error Overlay -->
+    <string name="error_title">Không thể kết nối máy chủ</string>
+    <string name="error_description">Vui lòng kiểm tra kết nối mạng Wi-Fi hoặc 4G/5G và thử tải lại dữ liệu điện mặt trời.</string>
+    <string name="error_retry_button">Thử kết nối lại</string>
+    <string name="error_go_home_button">Về trang chủ</string>
+
+    <!-- Exit Dialog -->
+    <string name="exit_dialog_title">Thoát VTSOLAR?</string>
+    <string name="exit_dialog_message">Phiên đăng nhập Mạnh Quân Solar của bạn đã được lưu tự động. Bạn có muốn đóng ứng dụng ngay bây giờ không?</string>
+    <string name="exit_dialog_cancel">Ở lại</string>
+    <string name="exit_dialog_confirm">Thoát ứng dụng</string>
+
+    <!-- Share & Download Notifications -->
+    <string name="share_chooser_title">Chia sẻ thông số VTSOLAR qua</string>
+    <string name="share_caption">Thông số giám sát điện năng lượng mặt trời VTSOLAR</string>
+    <string name="share_error">Không thể chụp ảnh màn hình lúc này. Vui lòng thử lại.</string>
+    <string name="download_started">Đang tải xuống tệp: %1$s</string>
+    <string name="download_fallback_browser">Đang mở liên kết tải xuống trong trình duyệt…</string>
+    <string name="external_link_error">Không tìm thấy ứng dụng phù hợp để mở liên kết này.</string>
+    <string name="cd_solar_emblem">Biểu tượng năng lượng mặt trời VTSOLAR</string>
+    <string name="cd_offline_icon">Biểu tượng mất kết nối mạng</string>
+</resources>

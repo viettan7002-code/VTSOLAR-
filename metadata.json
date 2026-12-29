@@ -1,0 +1,6 @@
+{
+  "name": "VTSOLAR",
+  "description": "Ứng dụng giám sát điện năng lượng mặt trời Mạnh Quân Solar với giao diện Neumorphism xám xi măng viền cam.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

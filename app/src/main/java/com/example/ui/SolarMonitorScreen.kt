@@ -37,7 +37,9 @@ import com.example.ui.components.NeumorphicStatusToast
 import com.example.ui.components.OfflineErrorOverlay
 import com.example.ui.components.QuickControlOverlay
 import com.example.ui.components.TopEnergyProgressBar
+import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.theme.CementGrayBase
+import com.example.util.AppUpdateChecker
 import com.example.util.ScreenshotShareHelper
 import com.example.webview.SolarPortalConfig
 import com.example.webview.SolarWebViewCallbacks
@@ -115,7 +117,7 @@ fun SolarMonitorScreen(
     // Auto-dismiss status toast after a short delay
     LaunchedEffect(uiState.statusBannerMessage) {
         if (uiState.statusBannerMessage != null) {
-            delay(2600L)
+            delay(2800L)
             viewModel.clearStatusMessage()
         }
     }
@@ -194,7 +196,6 @@ fun SolarMonitorScreen(
 
         viewModel.setCapturingShare(true)
         coroutineScope.launch {
-            // Allow the Quick Menu collapse animation to finish so screenshot shows clean telemetry
             delay(220L)
             val success = ScreenshotShareHelper.captureAndShare(
                 activity = currentActivity,
@@ -262,13 +263,13 @@ fun SolarMonitorScreen(
         // First-launch VTSOLAR Splash Loading Overlay
         InitialLoadingOverlay(visible = uiState.isInitialLoad && errorMsg == null)
 
-        // Draggable Control Dock (1-Tap Refresh Button + Menu FAB) & Quick Menu
+        // Single Compact Draggable Neumorphic FAB & Settings Menu
         if (!uiState.isCapturingShare) {
             QuickControlOverlay(
                 isExpanded = uiState.isMenuExpanded,
-                isRefreshing = uiState.isRefreshing,
                 keepScreenOn = uiState.keepScreenOn,
                 orangeGrayThemeEnabled = uiState.orangeGrayThemeEnabled,
+                isCheckingUpdate = uiState.isCheckingUpdate,
                 fabVerticalFraction = uiState.fabVerticalFraction,
                 fabAnchoredRight = uiState.fabAnchoredRight,
                 onToggleMenu = { viewModel.toggleMenu() },
@@ -291,6 +292,13 @@ fun SolarMonitorScreen(
                     )
                 },
                 onCaptureAndShare = { triggerCaptureAndShare() },
+                onCheckUpdate = {
+                    viewModel.checkForUpdates(
+                        upToDateMsg = context.getString(R.string.update_up_to_date),
+                        notFoundMsg = context.getString(R.string.update_error_not_found),
+                        networkErrorMsg = context.getString(R.string.update_error_network),
+                    )
+                },
             )
         }
 
@@ -299,6 +307,27 @@ fun SolarMonitorScreen(
             message = uiState.statusBannerMessage,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+
+        // GitHub Releases Update Available Dialog
+        val updateInfo = uiState.availableUpdate
+        if (updateInfo != null) {
+            UpdateAvailableDialog(
+                updateInfo = updateInfo,
+                onDismiss = { viewModel.dismissUpdateDialog() },
+                onDownloadUpdate = {
+                    viewModel.dismissUpdateDialog()
+                    val opened = AppUpdateChecker.openReleaseInBrowser(
+                        context = context,
+                        url = updateInfo.downloadUrl,
+                    )
+                    viewModel.showStatusMessage(
+                        context.getString(
+                            if (opened) R.string.update_open_browser_hint else R.string.external_link_error,
+                        ),
+                    )
+                },
+            )
+        }
 
         // Exit Confirmation Dialog
         if (uiState.showExitDialog) {

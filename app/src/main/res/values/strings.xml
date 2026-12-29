@@ -2,31 +2,43 @@
     <string name="app_name">VTSOLAR</string>
     <string name="app_subtitle">Mạnh Quân Solar Monitor</string>
 
-    <!-- Quick Menu & FAB -->
-    <string name="cd_quick_menu_toggle">Mở bảng điều khiển nhanh VTSOLAR</string>
-    <string name="cd_quick_menu_close">Thu gọn bảng điều khiển nhanh</string>
-    <string name="cd_quick_refresh_fab">Làm mới dữ liệu ngay lập tức</string>
-    <string name="cd_drag_handle">Kéo để di chuyển nút điều khiển</string>
-    <string name="quick_menu_title">Điều khiển nhanh</string>
-    <string name="action_refresh">Làm mới</string>
+    <!-- Quick Settings Menu & Single FAB -->
+    <string name="cd_quick_menu_toggle">Mở bảng cài đặt nhanh VTSOLAR</string>
+    <string name="cd_quick_menu_close">Thu gọn bảng cài đặt nhanh</string>
+    <string name="quick_menu_title">Menu Cài đặt</string>
+    <string name="action_refresh">Làm mới trang</string>
     <string name="action_home">Trang chủ</string>
     <string name="action_keep_screen_on">Giữ sáng</string>
     <string name="action_orange_gray_theme">Giao diện Cam-Xám</string>
     <string name="action_capture_share">Chụp &amp; Chia sẻ</string>
+    <string name="action_check_update">Kiểm tra cập nhật</string>
+    <string name="action_checking_update">Đang kiểm tra cập nhật…</string>
+
+    <!-- Footer Credits -->
+    <string name="footer_developer">Phát triển bởi: Tân Nguyễn</string>
+    <string name="footer_app_version">Ứng dụng: VTSOLAR v%1$s</string>
+
+    <!-- Status Messages -->
     <string name="status_keep_screen_on_active">Đang bật giữ sáng màn hình</string>
     <string name="status_keep_screen_on_inactive">Đã tắt giữ sáng màn hình</string>
     <string name="status_orange_gray_theme_enabled">Đã bật giao diện Xám xi măng viền cam</string>
     <string name="status_orange_gray_theme_disabled">Đã chuyển về giao diện gốc của web</string>
     <string name="status_refreshing">Đang làm mới thông số điện mặt trời…</string>
 
-    <!-- Pull to Refresh & Loading -->
-    <string name="pull_to_refresh_pull">Kéo xuống để làm mới dữ liệu</string>
-    <string name="pull_to_refresh_release">Thả tay để cập nhật công suất</string>
-    <string name="pull_to_refresh_loading">Đang cập nhật thông số…</string>
+    <!-- Update Checker Dialog & Messages -->
+    <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
+    <string name="update_available_title">Có phiên bản mới: %1$s</string>
+    <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
+    <string name="update_default_notes">Cải thiện hiệu năng, đồng bộ giao diện Xám xi măng viền cam và tối ưu trải nghiệm giám sát điện mặt trời.</string>
+    <string name="update_action_later">Để sau</string>
+    <string name="update_action_download">Tải bản cập nhật</string>
+    <string name="update_open_browser_hint">Đang mở liên kết tải bản cập nhật trong trình duyệt…</string>
+    <string name="update_error_not_found">Chưa tìm thấy bản phát hành nào trên GitHub Releases.</string>
+    <string name="update_error_network">Không thể kết nối GitHub để kiểm tra cập nhật. Vui lòng thử lại.</string>
+
+    <!-- Loading & Error Overlays -->
     <string name="initial_loading_title">VTSOLAR</string>
     <string name="initial_loading_subtitle">Đang kết nối hệ thống Mạnh Quân Solar…</string>
-
-    <!-- Offline / Error Overlay -->
     <string name="error_title">Không thể kết nối máy chủ</string>
     <string name="error_description">Vui lòng kiểm tra kết nối mạng Wi-Fi hoặc 4G/5G và thử tải lại dữ liệu điện mặt trời.</string>
     <string name="error_retry_button">Thử kết nối lại</string>

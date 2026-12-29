@@ -1,15 +1,9 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -27,14 +21,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.rounded.Bolt
@@ -44,7 +41,9 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -62,7 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -73,9 +71,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.R
 import com.example.ui.theme.CementGrayBase
 import com.example.ui.theme.CementGrayDark
@@ -93,9 +93,9 @@ import kotlin.math.roundToInt
 @Composable
 fun QuickControlOverlay(
     isExpanded: Boolean,
-    isRefreshing: Boolean,
     keepScreenOn: Boolean,
     orangeGrayThemeEnabled: Boolean,
+    isCheckingUpdate: Boolean,
     fabVerticalFraction: Float,
     fabAnchoredRight: Boolean,
     onToggleMenu: () -> Unit,
@@ -106,6 +106,7 @@ fun QuickControlOverlay(
     onToggleKeepScreenOn: () -> Unit,
     onToggleOrangeGrayTheme: () -> Unit,
     onCaptureAndShare: () -> Unit,
+    onCheckUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -114,22 +115,16 @@ fun QuickControlOverlay(
         val containerWidthPx = with(density) { maxWidth.toPx() }
         val containerHeightPx = with(density) { maxHeight.toPx() }
 
-        val refreshButtonSizeDp = 48.dp
-        val menuButtonSizeDp = 50.dp
-        val buttonGapDp = 8.dp
-        val dockWidthDp = refreshButtonSizeDp + buttonGapDp + menuButtonSizeDp
-        val dockHeightDp = menuButtonSizeDp
-
-        val dockWidthPx = with(density) { dockWidthDp.toPx() }
-        val dockHeightPx = with(density) { dockHeightDp.toPx() }
+        val fabSizeDp = 50.dp
+        val fabSizePx = with(density) { fabSizeDp.toPx() }
         val edgeMarginPx = with(density) { 12.dp.toPx() }
         val topMarginPx = with(density) { 10.dp.toPx() }
         val bottomMarginPx = with(density) { 16.dp.toPx() }
 
         val minX = edgeMarginPx
-        val maxX = (containerWidthPx - dockWidthPx - edgeMarginPx).coerceAtLeast(minX)
+        val maxX = (containerWidthPx - fabSizePx - edgeMarginPx).coerceAtLeast(minX)
         val minY = topMarginPx
-        val maxY = (containerHeightPx - dockHeightPx - bottomMarginPx).coerceAtLeast(minY)
+        val maxY = (containerHeightPx - fabSizePx - bottomMarginPx).coerceAtLeast(minY)
         val verticalSpan = (maxY - minY).coerceAtLeast(1f)
 
         var isDragging by remember { mutableStateOf(false) }
@@ -152,7 +147,7 @@ fun QuickControlOverlay(
                 dampingRatio = Spring.DampingRatioMediumBouncy,
                 stiffness = Spring.StiffnessMediumLow,
             ),
-            label = "fab_dock_x",
+            label = "single_fab_x",
         )
         val animatedY by animateFloatAsState(
             targetValue = targetY,
@@ -160,13 +155,13 @@ fun QuickControlOverlay(
                 dampingRatio = Spring.DampingRatioNoBouncy,
                 stiffness = Spring.StiffnessMedium,
             ),
-            label = "fab_dock_y",
+            label = "single_fab_y",
         )
 
         val currentX = if (isDragging) dragX else animatedX
         val currentY = if (isDragging) dragY else animatedY
 
-        // Scrim to dismiss quick menu when tapping outside
+        // Scrim to dismiss settings menu when tapping outside
         AnimatedVisibility(
             visible = isExpanded,
             enter = fadeIn(),
@@ -185,13 +180,14 @@ fun QuickControlOverlay(
             )
         }
 
-        // Expanded Frosted-Glass / Neumorphic Quick Menu anchored safely next to the FAB dock
-        val menuWidthDp = 252.dp
+        // Expanded Frosted-Glass / Neumorphic Settings Menu anchored safely near the single FAB
+        val menuWidthDp = 258.dp
         val menuWidthPx = with(density) { menuWidthDp.toPx() }
-        val estimatedMenuHeightPx = with(density) { 360.dp.toPx() }
+        val maxMenuHeightDp = (maxHeight - 88.dp).coerceAtLeast(240.dp)
+        val estimatedMenuHeightPx = with(density) { 456.dp.toPx().coerceAtMost(maxMenuHeightDp.toPx()) }
         val gapPx = with(density) { 10.dp.toPx() }
 
-        val openAbove = (currentY + dockHeightPx + gapPx + estimatedMenuHeightPx) > containerHeightPx
+        val openAbove = (currentY + fabSizePx + gapPx + estimatedMenuHeightPx) > containerHeightPx
         val menuX = if (fabAnchoredRight) {
             (containerWidthPx - edgeMarginPx - menuWidthPx).coerceAtLeast(edgeMarginPx)
         } else {
@@ -200,7 +196,7 @@ fun QuickControlOverlay(
         val menuY = if (openAbove) {
             (currentY - estimatedMenuHeightPx - gapPx).coerceAtLeast(topMarginPx)
         } else {
-            (currentY + dockHeightPx + gapPx).coerceAtMost(
+            (currentY + fabSizePx + gapPx).coerceAtMost(
                 (containerHeightPx - estimatedMenuHeightPx - bottomMarginPx).coerceAtLeast(topMarginPx),
             )
         }
@@ -232,6 +228,7 @@ fun QuickControlOverlay(
             QuickMenuCard(
                 keepScreenOn = keepScreenOn,
                 orangeGrayThemeEnabled = orangeGrayThemeEnabled,
+                isCheckingUpdate = isCheckingUpdate,
                 onClose = onCloseMenu,
                 onRefresh = {
                     onCloseMenu()
@@ -244,16 +241,28 @@ fun QuickControlOverlay(
                 onToggleKeepScreenOn = onToggleKeepScreenOn,
                 onToggleOrangeGrayTheme = onToggleOrangeGrayTheme,
                 onCaptureAndShare = onCaptureAndShare,
-                modifier = Modifier.widthIn(min = 236.dp, max = menuWidthDp),
+                onCheckUpdate = onCheckUpdate,
+                modifier = Modifier
+                    .widthIn(min = 242.dp, max = menuWidthDp)
+                    .heightIn(max = maxMenuHeightDp),
             )
         }
 
-        // Draggable Compact Control Dock: Circular 1-Tap Refresh Button + Menu FAB
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(buttonGapDp),
+        // Single Compact Draggable Neumorphic Floating Button (Cement Gray + 1.dp Energy Orange Border)
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .offset { IntOffset(currentX.roundToInt(), currentY.roundToInt()) }
+                .size(fabSizeDp)
+                .neumorphicSurface(
+                    cornerRadius = 16.dp,
+                    surfaceColor = CementGrayBase,
+                    borderColor = EnergyOrange,
+                    borderWidth = 1.dp,
+                    shadowOffset = 4.dp,
+                    shadowBlur = 9.dp,
+                    isActiveGlow = isExpanded || keepScreenOn,
+                )
                 .pointerInput(maxX, maxY, minX, minY, verticalSpan) {
                     detectDragGestures(
                         onDragStart = {
@@ -264,7 +273,7 @@ fun QuickControlOverlay(
                         },
                         onDragEnd = {
                             isDragging = false
-                            val snapRight = (dragX + dockWidthPx / 2f) >= (containerWidthPx / 2f)
+                            val snapRight = (dragX + fabSizePx / 2f) >= (containerWidthPx / 2f)
                             val newFraction = ((dragY - minY) / verticalSpan).coerceIn(0.02f, 0.88f)
                             onFabMoved(newFraction, snapRight)
                         },
@@ -274,134 +283,41 @@ fun QuickControlOverlay(
                             dragY = (dragY + dragAmount.y).coerceIn(minY, maxY)
                         },
                     )
-                },
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(color = EnergyOrangeLight),
+                    role = Role.Button,
+                    onClick = onToggleMenu,
+                )
+                .testTag("quick_menu_fab"),
         ) {
-            if (fabAnchoredRight) {
-                QuickRefreshCircleButton(
-                    isRefreshing = isRefreshing,
-                    onClick = onRefresh,
-                )
-                QuickMenuFabButton(
-                    isExpanded = isExpanded,
-                    keepScreenOn = keepScreenOn,
-                    onClick = onToggleMenu,
-                )
-            } else {
-                QuickMenuFabButton(
-                    isExpanded = isExpanded,
-                    keepScreenOn = keepScreenOn,
-                    onClick = onToggleMenu,
-                )
-                QuickRefreshCircleButton(
-                    isRefreshing = isRefreshing,
-                    onClick = onRefresh,
+            Icon(
+                imageVector = if (isExpanded) Icons.Rounded.Close else Icons.Rounded.Tune,
+                contentDescription = stringResource(
+                    if (isExpanded) R.string.cd_quick_menu_close else R.string.cd_quick_menu_toggle,
+                ),
+                tint = if (isExpanded) EnergyOrangeLight else TextPrimary,
+                modifier = Modifier.size(23.dp),
+            )
+
+            // Live Keep-Screen-On Orange Indicator LED on the FAB corner
+            if (keepScreenOn && !isExpanded) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(Color(0xFFFFD166), EnergyOrange),
+                            ),
+                        )
+                        .border(0.8.dp, CementGrayDark, CircleShape)
+                        .testTag("fab_keep_screen_led"),
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun QuickRefreshCircleButton(
-    isRefreshing: Boolean,
-    onClick: () -> Unit,
-) {
-    val infiniteTransition = rememberInfiniteTransition(label = "refresh_spin")
-    val spinDegrees by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "refresh_spin_degrees",
-    )
-
-    // 48.dp touch target with sleek circular Neumorphism + 1.dp Energy Orange border
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(48.dp)
-            .neumorphicSurface(
-                cornerRadius = 24.dp,
-                surfaceColor = CementGrayBase,
-                borderColor = EnergyOrange,
-                borderWidth = 1.dp,
-                shadowOffset = 3.dp,
-                shadowBlur = 8.dp,
-                isActiveGlow = isRefreshing,
-            )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(color = EnergyOrangeLight),
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .testTag("quick_refresh_fab"),
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Refresh,
-            contentDescription = stringResource(R.string.cd_quick_refresh_fab),
-            tint = if (isRefreshing) EnergyOrangeLight else EnergyOrange,
-            modifier = Modifier
-                .size(22.dp)
-                .rotate(if (isRefreshing) spinDegrees else 0f),
-        )
-    }
-}
-
-@Composable
-private fun QuickMenuFabButton(
-    isExpanded: Boolean,
-    keepScreenOn: Boolean,
-    onClick: () -> Unit,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(50.dp)
-            .neumorphicSurface(
-                cornerRadius = 16.dp,
-                surfaceColor = CementGrayBase,
-                borderColor = EnergyOrange,
-                borderWidth = 1.dp,
-                shadowOffset = 4.dp,
-                shadowBlur = 9.dp,
-                isActiveGlow = isExpanded || keepScreenOn,
-            )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(color = EnergyOrangeLight),
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .testTag("quick_menu_fab"),
-    ) {
-        Icon(
-            imageVector = if (isExpanded) Icons.Rounded.Close else Icons.Rounded.Tune,
-            contentDescription = stringResource(
-                if (isExpanded) R.string.cd_quick_menu_close else R.string.cd_quick_menu_toggle,
-            ),
-            tint = if (isExpanded) EnergyOrangeLight else TextPrimary,
-            modifier = Modifier.size(23.dp),
-        )
-
-        // Live Keep-Screen-On Orange Indicator LED on the FAB corner
-        if (keepScreenOn && !isExpanded) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(Color(0xFFFFD166), EnergyOrange),
-                        ),
-                    )
-                    .border(0.8.dp, CementGrayDark, CircleShape)
-                    .testTag("fab_keep_screen_led"),
-            )
         }
     }
 }
@@ -410,16 +326,18 @@ private fun QuickMenuFabButton(
 private fun QuickMenuCard(
     keepScreenOn: Boolean,
     orangeGrayThemeEnabled: Boolean,
+    isCheckingUpdate: Boolean,
     onClose: () -> Unit,
     onRefresh: () -> Unit,
     onGoHome: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
     onToggleOrangeGrayTheme: () -> Unit,
     onCaptureAndShare: () -> Unit,
+    onCheckUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .neumorphicSurface(
                 cornerRadius = 22.dp,
@@ -430,6 +348,7 @@ private fun QuickMenuCard(
                 shadowBlur = 12.dp,
             )
             .background(glassNeumorphicBrush())
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("quick_menu_panel"),
     ) {
@@ -486,12 +405,13 @@ private fun QuickMenuCard(
             }
         }
 
-        // 1. Làm mới
+        // 1. Làm mới trang
         QuickMenuActionButton(
             label = stringResource(R.string.action_refresh),
             icon = Icons.Rounded.Refresh,
             isActive = false,
             showStatusLed = false,
+            isLoading = false,
             testTag = "quick_action_refresh",
             onClick = onRefresh,
         )
@@ -502,6 +422,7 @@ private fun QuickMenuCard(
             icon = Icons.Rounded.Home,
             isActive = false,
             showStatusLed = false,
+            isLoading = false,
             testTag = "quick_action_home",
             onClick = onGoHome,
         )
@@ -512,6 +433,7 @@ private fun QuickMenuCard(
             icon = if (keepScreenOn) Icons.Rounded.LightMode else Icons.Outlined.LightMode,
             isActive = keepScreenOn,
             showStatusLed = true,
+            isLoading = false,
             testTag = "quick_action_keep_screen_on",
             onClick = onToggleKeepScreenOn,
         )
@@ -531,9 +453,66 @@ private fun QuickMenuCard(
             icon = Icons.Rounded.Share,
             isActive = false,
             showStatusLed = false,
+            isLoading = false,
             testTag = "quick_action_capture_share",
             onClick = onCaptureAndShare,
         )
+
+        // 6. Kiểm tra cập nhật (GitHub Releases API)
+        QuickMenuActionButton(
+            label = stringResource(
+                if (isCheckingUpdate) R.string.action_checking_update else R.string.action_check_update,
+            ),
+            icon = Icons.Rounded.SystemUpdate,
+            isActive = isCheckingUpdate,
+            showStatusLed = false,
+            isLoading = isCheckingUpdate,
+            testTag = "quick_action_check_update",
+            onClick = onCheckUpdate,
+        )
+
+        // Subtle Footer Divider & Developer / Version Credits
+        Spacer(modifier = Modifier.height(2.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            EnergyOrange.copy(alpha = 0.55f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
+        )
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, bottom = 2.dp)
+                .testTag("quick_menu_developer_footer"),
+        ) {
+            Text(
+                text = stringResource(R.string.footer_developer),
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = TextSecondary,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(R.string.footer_app_version, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.labelSmall,
+                color = EnergyOrangeLight,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
@@ -549,7 +528,7 @@ private fun QuickMenuSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 50.dp)
+            .heightIn(min = 48.dp)
             .neumorphicSurface(
                 cornerRadius = 14.dp,
                 surfaceColor = CementGrayBase,
@@ -611,6 +590,7 @@ private fun QuickMenuActionButton(
     icon: ImageVector,
     isActive: Boolean,
     showStatusLed: Boolean,
+    isLoading: Boolean,
     testTag: String,
     onClick: () -> Unit,
 ) {
@@ -637,12 +617,21 @@ private fun QuickMenuActionButton(
             .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag(testTag),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (isActive) EnergyOrangeLight else EnergyOrange,
-            modifier = Modifier.size(20.dp),
-        )
+        if (isLoading) {
+            CircularProgressIndicator(
+                color = EnergyOrangeLight,
+                trackColor = EnergyOrangeSubtle,
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(18.dp),
+            )
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isActive) EnergyOrangeLight else EnergyOrange,
+                modifier = Modifier.size(20.dp),
+            )
+        }
 
         Spacer(modifier = Modifier.width(10.dp))
 

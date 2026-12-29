@@ -71,11 +71,11 @@ jobs:
         run: |
           mkdir -p release-apk
           APK_SOURCE=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          cp "$APK_SOURCE" "release-apk/VTSOLAR-v1.1.${{ github.run_number }}.apk"
+          cp "$APK_SOURCE" "release-apk/VTSOLAR-v1.2-build-${{ github.run_number }}.apk"
 
       - name: Upload VTSOLAR APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTSOLAR-APK-v1.1-build-${{ github.run_number }}
-          path: release-apk/VTSOLAR-v1.1.${{ github.run_number }}.apk
+          name: VTSOLAR-APK-v1.2-build-${{ github.run_number }}
+          path: release-apk/VTSOLAR-v1.2-build-${{ github.run_number }}.apk
           retention-days: 30

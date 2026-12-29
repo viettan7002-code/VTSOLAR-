@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -62,6 +63,7 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.neumorphicSurface
+import com.example.util.UpdateInfo
 
 @Composable
 fun TopEnergyProgressBar(
@@ -370,6 +372,113 @@ fun ExitConfirmationDialog(
                     testTag = "exit_confirm_button",
                     onClick = onConfirmExit,
                     modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun UpdateAvailableDialog(
+    updateInfo: UpdateInfo,
+    onDismiss: () -> Unit,
+    onDownloadUpdate: () -> Unit,
+) {
+    val notesText = updateInfo.releaseNotes
+        .ifBlank { stringResource(R.string.update_default_notes) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 368.dp)
+                .neumorphicSurface(
+                    cornerRadius = 24.dp,
+                    surfaceColor = CementGrayBase,
+                    borderColor = EnergyOrange,
+                    borderWidth = 1.dp,
+                    shadowOffset = 6.dp,
+                    shadowBlur = 14.dp,
+                )
+                .padding(22.dp)
+                .testTag("update_available_dialog"),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(54.dp)
+                    .neumorphicSurface(
+                        cornerRadius = 16.dp,
+                        surfaceColor = CementGrayDark,
+                        borderColor = EnergyOrange,
+                        borderWidth = 1.dp,
+                        shadowOffset = 3.dp,
+                        shadowBlur = 6.dp,
+                        isActiveGlow = true,
+                    ),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = EnergyOrangeLight,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.update_available_title, updateInfo.latestTag),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = EnergyOrangeLight,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    text = stringResource(R.string.update_available_subtitle, updateInfo.currentVersion),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    textAlign = TextAlign.Center,
+                )
+            }
+
+            Text(
+                text = notesText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                textAlign = TextAlign.Start,
+                maxLines = 5,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(CementGrayDark)
+                    .border(0.8.dp, EnergyOrangeSubtle, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            )
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                NeumorphicDialogButton(
+                    text = stringResource(R.string.update_action_later),
+                    icon = null,
+                    isPrimary = false,
+                    testTag = "update_later_button",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(0.9f),
+                )
+                NeumorphicDialogButton(
+                    text = stringResource(R.string.update_action_download),
+                    icon = Icons.Rounded.SystemUpdate,
+                    isPrimary = true,
+                    testTag = "update_download_button",
+                    onClick = onDownloadUpdate,
+                    modifier = Modifier.weight(1.3f),
                 )
             }
         }

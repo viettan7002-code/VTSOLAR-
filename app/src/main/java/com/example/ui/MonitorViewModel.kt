@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.SolarPreferencesRepository
+import com.example.util.AppUpdateChecker
+import com.example.util.UpdateCheckResult
+import com.example.util.UpdateInfo
 import com.example.webview.SolarPortalConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +25,8 @@ data class MonitorUiState(
     val isMenuExpanded: Boolean = false,
     val showExitDialog: Boolean = false,
     val isCapturingShare: Boolean = false,
+    val isCheckingUpdate: Boolean = false,
+    val availableUpdate: UpdateInfo? = null,
     val keepScreenOn: Boolean = false,
     val orangeGrayThemeEnabled: Boolean = true,
     val fabVerticalFraction: Float = 0.04f,
@@ -146,6 +151,58 @@ class MonitorViewModel(
         viewModelScope.launch {
             preferencesRepository.setOrangeGrayThemeEnabled(nextValue)
         }
+    }
+
+    fun checkForUpdates(
+        upToDateMsg: String,
+        notFoundMsg: String,
+        networkErrorMsg: String,
+    ) {
+        if (_uiState.value.isCheckingUpdate) return
+        _uiState.update { it.copy(isCheckingUpdate = true) }
+
+        viewModelScope.launch {
+            when (val result = AppUpdateChecker.checkLatestRelease()) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            isMenuExpanded = false,
+                            availableUpdate = result.info,
+                        )
+                    }
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            isMenuExpanded = false,
+                            statusBannerMessage = upToDateMsg,
+                        )
+                    }
+                }
+                UpdateCheckResult.NotFound -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            statusBannerMessage = notFoundMsg,
+                        )
+                    }
+                }
+                UpdateCheckResult.NetworkError -> {
+                    _uiState.update {
+                        it.copy(
+                            isCheckingUpdate = false,
+                            statusBannerMessage = networkErrorMsg,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _uiState.update { it.copy(availableUpdate = null) }
     }
 
     fun updateFabPosition(

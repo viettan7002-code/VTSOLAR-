@@ -133,6 +133,7 @@ fun VTSolarWebView.configureForManhQuanSolar(
 
         override fun onPageCommitVisible(view: WebView, url: String?) {
             super.onPageCommitVisible(view, url)
+            SolarThemeInjector.dismissGooglePlayPromoOverlay(view)
             if (isOrangeGrayThemeEnabled) {
                 SolarThemeInjector.applyTheme(view)
             }
@@ -141,6 +142,7 @@ fun VTSolarWebView.configureForManhQuanSolar(
         override fun onPageFinished(view: WebView, url: String?) {
             super.onPageFinished(view, url)
             CookieManager.getInstance().flush()
+            SolarThemeInjector.dismissGooglePlayPromoOverlay(view)
             if (isOrangeGrayThemeEnabled) {
                 SolarThemeInjector.applyTheme(view)
             } else {

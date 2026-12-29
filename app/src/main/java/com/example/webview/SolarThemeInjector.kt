@@ -559,4 +559,176 @@ object SolarThemeInjector {
 
         webView.evaluateJavascript(script, null)
     }
+
+    /**
+     * Automatically dismisses the "Mạnh Quân Solar - Đã có trên Google Play" interstitial modal
+     * by clicking "Tiếp tục trên trình duyệt" and immediately hiding any enclosing Google Play
+     * promo overlay with `display: none !important`. Runs immediately, via MutationObserver,
+     * and on a 300ms interval for the first 5 seconds of each page load.
+     */
+    fun dismissGooglePlayPromoOverlay(webView: WebView) {
+        val script = """
+            (function() {
+                try {
+                    function normalizeText(str) {
+                        return (str || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                    }
+
+                    function isContinueInBrowserText(txt) {
+                        return txt === 'tiếp tục trên trình duyệt' ||
+                            txt === 'tiep tuc tren trinh duyet' ||
+                            txt.indexOf('tiếp tục trên trình duyệt') !== -1 ||
+                            txt.indexOf('tiep tuc tren trinh duyet') !== -1;
+                    }
+
+                    function isGooglePlayPromoText(txt) {
+                        return txt.indexOf('đã có trên google play') !== -1 ||
+                            txt.indexOf('da co tren google play') !== -1 ||
+                            txt.indexOf('google play cho android') !== -1 ||
+                            txt.indexOf('google play for android') !== -1;
+                    }
+
+                    function isProtectedRoot(el) {
+                        if (!el || el.nodeType !== 1) return true;
+                        var tag = el.tagName;
+                        if (tag === 'HTML' || tag === 'BODY' || tag === 'MAIN') return true;
+                        var id = (el.id || '').toLowerCase();
+                        return id === 'root' || id === 'app' || id === '__next';
+                    }
+
+                    function findModalContainer(node) {
+                        var winW = window.innerWidth || 360;
+                        var winH = window.innerHeight || 640;
+                        var cur = node;
+                        var bestModal = null;
+
+                        while (cur && !isProtectedRoot(cur)) {
+                            var style = window.getComputedStyle(cur);
+                            var rect = cur.getBoundingClientRect();
+                            var cls = (typeof cur.className === 'string' ? cur.className : '').toLowerCase();
+                            var role = (cur.getAttribute('role') || '').toLowerCase();
+                            var ariaModal = cur.getAttribute('aria-modal') === 'true';
+                            var pos = style ? style.position : '';
+                            var zIdx = style ? (parseInt(style.zIndex, 10) || 0) : 0;
+
+                            var looksLikeOverlay =
+                                ariaModal ||
+                                role === 'dialog' ||
+                                pos === 'fixed' ||
+                                (pos === 'absolute' && zIdx >= 10) ||
+                                cls.indexOf('modal') !== -1 ||
+                                cls.indexOf('overlay') !== -1 ||
+                                cls.indexOf('backdrop') !== -1 ||
+                                cls.indexOf('popup') !== -1 ||
+                                cls.indexOf('dialog') !== -1;
+
+                            if (looksLikeOverlay && rect.width >= winW * 0.65 && rect.height >= winH * 0.25) {
+                                bestModal = cur;
+                            }
+                            cur = cur.parentElement;
+                        }
+                        return bestModal;
+                    }
+
+                    function hideAndDismissPromo() {
+                        if (!document.body) return false;
+                        var handled = false;
+
+                        // 1. Click "Tiếp tục trên trình duyệt" (case-insensitive)
+                        var clickTargets = document.querySelectorAll('button, a, div, span, p');
+                        for (var i = 0; i < clickTargets.length; i++) {
+                            var el = clickTargets[i];
+                            if (!el || isProtectedRoot(el)) continue;
+                            var txt = normalizeText(el.textContent);
+                            if (txt.length > 0 && txt.length <= 48 && isContinueInBrowserText(txt)) {
+                                // Prefer innermost text/button node to avoid clicking page wrappers
+                                var hasInnerMatch = false;
+                                var children = el.querySelectorAll('button, a, div, span, p');
+                                for (var c = 0; c < children.length; c++) {
+                                    if (isContinueInBrowserText(normalizeText(children[c].textContent))) {
+                                        hasInnerMatch = true;
+                                        break;
+                                    }
+                                }
+                                if (!hasInnerMatch && el.getAttribute('data-vtsolar-promo-clicked') !== '1') {
+                                    el.setAttribute('data-vtsolar-promo-clicked', '1');
+                                    try {
+                                        el.click();
+                                    } catch (e1) {}
+                                    try {
+                                        el.dispatchEvent(new MouseEvent('click', {
+                                            bubbles: true,
+                                            cancelable: true,
+                                            view: window
+                                        }));
+                                    } catch (e2) {}
+                                    handled = true;
+                                }
+                            }
+                        }
+
+                        // 2. Immediately hide any modal/overlay containing "Đã có trên Google Play"
+                        var allNodes = document.querySelectorAll('div, section, aside, article, dialog, p, span, h1, h2, h3, h4');
+                        for (var j = 0; j < allNodes.length; j++) {
+                            var node = allNodes[j];
+                            if (!node || isProtectedRoot(node)) continue;
+                            var nodeText = normalizeText(node.textContent);
+                            if (nodeText.length > 0 && nodeText.length <= 320 && isGooglePlayPromoText(nodeText)) {
+                                var modal = findModalContainer(node);
+                                var targetToHide = modal || (!isProtectedRoot(node.parentElement) ? node.parentElement : node);
+                                if (targetToHide && !isProtectedRoot(targetToHide)) {
+                                    targetToHide.style.setProperty('display', 'none', 'important');
+                                    targetToHide.style.setProperty('visibility', 'hidden', 'important');
+                                    targetToHide.style.setProperty('opacity', '0', 'important');
+                                    targetToHide.style.setProperty('pointer-events', 'none', 'important');
+                                    handled = true;
+                                }
+                            }
+                        }
+
+                        if (handled) {
+                            // Restore page scrolling in case the dismissed modal locked body overflow
+                            if (document.body.style.overflow === 'hidden') {
+                                document.body.style.overflow = '';
+                            }
+                            if (document.documentElement.style.overflow === 'hidden') {
+                                document.documentElement.style.overflow = '';
+                            }
+                        }
+                        return handled;
+                    }
+
+                    // Run immediately on injection
+                    hideAndDismissPromo();
+
+                    // Watch dynamically injected modals via MutationObserver
+                    if (!window.__vtsolarPromoObserver) {
+                        window.__vtsolarPromoObserver = new MutationObserver(function() {
+                            hideAndDismissPromo();
+                        });
+                        window.__vtsolarPromoObserver.observe(document.documentElement, {
+                            childList: true,
+                            subtree: true
+                        });
+                    }
+
+                    // Poll every 300ms for the first 5 seconds after load
+                    if (window.__vtsolarPromoInterval) {
+                        window.clearInterval(window.__vtsolarPromoInterval);
+                    }
+                    var ticks = 0;
+                    window.__vtsolarPromoInterval = window.setInterval(function() {
+                        ticks++;
+                        hideAndDismissPromo();
+                        if (ticks >= 17) {
+                            window.clearInterval(window.__vtsolarPromoInterval);
+                            window.__vtsolarPromoInterval = null;
+                        }
+                    }, 300);
+                } catch (e) {}
+            })();
+        """.trimIndent()
+
+        webView.evaluateJavascript(script, null)
+    }
 }

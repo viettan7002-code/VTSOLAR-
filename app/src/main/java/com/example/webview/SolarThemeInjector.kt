@@ -562,9 +562,10 @@ object SolarThemeInjector {
 
     /**
      * Automatically dismisses the "Mạnh Quân Solar - Đã có trên Google Play" interstitial modal
-     * by clicking "Tiếp tục trên trình duyệt" and immediately hiding any enclosing Google Play
-     * promo overlay with `display: none !important`. Runs immediately, via MutationObserver,
-     * and on a 300ms interval for the first 5 seconds of each page load.
+     * by clicking "Tiếp tục trên trình duyệt", hiding any enclosing Google Play promo overlay
+     * with `display: none !important`, and hiding the small circular floating Google Play / "M"
+     * button at the bottom-right corner of the page. Runs immediately, via MutationObserver,
+     * and on a lightweight 300ms interval.
      */
     fun dismissGooglePlayPromoOverlay(webView: WebView) {
         val script = """
@@ -594,6 +595,15 @@ object SolarThemeInjector {
                         if (tag === 'HTML' || tag === 'BODY' || tag === 'MAIN') return true;
                         var id = (el.id || '').toLowerCase();
                         return id === 'root' || id === 'app' || id === '__next';
+                    }
+
+                    function hideElementHard(el) {
+                        if (!el || isProtectedRoot(el)) return;
+                        el.style.setProperty('display', 'none', 'important');
+                        el.style.setProperty('visibility', 'hidden', 'important');
+                        el.style.setProperty('opacity', '0', 'important');
+                        el.style.setProperty('pointer-events', 'none', 'important');
+                        el.setAttribute('data-vtsolar-promo-hidden', '1');
                     }
 
                     function findModalContainer(node) {
@@ -630,6 +640,69 @@ object SolarThemeInjector {
                         return bestModal;
                     }
 
+                    function hideBottomRightPlayBadge() {
+                        var winW = window.innerWidth || 360;
+                        var winH = window.innerHeight || 640;
+                        var candidates = document.querySelectorAll('a, button, div');
+
+                        for (var i = 0; i < candidates.length; i++) {
+                            var el = candidates[i];
+                            if (!el || isProtectedRoot(el) || el.getAttribute('data-vtsolar-promo-hidden') === '1') continue;
+                            if (el.closest && el.closest('nav, [data-vtsolar-bottom-nav="1"], [role="tablist"]')) continue;
+
+                            var style = window.getComputedStyle(el);
+                            if (!style || style.display === 'none' || style.visibility === 'hidden') continue;
+                            if (style.position !== 'fixed' && style.position !== 'sticky') continue;
+
+                            var rect = el.getBoundingClientRect();
+                            var isCompactSquare = rect.width >= 28 && rect.width <= 84 &&
+                                rect.height >= 28 && rect.height <= 84 &&
+                                Math.abs(rect.width - rect.height) <= 18;
+                            var isBottomRight = rect.right >= winW - 44 &&
+                                rect.left >= winW * 0.65 &&
+                                rect.bottom >= winH - 190 &&
+                                rect.top >= winH * 0.55;
+
+                            if (!isCompactSquare || !isBottomRight) continue;
+
+                            var href = (el.getAttribute('href') || '').toLowerCase();
+                            var title = (el.getAttribute('title') || '').toLowerCase();
+                            var aria = (el.getAttribute('aria-label') || '').toLowerCase();
+                            var cls = (typeof el.className === 'string' ? el.className : '').toLowerCase();
+                            var txt = normalizeText(el.textContent);
+                            var img = el.querySelector('img');
+                            var imgSrc = img ? ((img.getAttribute('src') || '') + ' ' + (img.getAttribute('alt') || '')).toLowerCase() : '';
+                            var hasSvgOrImg = !!(img || el.querySelector('svg'));
+                            var radius = parseFloat(style.borderTopLeftRadius) || 0;
+                            var isCircular = radius >= Math.min(rect.width, rect.height) * 0.35;
+
+                            var isPlayOrAppBadge =
+                                href.indexOf('play.google.com') !== -1 ||
+                                href.indexOf('apk') !== -1 ||
+                                title.indexOf('google play') !== -1 ||
+                                title.indexOf('android') !== -1 ||
+                                title.indexOf('app') !== -1 ||
+                                title.indexOf('tải') !== -1 ||
+                                aria.indexOf('google play') !== -1 ||
+                                aria.indexOf('android') !== -1 ||
+                                aria.indexOf('app') !== -1 ||
+                                imgSrc.indexOf('play') !== -1 ||
+                                imgSrc.indexOf('google') !== -1 ||
+                                imgSrc.indexOf('android') !== -1 ||
+                                imgSrc.indexOf('logo') !== -1 ||
+                                cls.indexOf('play') !== -1 ||
+                                cls.indexOf('download') !== -1 ||
+                                cls.indexOf('install') !== -1 ||
+                                txt === 'm' ||
+                                txt === 'mq' ||
+                                (isCircular && hasSvgOrImg && txt.length <= 2);
+
+                            if (isPlayOrAppBadge) {
+                                hideElementHard(el);
+                            }
+                        }
+                    }
+
                     function hideAndDismissPromo() {
                         if (!document.body) return false;
                         var handled = false;
@@ -641,7 +714,6 @@ object SolarThemeInjector {
                             if (!el || isProtectedRoot(el)) continue;
                             var txt = normalizeText(el.textContent);
                             if (txt.length > 0 && txt.length <= 48 && isContinueInBrowserText(txt)) {
-                                // Prefer innermost text/button node to avoid clicking page wrappers
                                 var hasInnerMatch = false;
                                 var children = el.querySelectorAll('button, a, div, span, p');
                                 for (var c = 0; c < children.length; c++) {
@@ -677,17 +749,16 @@ object SolarThemeInjector {
                                 var modal = findModalContainer(node);
                                 var targetToHide = modal || (!isProtectedRoot(node.parentElement) ? node.parentElement : node);
                                 if (targetToHide && !isProtectedRoot(targetToHide)) {
-                                    targetToHide.style.setProperty('display', 'none', 'important');
-                                    targetToHide.style.setProperty('visibility', 'hidden', 'important');
-                                    targetToHide.style.setProperty('opacity', '0', 'important');
-                                    targetToHide.style.setProperty('pointer-events', 'none', 'important');
+                                    hideElementHard(targetToHide);
                                     handled = true;
                                 }
                             }
                         }
 
+                        // 3. Hide the small floating Google Play / "M" badge at the bottom-right corner
+                        hideBottomRightPlayBadge();
+
                         if (handled) {
-                            // Restore page scrolling in case the dismissed modal locked body overflow
                             if (document.body.style.overflow === 'hidden') {
                                 document.body.style.overflow = '';
                             }
@@ -701,7 +772,7 @@ object SolarThemeInjector {
                     // Run immediately on injection
                     hideAndDismissPromo();
 
-                    // Watch dynamically injected modals via MutationObserver
+                    // Watch dynamically injected modals & badges via MutationObserver
                     if (!window.__vtsolarPromoObserver) {
                         window.__vtsolarPromoObserver = new MutationObserver(function() {
                             hideAndDismissPromo();
@@ -712,19 +783,12 @@ object SolarThemeInjector {
                         });
                     }
 
-                    // Poll every 300ms for the first 5 seconds after load
-                    if (window.__vtsolarPromoInterval) {
-                        window.clearInterval(window.__vtsolarPromoInterval);
+                    // Continuous lightweight 300ms scanner
+                    if (!window.__vtsolarPromoInterval) {
+                        window.__vtsolarPromoInterval = window.setInterval(function() {
+                            hideAndDismissPromo();
+                        }, 300);
                     }
-                    var ticks = 0;
-                    window.__vtsolarPromoInterval = window.setInterval(function() {
-                        ticks++;
-                        hideAndDismissPromo();
-                        if (ticks >= 17) {
-                            window.clearInterval(window.__vtsolarPromoInterval);
-                            window.__vtsolarPromoInterval = null;
-                        }
-                    }, 300);
                 } catch (e) {}
             })();
         """.trimIndent()

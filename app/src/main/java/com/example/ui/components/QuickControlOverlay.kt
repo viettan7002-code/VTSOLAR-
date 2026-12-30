@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -47,8 +48,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -75,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
 import com.example.ui.theme.CementGrayBase
@@ -118,7 +118,7 @@ fun QuickControlOverlay(
         val fabSizeDp = 50.dp
         val fabSizePx = with(density) { fabSizeDp.toPx() }
         val edgeMarginPx = with(density) { 12.dp.toPx() }
-        val topMarginPx = with(density) { 10.dp.toPx() }
+        val topMarginPx = with(density) { 12.dp.toPx() }
         val bottomMarginPx = with(density) { 16.dp.toPx() }
 
         val minX = edgeMarginPx
@@ -170,7 +170,7 @@ fun QuickControlOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x52121417))
+                    .background(Color(0x5A121417))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -180,26 +180,19 @@ fun QuickControlOverlay(
             )
         }
 
-        // Expanded Frosted-Glass / Neumorphic Settings Menu anchored safely near the single FAB
-        val menuWidthDp = 258.dp
+        // Expanded Settings Menu (wide enough so "Giao diện Cam-Xám" never truncates)
+        val menuWidthDp = 294.dp.coerceAtMost((maxWidth - 24.dp).coerceAtLeast(248.dp))
         val menuWidthPx = with(density) { menuWidthDp.toPx() }
-        val maxMenuHeightDp = (maxHeight - 88.dp).coerceAtLeast(240.dp)
-        val estimatedMenuHeightPx = with(density) { 456.dp.toPx().coerceAtMost(maxMenuHeightDp.toPx()) }
-        val gapPx = with(density) { 10.dp.toPx() }
+        val maxMenuHeightDp = (maxHeight - 36.dp).coerceAtLeast(260.dp)
+        val estimatedMenuHeightPx = with(density) { 468.dp.toPx().coerceAtMost(maxMenuHeightDp.toPx()) }
 
-        val openAbove = (currentY + fabSizePx + gapPx + estimatedMenuHeightPx) > containerHeightPx
         val menuX = if (fabAnchoredRight) {
             (containerWidthPx - edgeMarginPx - menuWidthPx).coerceAtLeast(edgeMarginPx)
         } else {
             edgeMarginPx
         }
-        val menuY = if (openAbove) {
-            (currentY - estimatedMenuHeightPx - gapPx).coerceAtLeast(topMarginPx)
-        } else {
-            (currentY + fabSizePx + gapPx).coerceAtMost(
-                (containerHeightPx - estimatedMenuHeightPx - bottomMarginPx).coerceAtLeast(topMarginPx),
-            )
-        }
+        val maxMenuY = (containerHeightPx - estimatedMenuHeightPx - bottomMarginPx).coerceAtLeast(topMarginPx)
+        val menuY = currentY.coerceIn(topMarginPx, maxMenuY)
 
         AnimatedVisibility(
             visible = isExpanded,
@@ -207,7 +200,7 @@ fun QuickControlOverlay(
                 initialScale = 0.88f,
                 transformOrigin = TransformOrigin(
                     pivotFractionX = if (fabAnchoredRight) 1f else 0f,
-                    pivotFractionY = if (openAbove) 1f else 0f,
+                    pivotFractionY = 0f,
                 ),
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioLowBouncy,
@@ -218,7 +211,7 @@ fun QuickControlOverlay(
                 targetScale = 0.90f,
                 transformOrigin = TransformOrigin(
                     pivotFractionX = if (fabAnchoredRight) 1f else 0f,
-                    pivotFractionY = if (openAbove) 1f else 0f,
+                    pivotFractionY = 0f,
                 ),
             ),
             modifier = Modifier.offset {
@@ -243,80 +236,84 @@ fun QuickControlOverlay(
                 onCaptureAndShare = onCaptureAndShare,
                 onCheckUpdate = onCheckUpdate,
                 modifier = Modifier
-                    .widthIn(min = 242.dp, max = menuWidthDp)
+                    .width(menuWidthDp)
                     .heightIn(max = maxMenuHeightDp),
             )
         }
 
-        // Single Compact Draggable Neumorphic Floating Button (Cement Gray + 1.dp Energy Orange Border)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .offset { IntOffset(currentX.roundToInt(), currentY.roundToInt()) }
-                .size(fabSizeDp)
-                .neumorphicSurface(
-                    cornerRadius = 16.dp,
-                    surfaceColor = CementGrayBase,
-                    borderColor = EnergyOrange,
-                    borderWidth = 1.dp,
-                    shadowOffset = 4.dp,
-                    shadowBlur = 9.dp,
-                    isActiveGlow = isExpanded || keepScreenOn,
+        // Single Compact Draggable Neumorphic FAB — automatically hidden while Settings Menu is open
+        AnimatedVisibility(
+            visible = !isExpanded,
+            enter = fadeIn() + scaleIn(initialScale = 0.8f),
+            exit = fadeOut() + scaleOut(targetScale = 0.8f),
+            modifier = Modifier.offset { IntOffset(currentX.roundToInt(), currentY.roundToInt()) },
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(fabSizeDp)
+                    .neumorphicSurface(
+                        cornerRadius = 16.dp,
+                        surfaceColor = CementGrayBase,
+                        borderColor = EnergyOrange,
+                        borderWidth = 1.dp,
+                        shadowOffset = 4.dp,
+                        shadowBlur = 9.dp,
+                        isActiveGlow = keepScreenOn,
+                    )
+                    .pointerInput(maxX, maxY, minX, minY, verticalSpan) {
+                        detectDragGestures(
+                            onDragStart = {
+                                isDragging = true
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                            },
+                            onDragEnd = {
+                                isDragging = false
+                                val snapRight = (dragX + fabSizePx / 2f) >= (containerWidthPx / 2f)
+                                val newFraction = ((dragY - minY) / verticalSpan).coerceIn(0.02f, 0.88f)
+                                onFabMoved(newFraction, snapRight)
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragX = (dragX + dragAmount.x).coerceIn(minX, maxX)
+                                dragY = (dragY + dragAmount.y).coerceIn(minY, maxY)
+                            },
+                        )
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(color = EnergyOrangeLight),
+                        role = Role.Button,
+                        onClick = onToggleMenu,
+                    )
+                    .testTag("quick_menu_fab"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Tune,
+                    contentDescription = stringResource(R.string.cd_quick_menu_toggle),
+                    tint = TextPrimary,
+                    modifier = Modifier.size(23.dp),
                 )
-                .pointerInput(maxX, maxY, minX, minY, verticalSpan) {
-                    detectDragGestures(
-                        onDragStart = {
-                            isDragging = true
-                        },
-                        onDragCancel = {
-                            isDragging = false
-                        },
-                        onDragEnd = {
-                            isDragging = false
-                            val snapRight = (dragX + fabSizePx / 2f) >= (containerWidthPx / 2f)
-                            val newFraction = ((dragY - minY) / verticalSpan).coerceIn(0.02f, 0.88f)
-                            onFabMoved(newFraction, snapRight)
-                        },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            dragX = (dragX + dragAmount.x).coerceIn(minX, maxX)
-                            dragY = (dragY + dragAmount.y).coerceIn(minY, maxY)
-                        },
+
+                // Live Keep-Screen-On Orange Indicator LED on the FAB corner
+                if (keepScreenOn) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(Color(0xFFFFD166), EnergyOrange),
+                                ),
+                            )
+                            .border(0.8.dp, CementGrayDark, CircleShape)
+                            .testTag("fab_keep_screen_led"),
                     )
                 }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(color = EnergyOrangeLight),
-                    role = Role.Button,
-                    onClick = onToggleMenu,
-                )
-                .testTag("quick_menu_fab"),
-        ) {
-            Icon(
-                imageVector = if (isExpanded) Icons.Rounded.Close else Icons.Rounded.Tune,
-                contentDescription = stringResource(
-                    if (isExpanded) R.string.cd_quick_menu_close else R.string.cd_quick_menu_toggle,
-                ),
-                tint = if (isExpanded) EnergyOrangeLight else TextPrimary,
-                modifier = Modifier.size(23.dp),
-            )
-
-            // Live Keep-Screen-On Orange Indicator LED on the FAB corner
-            if (keepScreenOn && !isExpanded) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(Color(0xFFFFD166), EnergyOrange),
-                            ),
-                        )
-                        .border(0.8.dp, CementGrayDark, CircleShape)
-                        .testTag("fab_keep_screen_led"),
-                )
             }
         }
     }
@@ -352,7 +349,7 @@ private fun QuickMenuCard(
             .padding(horizontal = 14.dp, vertical = 12.dp)
             .testTag("quick_menu_panel"),
     ) {
-        // Header Row
+        // Header Row with integrated Close (X) button
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
@@ -400,7 +397,7 @@ private fun QuickMenuCard(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.cd_quick_menu_close),
                     tint = TextSecondary,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -438,7 +435,7 @@ private fun QuickMenuCard(
             onClick = onToggleKeepScreenOn,
         )
 
-        // 4. Giao diện Cam-Xám (WebView CSS Injection Switch — Default ON)
+        // 4. Giao diện Cam-Xám (fontSize = 14.sp, maxLines = 1, zero truncation)
         QuickMenuSwitchRow(
             label = stringResource(R.string.action_orange_gray_theme),
             icon = Icons.Rounded.Palette,
@@ -471,7 +468,7 @@ private fun QuickMenuCard(
             onClick = onCheckUpdate,
         )
 
-        // Subtle Footer Divider & Developer / Version Credits
+        // Footer Divider & Developer / Version Info
         Spacer(modifier = Modifier.height(2.dp))
         Box(
             modifier = Modifier
@@ -524,6 +521,15 @@ private fun QuickMenuSwitchRow(
     testTag: String,
     onToggle: () -> Unit,
 ) {
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 18.dp else 2.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "theme_switch_thumb",
+    )
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -544,21 +550,21 @@ private fun QuickMenuSwitchRow(
                 role = Role.Switch,
                 onClick = onToggle,
             )
-            .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
             .testTag(testTag),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = if (checked) EnergyOrangeLight else EnergyOrange,
-            modifier = Modifier.size(19.dp),
+            modifier = Modifier.size(20.dp),
         )
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(10.dp))
 
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
             color = if (checked) EnergyOrangeLight else TextPrimary,
             maxLines = 1,
             softWrap = false,
@@ -566,21 +572,31 @@ private fun QuickMenuSwitchRow(
             modifier = Modifier.weight(1f),
         )
 
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(8.dp))
 
-        Switch(
-            checked = checked,
-            onCheckedChange = { onToggle() },
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = TextPrimary,
-                checkedTrackColor = EnergyOrange,
-                checkedBorderColor = EnergyOrangeLight,
-                uncheckedThumbColor = TextSecondary,
-                uncheckedTrackColor = CementGrayDark,
-                uncheckedBorderColor = CementGrayElevated,
-            ),
-            modifier = Modifier.testTag("orange_gray_theme_switch"),
-        )
+        // Compact Neumorphic Toggle Pill (40.dp x 24.dp inside 48.dp-tall clickable row)
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier
+                .width(40.dp)
+                .height(24.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(if (checked) EnergyOrange else CementGrayDark)
+                .border(
+                    width = 1.dp,
+                    color = if (checked) EnergyOrangeLight else CementGrayElevated,
+                    shape = RoundedCornerShape(12.dp),
+                )
+                .testTag("orange_gray_theme_switch"),
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset(x = thumbOffset)
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(if (checked) TextPrimary else TextSecondary),
+            )
+        }
     }
 }
 
@@ -637,7 +653,7 @@ private fun QuickMenuActionButton(
 
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
             color = if (isActive) EnergyOrangeLight else TextPrimary,
             maxLines = 1,
             softWrap = false,

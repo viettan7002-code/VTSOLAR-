@@ -14,9 +14,9 @@ import java.net.URL
 
 object UpdateConfig {
     /**
-     * Thay đổi hằng số này theo tài khoản và tên repository GitHub của bạn (định dạng "OWNER/REPO").
+     * Repository GitHub chính thức của VTSOLAR (định dạng "OWNER/REPO").
      */
-    const val GITHUB_REPO = "TanNguyen/VTSOLAR"
+    const val GITHUB_REPO = "viettan7002-code/VTSOLAR-"
 
     val LATEST_RELEASE_API_URL: String
         get() = "https://api.github.com/repos/$GITHUB_REPO/releases/latest"
@@ -27,6 +27,7 @@ object UpdateConfig {
 
 data class UpdateInfo(
     val currentVersion: String,
+    val currentVersionCode: Int,
     val latestTag: String,
     val releaseNotes: String,
     val downloadUrl: String,
@@ -50,7 +51,8 @@ sealed interface UpdateCheckResult {
 object AppUpdateChecker {
 
     suspend fun checkLatestRelease(
-        currentVersion: String = BuildConfig.VERSION_NAME,
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+        currentVersionCode: Int = BuildConfig.VERSION_CODE,
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
@@ -60,7 +62,7 @@ object AppUpdateChecker {
                 connectTimeout = 10_000
                 readTimeout = 10_000
                 setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "VTSOLAR-Android/$currentVersion")
+                setRequestProperty("User-Agent", "VTSOLAR-Android/$currentVersionName")
             }
 
             val code = connection.responseCode
@@ -99,10 +101,16 @@ object AppUpdateChecker {
                 }
             }
 
-            if (isNewerVersion(latestTag = tagName, currentVersion = currentVersion)) {
+            if (isNewerVersion(
+                    latestTag = tagName,
+                    currentVersionName = currentVersionName,
+                    currentVersionCode = currentVersionCode,
+                )
+            ) {
                 UpdateCheckResult.UpdateAvailable(
                     UpdateInfo(
-                        currentVersion = currentVersion,
+                        currentVersion = currentVersionName,
+                        currentVersionCode = currentVersionCode,
                         latestTag = tagName,
                         releaseNotes = releaseNotes,
                         downloadUrl = apkDownloadUrl ?: htmlUrl,
@@ -111,7 +119,7 @@ object AppUpdateChecker {
                 )
             } else {
                 UpdateCheckResult.UpToDate(
-                    currentVersion = currentVersion,
+                    currentVersion = currentVersionName,
                     latestTag = tagName,
                 )
             }
@@ -142,18 +150,30 @@ object AppUpdateChecker {
         }
     }
 
+    /**
+     * Smart comparison against both versionName (e.g. "1.3") and versionCode (github.run_number).
+     * For tags formatted as "v1.3.<run_number>", compares [major, minor, buildNumber] against
+     * [currentMajor, currentMinor, currentVersionCode].
+     */
     internal fun isNewerVersion(
         latestTag: String,
-        currentVersion: String,
+        currentVersionName: String,
+        currentVersionCode: Int,
     ): Boolean {
         val latestParts = parseVersionNumbers(latestTag)
-        val currentParts = parseVersionNumbers(currentVersion)
-        if (latestParts.isEmpty() || currentParts.isEmpty()) return false
+        val currentNameParts = parseVersionNumbers(currentVersionName)
+        if (latestParts.isEmpty() || currentNameParts.isEmpty()) return false
 
-        val maxLen = maxOf(latestParts.size, currentParts.size)
+        val effectiveCurrentParts = if (latestParts.size >= 3 && currentNameParts.size == 2) {
+            listOf(currentNameParts[0], currentNameParts[1], currentVersionCode)
+        } else {
+            currentNameParts
+        }
+
+        val maxLen = maxOf(latestParts.size, effectiveCurrentParts.size)
         for (i in 0 until maxLen) {
             val latestNum = latestParts.getOrElse(i) { 0 }
-            val currentNum = currentParts.getOrElse(i) { 0 }
+            val currentNum = effectiveCurrentParts.getOrElse(i) { 0 }
             if (latestNum != currentNum) {
                 return latestNum > currentNum
             }

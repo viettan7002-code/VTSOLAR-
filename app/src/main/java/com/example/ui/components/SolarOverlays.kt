@@ -438,7 +438,10 @@ fun UpdateAvailableDialog(
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    text = stringResource(R.string.update_available_subtitle, updateInfo.currentVersion),
+                    text = stringResource(
+                        R.string.update_available_subtitle,
+                        "${updateInfo.currentVersion} (Build ${updateInfo.currentVersionCode})",
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted,
                     textAlign = TextAlign.Center,

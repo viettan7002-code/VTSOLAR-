@@ -782,6 +782,126 @@ fun UpdateAvailableDialog(
     }
 }
 
+@Composable
+fun UpdateCheckErrorDialog(
+    errorMessage: String,
+    onDismiss: () -> Unit,
+    onRetry: () -> Unit,
+) {
+    val isLightNeu = LocalSolarThemeMode.current.isLightShell
+    val primaryText = if (isLightNeu) LightNeuTextPrimary else TextPrimary
+    val errorTint = if (isLightNeu) LightNeuErrorCrimson else ErrorCrimson
+
+    Dialog(onDismissRequest = onDismiss) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 376.dp)
+                .neumorphicSurface(
+                    cornerRadius = 24.dp,
+                    surfaceColor = CementGrayBase,
+                    borderColor = EnergyOrange,
+                    borderWidth = if (isLightNeu) 0.dp else 1.dp,
+                    shadowOffset = if (isLightNeu) 7.dp else 6.dp,
+                    shadowBlur = if (isLightNeu) 15.dp else 14.dp,
+                    isLightNeumorphism = isLightNeu,
+                )
+                .padding(22.dp)
+                .testTag("update_check_error_dialog"),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(52.dp)
+                    .then(
+                        if (isLightNeu) {
+                            Modifier.neumorphicInsetSurface(
+                                cornerRadius = 16.dp,
+                                surfaceColor = LightNeuBase,
+                                shadowOffset = 4.dp,
+                                shadowBlur = 8.dp,
+                            )
+                        } else {
+                            Modifier.neumorphicSurface(
+                                cornerRadius = 16.dp,
+                                surfaceColor = CementGrayDark,
+                                borderColor = ErrorCrimson,
+                                borderWidth = 1.dp,
+                                shadowOffset = 3.dp,
+                                shadowBlur = 6.dp,
+                            )
+                        },
+                    ),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = errorTint,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.update_check_error_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = primaryText,
+                textAlign = TextAlign.Center,
+            )
+
+            val detailBoxModifier = if (isLightNeu) {
+                Modifier
+                    .fillMaxWidth()
+                    .neumorphicInsetSurface(
+                        cornerRadius = 14.dp,
+                        surfaceColor = LightNeuBase,
+                        shadowOffset = 4.dp,
+                        shadowBlur = 8.dp,
+                    )
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CementGrayDark)
+                    .border(1.dp, ErrorCrimson.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            }
+
+            Text(
+                text = errorMessage,
+                style = MaterialTheme.typography.bodyMedium,
+                color = errorTint,
+                textAlign = TextAlign.Center,
+                modifier = detailBoxModifier
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .testTag("update_check_error_message"),
+            )
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                NeumorphicDialogButton(
+                    text = stringResource(R.string.action_close),
+                    icon = null,
+                    isPrimary = false,
+                    testTag = "update_check_error_close_button",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(0.85f),
+                )
+                NeumorphicDialogButton(
+                    text = stringResource(R.string.action_retry),
+                    icon = Icons.Rounded.Refresh,
+                    isPrimary = true,
+                    testTag = "update_check_error_retry_button",
+                    onClick = onRetry,
+                    modifier = Modifier.weight(1.15f),
+                )
+            }
+        }
+    }
+}
+
 private fun formatMegabytes(bytes: Long): String {
     val mb = bytes.coerceAtLeast(0L) / (1024.0 * 1024.0)
     return String.format(Locale.US, "%.2f MB", mb)

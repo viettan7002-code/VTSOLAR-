@@ -51,41 +51,47 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK (Auto versionCode & versionName = 1.5.run_number)
+      - name: Build Debug APK (Auto versionCode & versionName = 1.8.run_number)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Prepare versioned APK output
+      - name: Verify & Name Debug APK for Release
         run: |
           set -euo pipefail
-          mkdir -p release-apk
-          APK_SOURCE=$(find "app/build/outputs/apk/debug" -maxdepth 1 -type f -name "*.apk" | head -n 1 || true)
+          APK_DIR="app/build/outputs/apk/debug"
+          APK_SOURCE=$(find "$APK_DIR" -maxdepth 1 -type f -name "*.apk" | head -n 1 || true)
           if [ -z "$APK_SOURCE" ]; then
-            echo "::error::Không tìm thấy tệp APK trong app/build/outputs/apk/debug/"
+            echo "::error::Không tìm thấy tệp APK trong $APK_DIR"
             exit 1
           fi
-          cp "$APK_SOURCE" "release-apk/VTSOLAR-v1.5.${{ github.run_number }}.apk"
+          TARGET_APK="$APK_DIR/VTSOLAR-v1.8.${{ github.run_number }}.apk"
+          if [ "$APK_SOURCE" != "$TARGET_APK" ]; then
+            mv "$APK_SOURCE" "$TARGET_APK"
+          fi
+          ls -lh "$APK_DIR"/*.apk
 
       - name: Upload VTSOLAR APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTSOLAR-APK-v1.5.${{ github.run_number }}
-          path: release-apk/VTSOLAR-v1.5.${{ github.run_number }}.apk
+          name: VTSOLAR-APK-v1.8.${{ github.run_number }}
+          path: app/build/outputs/apk/debug/*.apk
           retention-days: 30
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.5.${{ github.run_number }}
-          name: VTSOLAR v1.5.${{ github.run_number }}
+          tag_name: v1.8.${{ github.run_number }}
+          name: VTSOLAR v1.8.${{ github.run_number }}
           body: |
-            Bản phát hành tự động **VTSOLAR v1.5.${{ github.run_number }}** (`assembleDebug`).
-            - Đồng bộ tự động `versionCode` và `versionName = 1.5.${{ github.run_number }}` từ `GITHUB_RUN_NUMBER`.
-            - Đính kèm trực tiếp tệp `VTSOLAR-v1.5.${{ github.run_number }}.apk` để cài nhanh và kiểm thử giao diện.
+            Bản phát hành tự động **VTSOLAR v1.8.${{ github.run_number }}** (`assembleDebug`).
+            - Sửa triệt để cơ chế tải cập nhật OTA trong app chuẩn Android 14 (`MediaStore.Downloads` → `Downloads/VTSOLAR-update.apk`).
+            - Giữ nguyên 3 chế độ giao diện (**Cam-Xám tối**, **Xám sáng nổi** không viền, **Web gốc**) và nút Cài đặt nổi kéo thả tự do.
+            - Đính kèm trực tiếp tệp APK từ `app/build/outputs/apk/debug/*.apk`.
           files: |
-            release-apk/VTSOLAR-v1.5.${{ github.run_number }}.apk
+            app/build/outputs/apk/debug/*.apk
           draft: false
           prerelease: false
+          make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

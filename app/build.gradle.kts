@@ -20,7 +20,7 @@ android {
     minSdk = 24
     targetSdk = 37
     versionCode = buildNumber
-    versionName = if (githubRunNumber != null) "1.7.$githubRunNumber" else "1.7"
+    versionName = if (githubRunNumber != null) "1.8.$githubRunNumber" else "1.8"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

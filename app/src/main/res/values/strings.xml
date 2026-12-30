@@ -46,11 +46,14 @@
     <string name="update_saved_reinstall_hint">Nếu cần gỡ bản cũ trước khi cài mới, bạn có thể mở tệp này trong Quản lý tệp → Tải xuống (Downloads).</string>
     <string name="update_permission_required">Vui lòng bật cho phép cài đặt ứng dụng không rõ nguồn gốc cho VTSOLAR để tiếp tục cập nhật.</string>
     <string name="update_permission_denied">Chưa cấp quyền cài đặt gói cập nhật. Hãy bấm lại \"Tải &amp; Cài đặt ngay\" để cấp quyền.</string>
-    <string name="update_error_no_apk">Bản phát hành trên GitHub hiện chưa đính kèm tệp .apk.</string>
+    <string name="update_error_no_apk">Chưa có file APK đính kèm trong bản phát hành mới nhất</string>
     <string name="update_error_download_failed">Tải tệp cập nhật thất bại. Vui lòng kiểm tra mạng và thử lại.</string>
-    <string name="update_error_install_failed">Không thể mở trình cài đặt gói của hệ thống.</string>
+    <string name="update_error_install_failed">Không thể mở trình cài đặt gói của hệ thống: %1$s</string>
+    <string name="update_check_error_title">Không thể kiểm tra cập nhật</string>
     <string name="update_error_not_found">Chưa tìm thấy bản phát hành nào trên GitHub Releases.</string>
     <string name="update_error_network">Không thể kết nối GitHub để kiểm tra cập nhật. Vui lòng thử lại.</string>
+    <string name="action_close">Đóng</string>
+    <string name="action_retry">Thử lại</string>
 
     <!-- Loading & Error Overlays -->
     <string name="initial_loading_title">VTSOLAR</string>

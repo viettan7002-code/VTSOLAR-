@@ -1,5 +1,6 @@
 package com.example.util
 
+import android.content.ClipData
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -13,6 +14,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.example.BuildConfig
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -21,11 +23,15 @@ import java.io.BufferedInputStream
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 import kotlin.coroutines.coroutineContext
 
 object UpdateConfig {
@@ -40,6 +46,8 @@ object UpdateConfig {
     val RELEASES_PAGE_URL: String
         get() = "https://github.com/$GITHUB_REPO/releases/latest"
 
+    const val USER_AGENT = "VTSOLAR-App"
+    const val GITHUB_ACCEPT_HEADER = "application/vnd.github.v3+json"
     const val UPDATE_APK_FILENAME = "VTSOLAR-update.apk"
     const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 }
@@ -50,6 +58,7 @@ data class UpdateInfo(
     val latestTag: String,
     val releaseNotes: String,
     val apkDownloadUrl: String?,
+    val apkAssetName: String?,
     val releasePageUrl: String,
 )
 
@@ -69,8 +78,19 @@ sealed interface UpdateCheckResult {
         val info: UpdateInfo,
     ) : UpdateCheckResult
 
-    data object NotFound : UpdateCheckResult
-    data object NetworkError : UpdateCheckResult
+    data class Error(
+        val message: String,
+    ) : UpdateCheckResult
+}
+
+sealed interface ApkDownloadResult {
+    data class Success(
+        val downloadedApk: DownloadedApk,
+    ) : ApkDownloadResult
+
+    data class Failure(
+        val errorMessage: String,
+    ) : ApkDownloadResult
 }
 
 sealed interface UpdateDownloadState {
@@ -93,6 +113,10 @@ sealed interface UpdateDownloadState {
 
 object AppUpdateChecker {
 
+    /**
+     * Bước A: Kiểm tra bản phát hành mới nhất từ GitHub Releases API trong Dispatchers.IO.
+     * Bắt lỗi chi tiết (HTTP 404, 403, timeout, mất mạng, lỗi JSON...) thay vì im lặng.
+     */
     suspend fun checkLatestRelease(
         currentVersionName: String = BuildConfig.VERSION_NAME,
         currentVersionCode: Int = BuildConfig.VERSION_CODE,
@@ -102,18 +126,35 @@ object AppUpdateChecker {
             val url = URL(UpdateConfig.LATEST_RELEASE_API_URL)
             connection = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 10_000
-                readTimeout = 10_000
-                setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "VTSOLAR-Android/$currentVersionName")
+                instanceFollowRedirects = true
+                connectTimeout = 15_000
+                readTimeout = 15_000
+                setRequestProperty("Accept", UpdateConfig.GITHUB_ACCEPT_HEADER)
+                setRequestProperty("User-Agent", UpdateConfig.USER_AGENT)
             }
 
             val code = connection.responseCode
             if (code == HttpURLConnection.HTTP_NOT_FOUND) {
-                return@withContext UpdateCheckResult.NotFound
+                return@withContext UpdateCheckResult.Error(
+                    "HTTP 404: Không tìm thấy bản phát hành mới nhất. Hãy kiểm tra kho GitHub đã đặt Công khai (Public) và có mục Releases hay chưa.",
+                )
+            }
+            if (code == HttpURLConnection.HTTP_FORBIDDEN) {
+                return@withContext UpdateCheckResult.Error(
+                    "HTTP 403: GitHub API tạm giới hạn truy cập hoặc từ chối kết nối. Vui lòng thử lại sau ít phút.",
+                )
             }
             if (code !in 200..299) {
-                return@withContext UpdateCheckResult.NetworkError
+                val errSnippet = readErrorSnippet(connection)
+                return@withContext UpdateCheckResult.Error(
+                    buildString {
+                        append("Lỗi máy chủ GitHub (HTTP $code)")
+                        if (errSnippet.isNotBlank()) {
+                            append(": ")
+                            append(errSnippet)
+                        }
+                    },
+                )
             }
 
             val bodyText = BufferedReader(InputStreamReader(connection.inputStream)).use { reader ->
@@ -122,23 +163,27 @@ object AppUpdateChecker {
             val json = JSONObject(bodyText)
             val tagName = json.optString("tag_name", "").trim()
             if (tagName.isBlank()) {
-                return@withContext UpdateCheckResult.NotFound
+                return@withContext UpdateCheckResult.Error(
+                    "Dữ liệu GitHub Release không có thẻ phiên bản (tag_name).",
+                )
             }
 
             val htmlUrl = json.optString("html_url", UpdateConfig.RELEASES_PAGE_URL)
                 .ifBlank { UpdateConfig.RELEASES_PAGE_URL }
             val releaseNotes = json.optString("body", "").trim()
 
-            // Locate the attached .apk asset URL on the GitHub Release
+            // Duyệt mảng assets để tìm tệp .apk và lấy browser_download_url
             var apkDownloadUrl: String? = null
+            var apkAssetName: String? = null
             val assets = json.optJSONArray("assets")
             if (assets != null) {
                 for (i in 0 until assets.length()) {
                     val asset = assets.optJSONObject(i) ?: continue
-                    val name = asset.optString("name", "")
-                    val downloadUrl = asset.optString("browser_download_url", "")
+                    val name = asset.optString("name", "").trim()
+                    val downloadUrl = asset.optString("browser_download_url", "").trim()
                     if (name.endsWith(".apk", ignoreCase = true) && downloadUrl.startsWith("https://")) {
                         apkDownloadUrl = downloadUrl
+                        apkAssetName = name
                         break
                     }
                 }
@@ -157,6 +202,7 @@ object AppUpdateChecker {
                         latestTag = tagName,
                         releaseNotes = releaseNotes,
                         apkDownloadUrl = apkDownloadUrl,
+                        apkAssetName = apkAssetName,
                         releasePageUrl = htmlUrl,
                     ),
                 )
@@ -166,15 +212,17 @@ object AppUpdateChecker {
                     latestTag = tagName,
                 )
             }
-        } catch (_: Exception) {
-            UpdateCheckResult.NetworkError
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            UpdateCheckResult.Error(formatDetailedError("Kiểm tra cập nhật thất bại", e))
         } finally {
             connection?.disconnect()
         }
     }
 
     /**
-     * Checks whether this app has permission to request Android package installation (API 26+).
+     * Kiểm tra quyền cài đặt ứng dụng không rõ nguồn gốc (API 26+).
      */
     fun canInstallPackages(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -185,7 +233,7 @@ object AppUpdateChecker {
     }
 
     /**
-     * Builds the system settings Intent for granting "Install unknown apps" permission to VTSOLAR.
+     * Tạo Intent mở trang cấp quyền "Cài đặt ứng dụng không rõ nguồn gốc" cho đúng gói VTSOLAR.
      */
     fun createManageUnknownAppSourcesIntent(context: Context): Intent {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -199,21 +247,36 @@ object AppUpdateChecker {
     }
 
     /**
-     * Downloads the APK in-app over HTTPS (following GitHub redirects) directly into the device's
-     * public `Download` directory as `VTSOLAR-update.apk` so the file survives uninstalling an
-     * older version of VTSOLAR. Uses `MediaStore.Downloads` on Android 10+ (zero permissions) and
-     * falls back cleanly on Android 7–9.
+     * Bước B & C: Tải trực tiếp APK từ browser_download_url trong Dispatchers.IO
+     * (tự động xử lý redirect 301/302/303/307/308 sang objects.githubusercontent.com)
+     * và ghi thẳng vào thư mục Downloads công khai bằng MediaStore.Downloads (Android 10–14+,
+     * KHÔNG dùng Environment.getExternalStoragePublicDirectory + FileOutputStream).
      */
     suspend fun downloadApkInApp(
         context: Context,
         apkUrl: String,
         onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit,
-    ): DownloadedApk? = withContext(Dispatchers.IO) {
-        if (!apkUrl.startsWith("https://")) return@withContext null
+    ): ApkDownloadResult = withContext(Dispatchers.IO) {
+        if (apkUrl.isBlank()) {
+            return@withContext ApkDownloadResult.Failure(
+                "Chưa có file APK đính kèm trong bản phát hành mới nhất.",
+            )
+        }
+        if (!apkUrl.startsWith("https://")) {
+            return@withContext ApkDownloadResult.Failure(
+                "Liên kết tải APK không hợp lệ (chỉ hỗ trợ HTTPS): $apkUrl",
+            )
+        }
 
         var connection: HttpURLConnection? = null
         try {
-            connection = openFollowingHttpsRedirects(apkUrl) ?: return@withContext null
+            val redirectOutcome = openFollowingHttpsRedirects(apkUrl)
+            if (redirectOutcome.connection == null) {
+                return@withContext ApkDownloadResult.Failure(
+                    redirectOutcome.errorMessage ?: "Không thể kết nối tới máy chủ tải tệp APK.",
+                )
+            }
+            connection = redirectOutcome.connection
 
             val totalBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 connection.contentLengthLong
@@ -223,7 +286,7 @@ object AppUpdateChecker {
 
             onProgress(0, 0L, totalBytes)
 
-            val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val downloadedApk = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 saveToPublicDownloadsMediaStore(
                     context = context,
                     inputStream = connection.inputStream,
@@ -231,7 +294,7 @@ object AppUpdateChecker {
                     onProgress = onProgress,
                 )
             } else {
-                saveToLegacyDownloads(
+                saveToAppExternalDownloadsLegacy(
                     context = context,
                     inputStream = connection.inputStream,
                     totalBytes = totalBytes,
@@ -239,9 +302,11 @@ object AppUpdateChecker {
                 )
             }
 
-            result
-        } catch (_: Exception) {
-            null
+            ApkDownloadResult.Success(downloadedApk)
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (e: Exception) {
+            ApkDownloadResult.Failure(formatDetailedError("Tải bản cập nhật thất bại", e))
         } finally {
             connection?.disconnect()
         }
@@ -253,17 +318,14 @@ object AppUpdateChecker {
         inputStream: InputStream,
         totalBytes: Long,
         onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit,
-    ): DownloadedApk? {
+    ): DownloadedApk {
         val resolver = context.contentResolver
         val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
 
-        // Overwrite any previous VTSOLAR-update.apk owned by this app inside public Download/
+        // Xóa tệp VTSOLAR-update.apk cũ (nếu do app này tạo trước đó) qua ContentResolver
         runCatching {
-            val selection = "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.RELATIVE_PATH} LIKE ?"
-            val selectionArgs = arrayOf(
-                UpdateConfig.UPDATE_APK_FILENAME,
-                "${Environment.DIRECTORY_DOWNLOADS}%",
-            )
+            val selection = "${MediaStore.Downloads.DISPLAY_NAME} = ?"
+            val selectionArgs = arrayOf(UpdateConfig.UPDATE_APK_FILENAME)
             resolver.query(
                 collection,
                 arrayOf(MediaStore.Downloads._ID),
@@ -286,30 +348,32 @@ object AppUpdateChecker {
             put(MediaStore.Downloads.IS_PENDING, 1)
         }
 
-        val insertedUri = resolver.insert(collection, values) ?: return null
+        val insertedUri = resolver.insert(collection, values)
+            ?: throw IOException("MediaStore.Downloads không tạo được tệp ${UpdateConfig.UPDATE_APK_FILENAME} trong thư mục Tải xuống.")
 
         try {
-            val downloadedBytes = resolver.openOutputStream(insertedUri, "w")?.use { output ->
+            val outputStream = resolver.openOutputStream(insertedUri)
+                ?: throw IOException("Không thể mở luồng ghi MediaStore OutputStream cho tệp cập nhật.")
+
+            val downloadedBytes = outputStream.use { output ->
                 streamWithProgress(
                     inputStream = inputStream,
                     outputStream = output,
                     totalBytes = totalBytes,
                     onProgress = onProgress,
                 )
-            } ?: 0L
-
-            if (downloadedBytes <= 0L) {
-                runCatching { resolver.delete(insertedUri, null, null) }
-                return null
             }
 
-            // Mark file as completed and visible in File Manager -> Downloads
+            if (downloadedBytes <= 0L) {
+                throw IOException("Tệp APK tải về rỗng (0 byte). Vui lòng thử lại.")
+            }
+
+            // Hoàn tất ghi tệp để hiển thị ngay trong Quản lý tệp -> Tải xuống (Downloads)
             val finalizeValues = ContentValues().apply {
                 put(MediaStore.Downloads.IS_PENDING, 0)
             }
             resolver.update(insertedUri, finalizeValues, null, null)
 
-            // Read back the actual display name (normally "VTSOLAR-update.apk")
             val actualName = runCatching {
                 resolver.query(
                     insertedUri,
@@ -334,27 +398,20 @@ object AppUpdateChecker {
         }
     }
 
-    @Suppress("DEPRECATION")
-    private suspend fun saveToLegacyDownloads(
+    /**
+     * Dự phòng an toàn cho Android 7–9 (API 24–28), sử dụng thư mục riêng của ứng dụng + FileProvider
+     * (tuyệt đối không dùng Environment.getExternalStoragePublicDirectory + FileOutputStream).
+     */
+    private suspend fun saveToAppExternalDownloadsLegacy(
         context: Context,
         inputStream: InputStream,
         totalBytes: Long,
         onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit,
-    ): DownloadedApk? {
-        val publicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        val usePublicDir = runCatching {
-            if (!publicDir.exists()) publicDir.mkdirs()
-            publicDir.exists() && publicDir.canWrite()
-        }.getOrDefault(false)
-
-        val targetDir = if (usePublicDir) {
-            publicDir
-        } else {
-            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-                ?: File(context.cacheDir, "updates")
-        }
-        if (!targetDir.exists()) {
-            targetDir.mkdirs()
+    ): DownloadedApk {
+        val targetDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+            ?: File(context.cacheDir, "updates")
+        if (!targetDir.exists() && !targetDir.mkdirs()) {
+            throw IOException("Không thể tạo thư mục lưu bản cập nhật: ${targetDir.absolutePath}")
         }
 
         val finalApkFile = File(targetDir, UpdateConfig.UPDATE_APK_FILENAME)
@@ -373,8 +430,7 @@ object AppUpdateChecker {
             }
 
             if (downloadedBytes <= 0L || !tempPartFile.exists()) {
-                tempPartFile.delete()
-                return null
+                throw IOException("Tệp APK tải về rỗng (0 byte). Vui lòng thử lại.")
             }
 
             if (finalApkFile.exists()) {
@@ -395,7 +451,7 @@ object AppUpdateChecker {
             return DownloadedApk(
                 installUri = contentUri,
                 savedFileName = finalApkFile.name,
-                isPublicDownloads = usePublicDir,
+                isPublicDownloads = false,
             )
         } catch (e: Exception) {
             runCatching { tempPartFile.delete() }
@@ -413,8 +469,8 @@ object AppUpdateChecker {
         var lastReportedPercent = -1
         var lastReportTimeMs = 0L
 
-        BufferedInputStream(inputStream, 16 * 1024).use { input ->
-            val buffer = ByteArray(16 * 1024)
+        BufferedInputStream(inputStream, 32 * 1024).use { input ->
+            val buffer = ByteArray(32 * 1024)
             while (true) {
                 coroutineContext.ensureActive()
                 val bytesRead = input.read(buffer)
@@ -430,7 +486,7 @@ object AppUpdateChecker {
                 }
 
                 val now = System.currentTimeMillis()
-                if (percent != lastReportedPercent || (now - lastReportTimeMs) >= 200L) {
+                if (percent != lastReportedPercent || (now - lastReportTimeMs) >= 180L) {
                     lastReportedPercent = percent
                     lastReportTimeMs = now
                     onProgress(percent, downloadedBytes, totalBytes)
@@ -442,46 +498,55 @@ object AppUpdateChecker {
     }
 
     /**
-     * Opens the downloaded APK via its content:// Uri (MediaStore.Downloads on Android 10+ or
-     * FileProvider on Android 7–9) to launch Android's package installer safely.
+     * Bước D: Mở trình cài đặt gói của Android trực tiếp từ content:// Uri trả về bởi
+     * MediaStore.Downloads (Android 10–14+) hoặc FileProvider (Android 7–9).
      */
     fun launchApkInstaller(
         context: Context,
         downloadedApk: DownloadedApk,
-    ): Boolean {
+    ): Result<Unit> {
         return try {
             val installIntent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(downloadedApk.installUri, UpdateConfig.APK_MIME_TYPE)
+                clipData = ClipData.newRawUri(downloadedApk.savedFileName, downloadedApk.installUri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(installIntent)
-            true
-        } catch (_: Exception) {
-            false
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
-    private fun openFollowingHttpsRedirects(initialUrl: String): HttpURLConnection? {
+    private data class RedirectOpenResult(
+        val connection: HttpURLConnection? = null,
+        val errorMessage: String? = null,
+    )
+
+    private fun openFollowingHttpsRedirects(initialUrl: String): RedirectOpenResult {
         var currentUrl = initialUrl
-        val maxRedirects = 8
+        val maxRedirects = 10
 
         for (hop in 0..maxRedirects) {
-            if (!currentUrl.startsWith("https://")) return null
+            if (!currentUrl.startsWith("https://")) {
+                return RedirectOpenResult(
+                    errorMessage = "Chuyển hướng tải APK không an toàn (không phải HTTPS): $currentUrl",
+                )
+            }
+
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 instanceFollowRedirects = false
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                setRequestProperty("User-Agent", "VTSOLAR-Android/${BuildConfig.VERSION_NAME}")
-                if (hop == 0) {
-                    setRequestProperty("Accept", "application/octet-stream")
-                }
+                connectTimeout = 20_000
+                readTimeout = 45_000
+                setRequestProperty("User-Agent", UpdateConfig.USER_AGENT)
+                setRequestProperty("Accept", "*/*")
             }
 
             val status = conn.responseCode
             when (status) {
-                HttpURLConnection.HTTP_OK -> return conn
+                HttpURLConnection.HTTP_OK -> return RedirectOpenResult(connection = conn)
                 HttpURLConnection.HTTP_MOVED_PERM,
                 HttpURLConnection.HTTP_MOVED_TEMP,
                 HttpURLConnection.HTTP_SEE_OTHER,
@@ -490,16 +555,50 @@ object AppUpdateChecker {
                 -> {
                     val location = conn.getHeaderField("Location")
                     conn.disconnect()
-                    if (location.isNullOrBlank()) return null
+                    if (location.isNullOrBlank()) {
+                        return RedirectOpenResult(
+                            errorMessage = "Máy chủ phản hồi chuyển hướng (HTTP $status) nhưng thiếu địa chỉ Location.",
+                        )
+                    }
                     currentUrl = URL(URL(currentUrl), location).toString()
                 }
                 else -> {
+                    val snippet = readErrorSnippet(conn)
                     conn.disconnect()
-                    return null
+                    val detail = if (snippet.isNotBlank()) " - $snippet" else ""
+                    return RedirectOpenResult(
+                        errorMessage = "Máy chủ từ chối tải tệp APK (HTTP $status$detail).",
+                    )
                 }
             }
         }
-        return null
+        return RedirectOpenResult(
+            errorMessage = "Quá số lần chuyển hướng (redirect) khi tải tệp APK từ GitHub.",
+        )
+    }
+
+    private fun readErrorSnippet(conn: HttpURLConnection): String {
+        return runCatching {
+            val stream = conn.errorStream ?: return ""
+            BufferedReader(InputStreamReader(stream)).use { reader ->
+                val raw = reader.readText().trim()
+                if (raw.startsWith("{")) {
+                    JSONObject(raw).optString("message", "").trim()
+                } else {
+                    raw.take(140)
+                }
+            }
+        }.getOrDefault("")
+    }
+
+    private fun formatDetailedError(prefix: String, e: Exception): String {
+        val reason = when (e) {
+            is UnknownHostException -> "Không thể phân giải tên miền GitHub (kiểm tra kết nối Wi-Fi/4G)."
+            is SocketTimeoutException -> "Hết thời gian chờ kết nối máy chủ GitHub."
+            is SSLException -> "Lỗi bảo mật SSL/HTTPS (${e.localizedMessage ?: e.javaClass.simpleName})."
+            else -> e.localizedMessage?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+        }
+        return "$prefix: $reason"
     }
 
     internal fun isNewerVersion(

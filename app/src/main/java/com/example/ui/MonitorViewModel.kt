@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.SolarPreferencesRepository
 import com.example.ui.theme.SolarThemeMode
+import com.example.util.ApkDownloadResult
 import com.example.util.AppUpdateChecker
 import com.example.util.DownloadedApk
 import com.example.util.UpdateCheckResult
@@ -31,6 +32,7 @@ data class MonitorUiState(
     val showExitDialog: Boolean = false,
     val isCapturingShare: Boolean = false,
     val isCheckingUpdate: Boolean = false,
+    val updateCheckError: String? = null,
     val availableUpdate: UpdateInfo? = null,
     val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     val keepScreenOn: Boolean = false,
@@ -163,21 +165,31 @@ class MonitorViewModel(
 
     fun checkForUpdates(
         upToDateMsg: String,
-        notFoundMsg: String,
-        networkErrorMsg: String,
+        noApkErrorMsg: String,
     ) {
         if (_uiState.value.isCheckingUpdate) return
-        _uiState.update { it.copy(isCheckingUpdate = true) }
+        _uiState.update {
+            it.copy(
+                isCheckingUpdate = true,
+                updateCheckError = null,
+            )
+        }
 
         viewModelScope.launch {
             when (val result = AppUpdateChecker.checkLatestRelease()) {
                 is UpdateCheckResult.UpdateAvailable -> {
+                    val initialDownloadState = if (result.info.apkDownloadUrl.isNullOrBlank()) {
+                        UpdateDownloadState.Failed(noApkErrorMsg)
+                    } else {
+                        UpdateDownloadState.Idle
+                    }
                     _uiState.update {
                         it.copy(
                             isCheckingUpdate = false,
                             isMenuExpanded = false,
+                            updateCheckError = null,
                             availableUpdate = result.info,
-                            updateDownloadState = UpdateDownloadState.Idle,
+                            updateDownloadState = initialDownloadState,
                         )
                     }
                 }
@@ -186,23 +198,17 @@ class MonitorViewModel(
                         it.copy(
                             isCheckingUpdate = false,
                             isMenuExpanded = false,
-                            statusBannerMessage = upToDateMsg,
+                            updateCheckError = null,
+                            statusBannerMessage = "$upToDateMsg (${result.latestTag})",
                         )
                     }
                 }
-                UpdateCheckResult.NotFound -> {
+                is UpdateCheckResult.Error -> {
                     _uiState.update {
                         it.copy(
                             isCheckingUpdate = false,
-                            statusBannerMessage = notFoundMsg,
-                        )
-                    }
-                }
-                UpdateCheckResult.NetworkError -> {
-                    _uiState.update {
-                        it.copy(
-                            isCheckingUpdate = false,
-                            statusBannerMessage = networkErrorMsg,
+                            isMenuExpanded = false,
+                            updateCheckError = result.message,
                         )
                     }
                 }
@@ -210,9 +216,12 @@ class MonitorViewModel(
         }
     }
 
+    fun dismissUpdateCheckError() {
+        _uiState.update { it.copy(updateCheckError = null) }
+    }
+
     fun startInAppApkDownload(
         noApkErrorMsg: String,
-        downloadFailedMsg: String,
         onApkReadyToInstall: (DownloadedApk) -> Unit,
     ) {
         val update = _uiState.value.availableUpdate ?: return
@@ -237,45 +246,67 @@ class MonitorViewModel(
 
         downloadJob = viewModelScope.launch {
             try {
-                val downloadedApk = AppUpdateChecker.downloadApkInApp(
-                    context = getApplication(),
-                    apkUrl = apkUrl,
-                    onProgress = { percent, downloaded, total ->
-                        _uiState.update { state ->
-                            if (state.updateDownloadState is UpdateDownloadState.Downloading) {
-                                state.copy(
-                                    updateDownloadState = UpdateDownloadState.Downloading(
-                                        progressPercent = percent,
-                                        downloadedBytes = downloaded,
-                                        totalBytes = total,
-                                    ),
-                                )
-                            } else {
-                                state
+                when (
+                    val result = AppUpdateChecker.downloadApkInApp(
+                        context = getApplication(),
+                        apkUrl = apkUrl,
+                        onProgress = { percent, downloaded, total ->
+                            _uiState.update { state ->
+                                if (state.updateDownloadState is UpdateDownloadState.Downloading) {
+                                    state.copy(
+                                        updateDownloadState = UpdateDownloadState.Downloading(
+                                            progressPercent = percent,
+                                            downloadedBytes = downloaded,
+                                            totalBytes = total,
+                                        ),
+                                    )
+                                } else {
+                                    state
+                                }
                             }
+                        },
+                    )
+                ) {
+                    is ApkDownloadResult.Success -> {
+                        _uiState.update {
+                            it.copy(
+                                updateDownloadState = UpdateDownloadState.ReadyToInstall(
+                                    result.downloadedApk,
+                                ),
+                            )
                         }
-                    },
-                )
-
-                if (downloadedApk != null) {
-                    _uiState.update {
-                        it.copy(updateDownloadState = UpdateDownloadState.ReadyToInstall(downloadedApk))
+                        onApkReadyToInstall(result.downloadedApk)
                     }
-                    onApkReadyToInstall(downloadedApk)
-                } else {
-                    _uiState.update {
-                        it.copy(updateDownloadState = UpdateDownloadState.Failed(downloadFailedMsg))
+                    is ApkDownloadResult.Failure -> {
+                        _uiState.update {
+                            it.copy(
+                                updateDownloadState = UpdateDownloadState.Failed(
+                                    result.errorMessage,
+                                ),
+                            )
+                        }
                     }
                 }
             } catch (_: CancellationException) {
                 _uiState.update {
                     it.copy(updateDownloadState = UpdateDownloadState.Idle)
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
                 _uiState.update {
-                    it.copy(updateDownloadState = UpdateDownloadState.Failed(downloadFailedMsg))
+                    it.copy(
+                        updateDownloadState = UpdateDownloadState.Failed(
+                            "Lỗi không mong muốn khi tải APK: $detail",
+                        ),
+                    )
                 }
             }
+        }
+    }
+
+    fun reportInstallError(errorMessage: String) {
+        _uiState.update {
+            it.copy(updateDownloadState = UpdateDownloadState.Failed(errorMessage))
         }
     }
 

@@ -38,6 +38,7 @@ import com.example.ui.components.OfflineErrorOverlay
 import com.example.ui.components.QuickControlOverlay
 import com.example.ui.components.TopEnergyProgressBar
 import com.example.ui.components.UpdateAvailableDialog
+import com.example.ui.components.UpdateCheckErrorDialog
 import com.example.ui.theme.CementGrayBase
 import com.example.ui.theme.LightNeuBase
 import com.example.ui.theme.SolarThemeMode
@@ -68,56 +69,69 @@ fun SolarMonitorScreen(
     var pendingFileChooserCallback by remember {
         mutableStateOf<ValueCallback<Array<Uri>>?>(null)
     }
-    var pendingDownloadAfterInstallPermission by remember { mutableStateOf(false) }
+    var pendingApkToInstall by remember { mutableStateOf<DownloadedApk?>(null) }
 
     val rootBackgroundColor = if (uiState.themeMode.isLightShell) LightNeuBase else CementGrayBase
 
-    fun installDownloadedApk(downloadedApk: DownloadedApk) {
-        val launched = AppUpdateChecker.launchApkInstaller(context, downloadedApk)
-        if (!launched) {
-            viewModel.showStatusMessage(context.getString(R.string.update_error_install_failed))
+    fun openSystemApkInstaller(downloadedApk: DownloadedApk) {
+        val result = AppUpdateChecker.launchApkInstaller(context, downloadedApk)
+        result.onFailure { err ->
+            val reason = err.localizedMessage?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName
+            viewModel.reportInstallError(
+                context.getString(R.string.update_error_install_failed, reason),
+            )
         }
     }
 
-    fun startOtaDownloadNow() {
-        viewModel.startInAppApkDownload(
-            noApkErrorMsg = context.getString(R.string.update_error_no_apk),
-            downloadFailedMsg = context.getString(R.string.update_error_download_failed),
-            onApkReadyToInstall = { downloadedApk ->
-                installDownloadedApk(downloadedApk)
-            },
-        )
-    }
-
-    // Launcher for system "Install unknown apps" permission screen -> auto-resumes download on return
+    // Bước D: Sau khi người dùng quay lại từ màn hình cấp quyền "Cài đặt ứng dụng không rõ nguồn gốc"
     val unknownSourcesLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) {
-        if (pendingDownloadAfterInstallPermission) {
-            pendingDownloadAfterInstallPermission = false
+        val apkToInstall = pendingApkToInstall
+        if (apkToInstall != null) {
+            pendingApkToInstall = null
             if (AppUpdateChecker.canInstallPackages(context)) {
-                startOtaDownloadNow()
+                openSystemApkInstaller(apkToInstall)
             } else {
                 viewModel.showStatusMessage(context.getString(R.string.update_permission_denied))
             }
         }
     }
 
-    fun triggerOtaDownloadWithPermissionCheck() {
+    fun installDownloadedApkWithPermissionCheck(downloadedApk: DownloadedApk) {
         if (AppUpdateChecker.canInstallPackages(context)) {
-            startOtaDownloadNow()
+            openSystemApkInstaller(downloadedApk)
         } else {
-            pendingDownloadAfterInstallPermission = true
+            pendingApkToInstall = downloadedApk
             viewModel.showStatusMessage(context.getString(R.string.update_permission_required))
             runCatching {
                 unknownSourcesLauncher.launch(
                     AppUpdateChecker.createManageUnknownAppSourcesIntent(context),
                 )
-            }.onFailure {
-                pendingDownloadAfterInstallPermission = false
-                viewModel.showStatusMessage(context.getString(R.string.update_permission_denied))
+            }.onFailure { err ->
+                pendingApkToInstall = null
+                val reason = err.localizedMessage?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName
+                viewModel.reportInstallError(
+                    context.getString(R.string.update_error_install_failed, reason),
+                )
             }
         }
+    }
+
+    fun startOtaDownloadNow() {
+        viewModel.startInAppApkDownload(
+            noApkErrorMsg = context.getString(R.string.update_error_no_apk),
+            onApkReadyToInstall = { downloadedApk ->
+                installDownloadedApkWithPermissionCheck(downloadedApk)
+            },
+        )
+    }
+
+    fun triggerCheckForUpdates() {
+        viewModel.checkForUpdates(
+            upToDateMsg = context.getString(R.string.update_up_to_date),
+            noApkErrorMsg = context.getString(R.string.update_error_no_apk),
+        )
     }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
@@ -129,7 +143,6 @@ fun SolarMonitorScreen(
         pendingFileChooserCallback = null
     }
 
-    // Apply FLAG_KEEP_SCREEN_ON cleanly whenever keepScreenOn toggles
     DisposableEffect(activity, uiState.keepScreenOn) {
         val window = activity?.window
         if (window != null) {
@@ -144,7 +157,6 @@ fun SolarMonitorScreen(
         }
     }
 
-    // Keep cookies flushed and WebView timers synchronized with Activity lifecycle
     DisposableEffect(lifecycleOwner, webViewRef) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -163,12 +175,10 @@ fun SolarMonitorScreen(
         }
     }
 
-    // Live-sync selected theme mode (Dark Orange-Gray / Light Gray Neumorphism / Original Web)
     LaunchedEffect(uiState.themeMode, webViewRef) {
         webViewRef?.syncInjectedTheme(uiState.themeMode)
     }
 
-    // Auto-dismiss status toast after a short delay
     LaunchedEffect(uiState.statusBannerMessage) {
         if (uiState.statusBannerMessage != null) {
             delay(2800L)
@@ -176,7 +186,6 @@ fun SolarMonitorScreen(
         }
     }
 
-    // Physical / gesture back navigation: collapse menu -> WebView history -> Exit confirmation
     BackHandler(enabled = true) {
         when {
             uiState.isMenuExpanded -> viewModel.closeMenu()
@@ -262,7 +271,6 @@ fun SolarMonitorScreen(
         }
     }
 
-    // Root container synced to active theme (#E0E5EC in Light Neumorphism, #2A2D32 in Dark/Original)
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -271,7 +279,6 @@ fun SolarMonitorScreen(
             .navigationBarsPadding()
             .testTag("solar_monitor_root"),
     ) {
-        // Primary Fullscreen WebView for Mạnh Quân Solar (native uninterrupted scrolling)
         AndroidView(
             factory = { viewContext ->
                 VTSolarWebView(viewContext).apply {
@@ -298,13 +305,11 @@ fun SolarMonitorScreen(
                 .testTag("solar_webview"),
         )
 
-        // Slim Glowing Orange Progress Line along the top
         TopEnergyProgressBar(
             progress = uiState.loadingProgress,
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
-        // Offline / Network Error State Overlay
         val errorMsg = uiState.errorMessage
         if (errorMsg != null) {
             OfflineErrorOverlay(
@@ -314,10 +319,8 @@ fun SolarMonitorScreen(
             )
         }
 
-        // First-launch VTSOLAR Splash Loading Overlay
         InitialLoadingOverlay(visible = uiState.isInitialLoad && errorMsg == null)
 
-        // Free-Draggable 44.dp Floating Settings Button & Settings Menu (with 3-Mode Theme Selector)
         if (!uiState.isCapturingShare) {
             QuickControlOverlay(
                 isExpanded = uiState.isMenuExpanded,
@@ -343,36 +346,40 @@ fun SolarMonitorScreen(
                     viewModel.selectThemeMode(selectedMode, statusMsg)
                 },
                 onCaptureAndShare = { triggerCaptureAndShare() },
-                onCheckUpdate = {
-                    viewModel.checkForUpdates(
-                        upToDateMsg = context.getString(R.string.update_up_to_date),
-                        notFoundMsg = context.getString(R.string.update_error_not_found),
-                        networkErrorMsg = context.getString(R.string.update_error_network),
-                    )
-                },
+                onCheckUpdate = { triggerCheckForUpdates() },
             )
         }
 
-        // Status Feedback Toast Pill
         NeumorphicStatusToast(
             message = uiState.statusBannerMessage,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
 
-        // In-App OTA Update Dialog (Live Progress + Public Downloads Save + Auto Package Installer)
+        // Detailed error dialog when Step A (GitHub Releases API check) fails
+        val checkError = uiState.updateCheckError
+        if (checkError != null) {
+            UpdateCheckErrorDialog(
+                errorMessage = checkError,
+                onDismiss = { viewModel.dismissUpdateCheckError() },
+                onRetry = { triggerCheckForUpdates() },
+            )
+        }
+
+        // In-App OTA Update Dialog (Immediate MediaStore.Downloads Download -> Package Installer)
         val updateInfo = uiState.availableUpdate
         if (updateInfo != null) {
             UpdateAvailableDialog(
                 updateInfo = updateInfo,
                 downloadState = uiState.updateDownloadState,
                 onDismiss = { viewModel.dismissUpdateDialog() },
-                onStartDownload = { triggerOtaDownloadWithPermissionCheck() },
+                onStartDownload = { startOtaDownloadNow() },
                 onCancelDownload = { viewModel.cancelApkDownload() },
-                onLaunchInstaller = { downloadedApk -> installDownloadedApk(downloadedApk) },
+                onLaunchInstaller = { downloadedApk ->
+                    installDownloadedApkWithPermissionCheck(downloadedApk)
+                },
             )
         }
 
-        // Exit Confirmation Dialog
         if (uiState.showExitDialog) {
             ExitConfirmationDialog(
                 onDismiss = { viewModel.dismissExitConfirmation() },

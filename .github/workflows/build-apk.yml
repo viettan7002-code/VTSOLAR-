@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build Signed VTSOLAR APK & Publish GitHub Release
+    name: Build Signed VTSOLAR Release APK & Publish GitHub Release
     runs-on: ubuntu-latest
 
     steps:
@@ -28,85 +28,148 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Configure Fixed Signing Keystore (Secrets or Fixed Repo Keystore)
+      - name: Decode, Auto-Detect Alias & Enforce Fixed Release Keystore
         env:
           SECRET_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$SECRET_KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
-            KEYSTORE_FILE="${GITHUB_WORKSPACE}/my-upload-key.jks"
-            printf '%s' "$SECRET_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"
+          set -euo pipefail
 
-            if ! keytool -list -keystore "$KEYSTORE_FILE" -alias upload -storepass "$SECRET_STORE_PASSWORD" >/dev/null 2>&1; then
-              echo "::error::Không thể mở keystore từ GitHub Secrets hoặc thiếu alias 'upload'."
-              rm -f "$KEYSTORE_FILE"
-              exit 1
-            fi
+          MISSING=""
+          [ -z "$SECRET_KEYSTORE_BASE64" ] && MISSING="$MISSING KEYSTORE_BASE64"
+          [ -z "$SECRET_STORE_PASSWORD" ] && MISSING="$MISSING STORE_PASSWORD"
+          [ -z "$SECRET_KEY_PASSWORD" ] && MISSING="$MISSING KEY_PASSWORD"
 
-            echo "Using fixed production release keystore from GitHub Secrets (alias: upload)."
-            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
-            echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
-            echo "BUILD_TASK=assembleRelease" >> "$GITHUB_ENV"
-            echo "APK_OUTPUT_DIR=app/build/outputs/apk/release" >> "$GITHUB_ENV"
-          else
-            DEBUG_KEYSTORE_FILE="${GITHUB_WORKSPACE}/debug.keystore"
-            if [ -f "${GITHUB_WORKSPACE}/debug.keystore.base64" ]; then
-              echo "Using fixed repository keystore (debug.keystore.base64) for consistent in-place OTA updates."
-              tr -d '[:space:]' < "${GITHUB_WORKSPACE}/debug.keystore.base64" | base64 --decode > "$DEBUG_KEYSTORE_FILE"
-            elif [ ! -f "$DEBUG_KEYSTORE_FILE" ]; then
-              echo "::warning::debug.keystore.base64 not found; generating standard debug.keystore."
-              keytool -genkeypair -v \
-                -keystore "$DEBUG_KEYSTORE_FILE" \
-                -alias androiddebugkey \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -storepass android \
-                -keypass android \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
-            echo "BUILD_TASK=assembleDebug" >> "$GITHUB_ENV"
-            echo "APK_OUTPUT_DIR=app/build/outputs/apk/debug" >> "$GITHUB_ENV"
+          if [ -n "$MISSING" ]; then
+            echo "::error::Thiếu GitHub Secrets bắt buộc:$MISSING. Dừng build ngay để tuyệt đối không rơi về chứng chỉ debug!"
+            exit 1
           fi
+
+          KEYSTORE_FILE="${GITHUB_WORKSPACE}/my-upload-key.jks"
+          rm -f "$KEYSTORE_FILE"
+          printf '%s' "$SECRET_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"
+
+          if [ ! -s "$KEYSTORE_FILE" ]; then
+            echo "::error::Giải mã KEYSTORE_BASE64 tạo ra tệp rỗng. Hãy kiểm tra lại chuỗi Base64 trong GitHub Secrets."
+            exit 1
+          fi
+
+          # Liệt kê nội dung keystore để xác thực mật khẩu và tự động phát hiện alias thực tế
+          if ! KEYSTORE_INFO=$(LC_ALL=C keytool -list -v -keystore "$KEYSTORE_FILE" -storepass "$SECRET_STORE_PASSWORD" 2>&1); then
+            echo "::error::Không thể mở keystore bằng STORE_PASSWORD trong GitHub Secrets."
+            rm -f "$KEYSTORE_FILE"
+            exit 1
+          fi
+
+          DETECTED_ALIAS=$(printf '%s\n' "$KEYSTORE_INFO" | awk '/^Alias name:/ {sub(/^Alias name:[[:space:]]*/, ""); print; exit}')
+          if [ -z "$DETECTED_ALIAS" ]; then
+            echo "::error::Không tìm thấy alias nào bên trong keystore đã giải mã."
+            rm -f "$KEYSTORE_FILE"
+            exit 1
+          fi
+
+          echo "Detected keystore alias: $DETECTED_ALIAS"
+
+          # Đồng bộ alias về 'upload' khớp với app/build.gradle.kts (không làm thay đổi private key hay chứng chỉ SHA-256)
+          if ! LC_ALL=C keytool -list -keystore "$KEYSTORE_FILE" -alias upload -storepass "$SECRET_STORE_PASSWORD" >/dev/null 2>&1; then
+            echo "Normalizing temporary keystore alias '$DETECTED_ALIAS' -> 'upload' (certificate unchanged)."
+            LC_ALL=C keytool -changealias \
+              -keystore "$KEYSTORE_FILE" \
+              -alias "$DETECTED_ALIAS" \
+              -destalias upload \
+              -storepass "$SECRET_STORE_PASSWORD" \
+              -keypass "$SECRET_KEY_PASSWORD"
+          fi
+
+          # Xác minh lần cuối alias 'upload' tồn tại và truy cập được
+          LC_ALL=C keytool -list -keystore "$KEYSTORE_FILE" -alias upload -storepass "$SECRET_STORE_PASSWORD" >/dev/null 2>&1
+          echo "Verified fixed release keystore at $KEYSTORE_FILE (alias: upload)."
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Signed APK (Auto versionCode & versionName = 1.4.run_number)
+      - name: Build Signed Release APK (Strictly assembleRelease)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
-        run: ./gradlew "${{ env.BUILD_TASK }}" --no-daemon
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
 
-      - name: Prepare versioned APK output
+      - name: Verify APK Signature with apksigner (Block Android Debug)
         run: |
-          mkdir -p release-apk
-          APK_SOURCE=$(find "${{ env.APK_OUTPUT_DIR }}" -name "*.apk" | head -n 1)
+          set -euo pipefail
+
+          APK_SOURCE=$(find "app/build/outputs/apk/release" -maxdepth 1 -type f -name "*.apk" ! -name "*-unsigned.apk" | head -n 1 || true)
           if [ -z "$APK_SOURCE" ]; then
-            echo "::error::Không tìm thấy tệp APK sau khi build tại ${{ env.APK_OUTPUT_DIR }}"
+            echo "::error::Không tìm thấy tệp APK release đã ký trong app/build/outputs/apk/release/"
+            ls -la app/build/outputs/apk/release/ || true
             exit 1
           fi
+
+          ANDROID_SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(find "$ANDROID_SDK/build-tools" -maxdepth 2 -type f -name "apksigner" 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$APKSIGNER" ] && command -v apksigner >/dev/null 2>&1; then
+            APKSIGNER=$(command -v apksigner)
+          fi
+
+          if [ -n "$APKSIGNER" ]; then
+            echo "Verifying APK with: $APKSIGNER"
+            CERT_OUTPUT=$("$APKSIGNER" verify --verbose --print-certs "$APK_SOURCE" 2>&1)
+          else
+            echo "apksigner not found on PATH; verifying with keytool -printcert -jarfile"
+            CERT_OUTPUT=$(LC_ALL=C keytool -printcert -jarfile "$APK_SOURCE" 2>&1)
+          fi
+
+          echo "$CERT_OUTPUT"
+
+          if printf '%s\n' "$CERT_OUTPUT" | grep -qi "CN=Android Debug"; then
+            echo "::error::Phát hiện APK bị ký bằng chứng chỉ Android Debug! Dừng phát hành để bảo vệ chuỗi cập nhật OTA."
+            exit 1
+          fi
+
+          SIGNER_DN=$(printf '%s\n' "$CERT_OUTPUT" | grep -m1 -E "Signer #1 certificate DN:|Owner:" || true)
+          SIGNER_SHA256=$(printf '%s\n' "$CERT_OUTPUT" | grep -m1 -E "Signer #1 certificate SHA-256 digest:|SHA256:" || true)
+
+          echo "APK_SOURCE=$APK_SOURCE" >> "$GITHUB_ENV"
+          echo "SIGNER_DN=$SIGNER_DN" >> "$GITHUB_ENV"
+          echo "SIGNER_SHA256=$SIGNER_SHA256" >> "$GITHUB_ENV"
+
+          mkdir -p release-apk
           cp "$APK_SOURCE" "release-apk/VTSOLAR-v1.4.${{ github.run_number }}.apk"
 
-      - name: Upload VTSOLAR APK Artifact
+          {
+            printf '## Xác minh chữ ký Release APK VTSOLAR v1.4.%s\n\n' "${{ github.run_number }}"
+            printf -- '- **Tệp APK:** `VTSOLAR-v1.4.%s.apk`\n' "${{ github.run_number }}"
+            if [ -n "$SIGNER_DN" ]; then
+              printf -- '- **%s**\n' "$SIGNER_DN"
+            fi
+            if [ -n "$SIGNER_SHA256" ]; then
+              printf -- '- **%s**\n' "$SIGNER_SHA256"
+            fi
+            printf '\n> Chỉ cần SHA-256 giữa các phiên bản trùng khớp nhau, cập nhật OTA cài đè sẽ luôn thành công không xung đột gói.\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload VTSOLAR Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: VTSOLAR-APK-v1.4.${{ github.run_number }}
           path: release-apk/VTSOLAR-v1.4.${{ github.run_number }}.apk
           retention-days: 30
 
-      - name: Create GitHub Release with APK
+      - name: Create GitHub Release with Signed Release APK
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.4.${{ github.run_number }}
           name: VTSOLAR v1.4.${{ github.run_number }}
           body: |
-            Bản phát hành tự động **VTSOLAR v1.4.${{ github.run_number }}**.
-            - Sử dụng chữ ký cố định đồng nhất giữa các lần build, hỗ trợ cập nhật OTA cài đè trực tiếp không xung đột gói và không mất phiên đăng nhập.
+            Bản phát hành chính thức **VTSOLAR v1.4.${{ github.run_number }}** (ký cố định bằng Release Keystore).
+            - ${{ env.SIGNER_DN }}
+            - ${{ env.SIGNER_SHA256 }}
             - Đồng bộ 100% số phiên bản giữa ứng dụng (`BuildConfig.VERSION_NAME`) và GitHub Releases.
-            - Tự động bỏ qua hộp thoại Google Play & ẩn nút nổi góc dưới bên phải.
-            - Đồng bộ 100% giao diện Xám xi măng Neumorphism viền cam (`#FF6B00`).
+            - Hỗ trợ tải & cài đặt cập nhật OTA trực tiếp trong app (`FileProvider` + `REQUEST_INSTALL_PACKAGES`).
+            - Tự động bỏ qua hộp thoại Google Play & đồng bộ 100% giao diện Xám xi măng Neumorphism viền cam (`#FF6B00`).
           files: |
             release-apk/VTSOLAR-v1.4.${{ github.run_number }}.apk
           draft: false
@@ -114,6 +177,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Clean up decoded keystore files
+      - name: Clean up decoded keystore file
         if: always()
-        run: rm -f "${GITHUB_WORKSPACE}/my-upload-key.jks" "${GITHUB_WORKSPACE}/debug.keystore"
+        run: rm -f "${GITHUB_WORKSPACE}/my-upload-key.jks"

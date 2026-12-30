@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -44,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -53,17 +55,22 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.ui.theme.CementGrayBase
 import com.example.ui.theme.CementGrayDark
 import com.example.ui.theme.EnergyOrange
 import com.example.ui.theme.EnergyOrangeLight
 import com.example.ui.theme.EnergyOrangeSubtle
+import com.example.ui.theme.ErrorCrimson
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.neumorphicSurface
+import com.example.util.UpdateDownloadState
 import com.example.util.UpdateInfo
+import java.io.File
+import java.util.Locale
 
 @Composable
 fun TopEnergyProgressBar(
@@ -381,19 +388,33 @@ fun ExitConfirmationDialog(
 @Composable
 fun UpdateAvailableDialog(
     updateInfo: UpdateInfo,
+    downloadState: UpdateDownloadState,
     onDismiss: () -> Unit,
-    onDownloadUpdate: () -> Unit,
+    onStartDownload: () -> Unit,
+    onCancelDownload: () -> Unit,
+    onLaunchInstaller: (File) -> Unit,
 ) {
     val notesText = updateInfo.releaseNotes
         .ifBlank { stringResource(R.string.update_default_notes) }
+    val isDownloading = downloadState is UpdateDownloadState.Downloading
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = {
+            if (!isDownloading) {
+                onDismiss()
+            }
+        },
+        properties = DialogProperties(
+            dismissOnBackPress = !isDownloading,
+            dismissOnClickOutside = !isDownloading,
+        ),
+    ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 368.dp)
+                .widthIn(max = 376.dp)
                 .neumorphicSurface(
                     cornerRadius = 24.dp,
                     surfaceColor = CementGrayBase,
@@ -448,44 +469,203 @@ fun UpdateAvailableDialog(
                 )
             }
 
-            Text(
-                text = notesText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
-                textAlign = TextAlign.Start,
-                maxLines = 5,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(CementGrayDark)
-                    .border(0.8.dp, EnergyOrangeSubtle, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            )
+            when (downloadState) {
+                UpdateDownloadState.Idle -> {
+                    Text(
+                        text = notesText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                        textAlign = TextAlign.Start,
+                        maxLines = 5,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(CementGrayDark)
+                            .border(0.8.dp, EnergyOrangeSubtle, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
 
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                NeumorphicDialogButton(
-                    text = stringResource(R.string.update_action_later),
-                    icon = null,
-                    isPrimary = false,
-                    testTag = "update_later_button",
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(0.9f),
-                )
-                NeumorphicDialogButton(
-                    text = stringResource(R.string.update_action_download),
-                    icon = Icons.Rounded.SystemUpdate,
-                    isPrimary = true,
-                    testTag = "update_download_button",
-                    onClick = onDownloadUpdate,
-                    modifier = Modifier.weight(1.3f),
-                )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        NeumorphicDialogButton(
+                            text = stringResource(R.string.update_action_later),
+                            icon = null,
+                            isPrimary = false,
+                            testTag = "update_later_button",
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(0.75f),
+                        )
+                        NeumorphicDialogButton(
+                            text = stringResource(R.string.update_action_download),
+                            icon = Icons.Rounded.SystemUpdate,
+                            isPrimary = true,
+                            testTag = "update_download_button",
+                            onClick = onStartDownload,
+                            modifier = Modifier.weight(1.45f),
+                        )
+                    }
+                }
+
+                is UpdateDownloadState.Downloading -> {
+                    val hasTotal = downloadState.totalBytes > 0L && downloadState.progressPercent >= 0
+                    val statusLabel = if (hasTotal) {
+                        stringResource(R.string.update_downloading_percent, downloadState.progressPercent)
+                    } else {
+                        stringResource(R.string.update_downloading_indeterminate)
+                    }
+
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(CementGrayDark)
+                            .border(1.dp, EnergyOrangeSubtle, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 14.dp, vertical = 14.dp)
+                            .testTag("update_download_progress_box"),
+                    ) {
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = EnergyOrangeLight,
+                            textAlign = TextAlign.Center,
+                        )
+
+                        if (hasTotal) {
+                            val animatedProgress by animateFloatAsState(
+                                targetValue = (downloadState.progressPercent / 100f).coerceIn(0f, 1f),
+                                label = "ota_download_progress",
+                            )
+                            LinearProgressIndicator(
+                                progress = { animatedProgress },
+                                color = EnergyOrange,
+                                trackColor = EnergyOrangeSubtle,
+                                strokeCap = StrokeCap.Round,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                            )
+                            Text(
+                                text = "${formatMegabytes(downloadState.downloadedBytes)} / ${formatMegabytes(downloadState.totalBytes)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted,
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                color = EnergyOrange,
+                                trackColor = EnergyOrangeSubtle,
+                                strokeCap = StrokeCap.Round,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                            )
+                            if (downloadState.downloadedBytes > 0L) {
+                                Text(
+                                    text = formatMegabytes(downloadState.downloadedBytes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextMuted,
+                                )
+                            }
+                        }
+                    }
+
+                    NeumorphicDialogButton(
+                        text = stringResource(R.string.update_action_cancel_download),
+                        icon = null,
+                        isPrimary = false,
+                        testTag = "update_cancel_download_button",
+                        onClick = onCancelDownload,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                is UpdateDownloadState.ReadyToInstall -> {
+                    Text(
+                        text = stringResource(R.string.update_download_complete),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = EnergyOrangeLight,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(CementGrayDark)
+                            .border(0.8.dp, EnergyOrangeSubtle, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        NeumorphicDialogButton(
+                            text = stringResource(R.string.update_action_later),
+                            icon = null,
+                            isPrimary = false,
+                            testTag = "update_close_after_download_button",
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(0.8f),
+                        )
+                        NeumorphicDialogButton(
+                            text = stringResource(R.string.update_action_install_now),
+                            icon = Icons.Rounded.SystemUpdate,
+                            isPrimary = true,
+                            testTag = "update_launch_installer_button",
+                            onClick = { onLaunchInstaller(downloadState.apkFile) },
+                            modifier = Modifier.weight(1.35f),
+                        )
+                    }
+                }
+
+                is UpdateDownloadState.Failed -> {
+                    Text(
+                        text = downloadState.errorMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = ErrorCrimson,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(CementGrayDark)
+                            .border(0.8.dp, ErrorCrimson.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                    )
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        NeumorphicDialogButton(
+                            text = stringResource(R.string.update_action_later),
+                            icon = null,
+                            isPrimary = false,
+                            testTag = "update_dismiss_failed_button",
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(0.85f),
+                        )
+                        NeumorphicDialogButton(
+                            text = stringResource(R.string.update_action_retry_download),
+                            icon = Icons.Rounded.Refresh,
+                            isPrimary = true,
+                            testTag = "update_retry_download_button",
+                            onClick = onStartDownload,
+                            modifier = Modifier.weight(1.25f),
+                        )
+                    }
+                }
             }
         }
     }
+}
+
+private fun formatMegabytes(bytes: Long): String {
+    val mb = bytes.coerceAtLeast(0L) / (1024.0 * 1024.0)
+    return String.format(Locale.US, "%.2f MB", mb)
 }
 
 @Composable

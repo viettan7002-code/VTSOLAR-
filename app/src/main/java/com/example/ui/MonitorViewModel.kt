@@ -6,13 +6,17 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.SolarPreferencesRepository
 import com.example.util.AppUpdateChecker
 import com.example.util.UpdateCheckResult
+import com.example.util.UpdateDownloadState
 import com.example.util.UpdateInfo
 import com.example.webview.SolarPortalConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 data class MonitorUiState(
     val currentUrl: String = SolarPortalConfig.HOME_URL,
@@ -27,6 +31,7 @@ data class MonitorUiState(
     val isCapturingShare: Boolean = false,
     val isCheckingUpdate: Boolean = false,
     val availableUpdate: UpdateInfo? = null,
+    val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     val keepScreenOn: Boolean = false,
     val orangeGrayThemeEnabled: Boolean = true,
     val fabVerticalFraction: Float = 0.04f,
@@ -42,6 +47,8 @@ class MonitorViewModel(
 
     private val _uiState = MutableStateFlow(MonitorUiState())
     val uiState: StateFlow<MonitorUiState> = _uiState.asStateFlow()
+
+    private var downloadJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -169,6 +176,7 @@ class MonitorViewModel(
                             isCheckingUpdate = false,
                             isMenuExpanded = false,
                             availableUpdate = result.info,
+                            updateDownloadState = UpdateDownloadState.Idle,
                         )
                     }
                 }
@@ -201,8 +209,92 @@ class MonitorViewModel(
         }
     }
 
+    fun startInAppApkDownload(
+        noApkErrorMsg: String,
+        downloadFailedMsg: String,
+        onApkReadyToInstall: (File) -> Unit,
+    ) {
+        val update = _uiState.value.availableUpdate ?: return
+        val apkUrl = update.apkDownloadUrl
+        if (apkUrl.isNullOrBlank()) {
+            _uiState.update {
+                it.copy(updateDownloadState = UpdateDownloadState.Failed(noApkErrorMsg))
+            }
+            return
+        }
+
+        downloadJob?.cancel()
+        _uiState.update {
+            it.copy(
+                updateDownloadState = UpdateDownloadState.Downloading(
+                    progressPercent = 0,
+                    downloadedBytes = 0L,
+                    totalBytes = -1L,
+                ),
+            )
+        }
+
+        downloadJob = viewModelScope.launch {
+            try {
+                val apkFile = AppUpdateChecker.downloadApkInApp(
+                    context = getApplication(),
+                    apkUrl = apkUrl,
+                    onProgress = { percent, downloaded, total ->
+                        _uiState.update { state ->
+                            if (state.updateDownloadState is UpdateDownloadState.Downloading) {
+                                state.copy(
+                                    updateDownloadState = UpdateDownloadState.Downloading(
+                                        progressPercent = percent,
+                                        downloadedBytes = downloaded,
+                                        totalBytes = total,
+                                    ),
+                                )
+                            } else {
+                                state
+                            }
+                        }
+                    },
+                )
+
+                if (apkFile != null) {
+                    _uiState.update {
+                        it.copy(updateDownloadState = UpdateDownloadState.ReadyToInstall(apkFile))
+                    }
+                    onApkReadyToInstall(apkFile)
+                } else {
+                    _uiState.update {
+                        it.copy(updateDownloadState = UpdateDownloadState.Failed(downloadFailedMsg))
+                    }
+                }
+            } catch (_: CancellationException) {
+                _uiState.update {
+                    it.copy(updateDownloadState = UpdateDownloadState.Idle)
+                }
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(updateDownloadState = UpdateDownloadState.Failed(downloadFailedMsg))
+                }
+            }
+        }
+    }
+
+    fun cancelApkDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        _uiState.update {
+            it.copy(updateDownloadState = UpdateDownloadState.Idle)
+        }
+    }
+
     fun dismissUpdateDialog() {
-        _uiState.update { it.copy(availableUpdate = null) }
+        downloadJob?.cancel()
+        downloadJob = null
+        _uiState.update {
+            it.copy(
+                availableUpdate = null,
+                updateDownloadState = UpdateDownloadState.Idle,
+            )
+        }
     }
 
     fun updateFabPosition(
@@ -244,5 +336,10 @@ class MonitorViewModel(
 
     fun clearStatusMessage() {
         _uiState.update { it.copy(statusBannerMessage = null) }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        downloadJob?.cancel()
     }
 }

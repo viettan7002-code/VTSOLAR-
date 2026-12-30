@@ -1,6 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
+    <!-- Screenshots captured for sharing -->
     <cache-path
         name="shared_screenshots"
         path="screenshots/" />
+
+    <!-- Fallback cache directory for OTA updates -->
+    <cache-path
+        name="ota_cache_updates"
+        path="." />
+
+    <!-- App-private external Downloads directory for In-App OTA APK updates -->
+    <external-files-path
+        name="ota_external_downloads"
+        path="Download/" />
+
+    <external-files-path
+        name="ota_external_root"
+        path="." />
 </paths>

@@ -48,6 +48,7 @@ import com.example.webview.configureForManhQuanSolar
 import com.example.webview.flushPersistentCookies
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 
 @Composable
 fun SolarMonitorScreen(
@@ -64,6 +65,55 @@ fun SolarMonitorScreen(
     var webViewRef by remember { mutableStateOf<VTSolarWebView?>(null) }
     var pendingFileChooserCallback by remember {
         mutableStateOf<ValueCallback<Array<Uri>>?>(null)
+    }
+    var pendingDownloadAfterInstallPermission by remember { mutableStateOf(false) }
+
+    fun installDownloadedApk(apkFile: File) {
+        val launched = AppUpdateChecker.launchApkInstaller(context, apkFile)
+        if (!launched) {
+            viewModel.showStatusMessage(context.getString(R.string.update_error_install_failed))
+        }
+    }
+
+    fun startOtaDownloadNow() {
+        viewModel.startInAppApkDownload(
+            noApkErrorMsg = context.getString(R.string.update_error_no_apk),
+            downloadFailedMsg = context.getString(R.string.update_error_download_failed),
+            onApkReadyToInstall = { apkFile ->
+                installDownloadedApk(apkFile)
+            },
+        )
+    }
+
+    // Launcher for system "Install unknown apps" permission screen -> auto-resumes download on return
+    val unknownSourcesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) {
+        if (pendingDownloadAfterInstallPermission) {
+            pendingDownloadAfterInstallPermission = false
+            if (AppUpdateChecker.canInstallPackages(context)) {
+                startOtaDownloadNow()
+            } else {
+                viewModel.showStatusMessage(context.getString(R.string.update_permission_denied))
+            }
+        }
+    }
+
+    fun triggerOtaDownloadWithPermissionCheck() {
+        if (AppUpdateChecker.canInstallPackages(context)) {
+            startOtaDownloadNow()
+        } else {
+            pendingDownloadAfterInstallPermission = true
+            viewModel.showStatusMessage(context.getString(R.string.update_permission_required))
+            runCatching {
+                unknownSourcesLauncher.launch(
+                    AppUpdateChecker.createManageUnknownAppSourcesIntent(context),
+                )
+            }.onFailure {
+                pendingDownloadAfterInstallPermission = false
+                viewModel.showStatusMessage(context.getString(R.string.update_permission_denied))
+            }
+        }
     }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
@@ -308,24 +358,16 @@ fun SolarMonitorScreen(
             modifier = Modifier.align(Alignment.BottomCenter),
         )
 
-        // GitHub Releases Update Available Dialog
+        // In-App OTA Update Dialog (Live Progress + Auto Android Package Installer)
         val updateInfo = uiState.availableUpdate
         if (updateInfo != null) {
             UpdateAvailableDialog(
                 updateInfo = updateInfo,
+                downloadState = uiState.updateDownloadState,
                 onDismiss = { viewModel.dismissUpdateDialog() },
-                onDownloadUpdate = {
-                    viewModel.dismissUpdateDialog()
-                    val opened = AppUpdateChecker.openReleaseInBrowser(
-                        context = context,
-                        url = updateInfo.downloadUrl,
-                    )
-                    viewModel.showStatusMessage(
-                        context.getString(
-                            if (opened) R.string.update_open_browser_hint else R.string.external_link_error,
-                        ),
-                    )
-                },
+                onStartDownload = { triggerOtaDownloadWithPermissionCheck() },
+                onCancelDownload = { viewModel.cancelApkDownload() },
+                onLaunchInstaller = { apkFile -> installDownloadedApk(apkFile) },
             )
         }
 

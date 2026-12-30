@@ -74,25 +74,26 @@ jobs:
         run: |
           mkdir -p release-apk
           APK_SOURCE=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          cp "$APK_SOURCE" "release-apk/VTSOLAR-v1.3.${{ github.run_number }}.apk"
+          cp "$APK_SOURCE" "release-apk/VTSOLAR-v1.4.${{ github.run_number }}.apk"
 
       - name: Upload VTSOLAR APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTSOLAR-APK-v1.3.${{ github.run_number }}
-          path: release-apk/VTSOLAR-v1.3.${{ github.run_number }}.apk
+          name: VTSOLAR-APK-v1.4.${{ github.run_number }}
+          path: release-apk/VTSOLAR-v1.4.${{ github.run_number }}.apk
           retention-days: 30
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.3.${{ github.run_number }}
-          name: VTSOLAR v1.3 (Build ${{ github.run_number }})
+          tag_name: v1.4.${{ github.run_number }}
+          name: VTSOLAR v1.4.${{ github.run_number }}
           body: |
-            Bản phát hành tự động **VTSOLAR v1.3** (Build #${{ github.run_number }}).
+            Bản phát hành tự động **VTSOLAR v1.4.${{ github.run_number }}**.
+            - Đồng bộ 100% số phiên bản giữa ứng dụng (`BuildConfig.VERSION_NAME`) và GitHub Releases.
             - Tự động bỏ qua hộp thoại Google Play & ẩn nút nổi góc dưới bên phải.
             - Đồng bộ 100% giao diện Xám xi măng Neumorphism viền cam (`#FF6B00`).
-            - Tinh gọn Menu Cài đặt, ẩn nút nổi khi mở menu, hiển thị đầy đủ "Giao diện Cam-Xám".
+            - Hiển thị trọn vẹn "Giao diện Cam-Xám" và tự ẩn nút nổi khi mở Menu Cài đặt.
             - Cài đè trực tiếp không mất phiên đăng nhập.
           files: |
             app/build/outputs/apk/release/*.apk

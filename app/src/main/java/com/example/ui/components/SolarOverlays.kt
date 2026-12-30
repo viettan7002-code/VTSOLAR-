@@ -440,7 +440,7 @@ fun UpdateAvailableDialog(
                 Text(
                     text = stringResource(
                         R.string.update_available_subtitle,
-                        "${updateInfo.currentVersion} (Build ${updateInfo.currentVersionCode})",
+                        updateInfo.currentVersion,
                     ),
                     style = MaterialTheme.typography.labelSmall,
                     color = TextMuted,

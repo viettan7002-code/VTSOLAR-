@@ -180,8 +180,8 @@ fun QuickControlOverlay(
             )
         }
 
-        // Expanded Settings Menu (wide enough so "Giao diện Cam-Xám" never truncates)
-        val menuWidthDp = 294.dp.coerceAtMost((maxWidth - 24.dp).coerceAtLeast(248.dp))
+        // Expanded Settings Menu (generous width so "Giao diện Cam-Xám" never clips)
+        val menuWidthDp = 308.dp.coerceAtMost((maxWidth - 20.dp).coerceAtLeast(264.dp))
         val menuWidthPx = with(density) { menuWidthDp.toPx() }
         val maxMenuHeightDp = (maxHeight - 36.dp).coerceAtLeast(260.dp)
         val estimatedMenuHeightPx = with(density) { 468.dp.toPx().coerceAtMost(maxMenuHeightDp.toPx()) }
@@ -494,17 +494,17 @@ private fun QuickMenuCard(
                 .testTag("quick_menu_developer_footer"),
         ) {
             Text(
-                text = stringResource(R.string.footer_developer),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = TextSecondary,
+                text = stringResource(R.string.footer_app_version, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = EnergyOrangeLight,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = stringResource(R.string.footer_app_version, BuildConfig.VERSION_NAME),
-                style = MaterialTheme.typography.labelSmall,
-                color = EnergyOrangeLight,
+                text = stringResource(R.string.footer_developer),
+                style = MaterialTheme.typography.labelMedium,
+                color = TextSecondary,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -522,7 +522,7 @@ private fun QuickMenuSwitchRow(
     onToggle: () -> Unit,
 ) {
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 18.dp else 2.dp,
+        targetValue = if (checked) 16.dp else 2.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium,
@@ -550,21 +550,24 @@ private fun QuickMenuSwitchRow(
                 role = Role.Switch,
                 onClick = onToggle,
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
             .testTag(testTag),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = if (checked) EnergyOrangeLight else EnergyOrange,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(18.dp),
         )
 
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(8.dp))
 
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 13.5.sp,
+                letterSpacing = 0.sp,
+            ),
             color = if (checked) EnergyOrangeLight else TextPrimary,
             maxLines = 1,
             softWrap = false,
@@ -572,27 +575,27 @@ private fun QuickMenuSwitchRow(
             modifier = Modifier.weight(1f),
         )
 
-        Spacer(modifier = Modifier.width(8.dp))
+        Spacer(modifier = Modifier.width(6.dp))
 
-        // Compact Neumorphic Toggle Pill (40.dp x 24.dp inside 48.dp-tall clickable row)
+        // Compact Neumorphic Toggle Pill (36.dp x 22.dp inside 48.dp-tall clickable row)
         Box(
             contentAlignment = Alignment.CenterStart,
             modifier = Modifier
-                .width(40.dp)
-                .height(24.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .width(36.dp)
+                .height(22.dp)
+                .clip(RoundedCornerShape(11.dp))
                 .background(if (checked) EnergyOrange else CementGrayDark)
                 .border(
                     width = 1.dp,
                     color = if (checked) EnergyOrangeLight else CementGrayElevated,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(11.dp),
                 )
                 .testTag("orange_gray_theme_switch"),
         ) {
             Box(
                 modifier = Modifier
                     .offset(x = thumbOffset)
-                    .size(18.dp)
+                    .size(16.dp)
                     .clip(CircleShape)
                     .background(if (checked) TextPrimary else TextSecondary),
             )

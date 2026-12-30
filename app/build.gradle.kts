@@ -13,11 +13,14 @@ android {
   compileSdk { version = release(37) { minorApiLevel = 0 } }
 
   defaultConfig {
+    val githubRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.coerceAtLeast(1)
+    val buildNumber = githubRunNumber ?: 1
+
     applicationId = "com.vtsolar.monitor"
     minSdk = 24
     targetSdk = 37
-    versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.coerceAtLeast(1) ?: 4
-    versionName = "1.3"
+    versionCode = buildNumber
+    versionName = if (githubRunNumber != null) "1.4.$githubRunNumber" else "1.4"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

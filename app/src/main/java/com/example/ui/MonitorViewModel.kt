@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.SolarPreferencesRepository
 import com.example.util.AppUpdateChecker
+import com.example.util.DownloadedApk
 import com.example.util.UpdateCheckResult
 import com.example.util.UpdateDownloadState
 import com.example.util.UpdateInfo
@@ -16,7 +17,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
 
 data class MonitorUiState(
     val currentUrl: String = SolarPortalConfig.HOME_URL,
@@ -212,7 +212,7 @@ class MonitorViewModel(
     fun startInAppApkDownload(
         noApkErrorMsg: String,
         downloadFailedMsg: String,
-        onApkReadyToInstall: (File) -> Unit,
+        onApkReadyToInstall: (DownloadedApk) -> Unit,
     ) {
         val update = _uiState.value.availableUpdate ?: return
         val apkUrl = update.apkDownloadUrl
@@ -236,7 +236,7 @@ class MonitorViewModel(
 
         downloadJob = viewModelScope.launch {
             try {
-                val apkFile = AppUpdateChecker.downloadApkInApp(
+                val downloadedApk = AppUpdateChecker.downloadApkInApp(
                     context = getApplication(),
                     apkUrl = apkUrl,
                     onProgress = { percent, downloaded, total ->
@@ -256,11 +256,11 @@ class MonitorViewModel(
                     },
                 )
 
-                if (apkFile != null) {
+                if (downloadedApk != null) {
                     _uiState.update {
-                        it.copy(updateDownloadState = UpdateDownloadState.ReadyToInstall(apkFile))
+                        it.copy(updateDownloadState = UpdateDownloadState.ReadyToInstall(downloadedApk))
                     }
-                    onApkReadyToInstall(apkFile)
+                    onApkReadyToInstall(downloadedApk)
                 } else {
                     _uiState.update {
                         it.copy(updateDownloadState = UpdateDownloadState.Failed(downloadFailedMsg))

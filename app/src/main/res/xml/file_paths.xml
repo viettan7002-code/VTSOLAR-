@@ -10,7 +10,12 @@
         name="ota_cache_updates"
         path="." />
 
-    <!-- App-private external Downloads directory for In-App OTA APK updates -->
+    <!-- Public Downloads directory fallback for Android 7-9 -->
+    <external-path
+        name="ota_public_downloads"
+        path="Download/" />
+
+    <!-- App-private external Downloads directory fallback -->
     <external-files-path
         name="ota_external_downloads"
         path="Download/" />

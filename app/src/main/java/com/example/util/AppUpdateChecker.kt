@@ -1,10 +1,15 @@
 package com.example.util
 
+import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings
+import androidx.annotation.RequiresApi
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import com.example.BuildConfig
@@ -16,7 +21,9 @@ import java.io.BufferedInputStream
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.io.InputStreamReader
+import java.io.OutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.coroutines.coroutineContext
@@ -33,7 +40,8 @@ object UpdateConfig {
     val RELEASES_PAGE_URL: String
         get() = "https://github.com/$GITHUB_REPO/releases/latest"
 
-    const val UPDATE_APK_FILENAME = "vtsolar-update.apk"
+    const val UPDATE_APK_FILENAME = "VTSOLAR-update.apk"
+    const val APK_MIME_TYPE = "application/vnd.android.package-archive"
 }
 
 data class UpdateInfo(
@@ -43,6 +51,12 @@ data class UpdateInfo(
     val releaseNotes: String,
     val apkDownloadUrl: String?,
     val releasePageUrl: String,
+)
+
+data class DownloadedApk(
+    val installUri: Uri,
+    val savedFileName: String,
+    val isPublicDownloads: Boolean,
 )
 
 sealed interface UpdateCheckResult {
@@ -69,7 +83,7 @@ sealed interface UpdateDownloadState {
     ) : UpdateDownloadState
 
     data class ReadyToInstall(
-        val apkFile: File,
+        val downloadedApk: DownloadedApk,
     ) : UpdateDownloadState
 
     data class Failed(
@@ -185,30 +199,20 @@ object AppUpdateChecker {
     }
 
     /**
-     * Downloads the APK in-app over HTTPS with explicit redirect following (supports GitHub
-     * redirects to release-assets.githubusercontent.com / objects.githubusercontent.com)
-     * into app-private external Downloads (`vtsolar-update.apk`) and streams live progress.
+     * Downloads the APK in-app over HTTPS (following GitHub redirects) directly into the device's
+     * public `Download` directory as `VTSOLAR-update.apk` so the file survives uninstalling an
+     * older version of VTSOLAR. Uses `MediaStore.Downloads` on Android 10+ (zero permissions) and
+     * falls back cleanly on Android 7–9.
      */
     suspend fun downloadApkInApp(
         context: Context,
         apkUrl: String,
         onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit,
-    ): File? = withContext(Dispatchers.IO) {
+    ): DownloadedApk? = withContext(Dispatchers.IO) {
         if (!apkUrl.startsWith("https://")) return@withContext null
-
-        val targetDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
-            ?: File(context.cacheDir, "updates")
-        if (!targetDir.exists()) {
-            targetDir.mkdirs()
-        }
-
-        val finalApkFile = File(targetDir, UpdateConfig.UPDATE_APK_FILENAME)
-        val tempPartFile = File(targetDir, "${UpdateConfig.UPDATE_APK_FILENAME}.part")
 
         var connection: HttpURLConnection? = null
         try {
-            if (tempPartFile.exists()) tempPartFile.delete()
-
             connection = openFollowingHttpsRedirects(apkUrl) ?: return@withContext null
 
             val totalBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
@@ -217,81 +221,237 @@ object AppUpdateChecker {
                 connection.contentLength.toLong()
             }
 
-            var downloadedBytes = 0L
-            var lastReportedPercent = -1
-            var lastReportTimeMs = 0L
-
             onProgress(0, 0L, totalBytes)
 
-            BufferedInputStream(connection.inputStream, 16 * 1024).use { input ->
-                FileOutputStream(tempPartFile).use { output ->
-                    val buffer = ByteArray(16 * 1024)
-                    while (true) {
-                        coroutineContext.ensureActive()
-                        val bytesRead = input.read(buffer)
-                        if (bytesRead == -1) break
-
-                        output.write(buffer, 0, bytesRead)
-                        downloadedBytes += bytesRead
-
-                        val percent = if (totalBytes > 0L) {
-                            ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
-                        } else {
-                            -1
-                        }
-
-                        val now = System.currentTimeMillis()
-                        if (percent != lastReportedPercent || (now - lastReportTimeMs) >= 200L) {
-                            lastReportedPercent = percent
-                            lastReportTimeMs = now
-                            onProgress(percent, downloadedBytes, totalBytes)
-                        }
-                    }
-                    output.flush()
-                }
+            val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                saveToPublicDownloadsMediaStore(
+                    context = context,
+                    inputStream = connection.inputStream,
+                    totalBytes = totalBytes,
+                    onProgress = onProgress,
+                )
+            } else {
+                saveToLegacyDownloads(
+                    context = context,
+                    inputStream = connection.inputStream,
+                    totalBytes = totalBytes,
+                    onProgress = onProgress,
+                )
             }
 
-            if (downloadedBytes <= 0L || !tempPartFile.exists()) {
-                tempPartFile.delete()
-                return@withContext null
-            }
-
-            if (finalApkFile.exists()) {
-                finalApkFile.delete()
-            }
-            val renamed = tempPartFile.renameTo(finalApkFile)
-            if (!renamed) {
-                tempPartFile.copyTo(finalApkFile, overwrite = true)
-                tempPartFile.delete()
-            }
-
-            onProgress(100, downloadedBytes, if (totalBytes > 0L) totalBytes else downloadedBytes)
-            finalApkFile
+            result
         } catch (_: Exception) {
-            runCatching { tempPartFile.delete() }
             null
         } finally {
             connection?.disconnect()
         }
     }
 
-    /**
-     * Opens the downloaded APK via FileProvider to trigger Android's system package update prompt
-     * ("Cập nhật ứng dụng này?") without FileUriExposedException on Android 7-15+.
-     */
-    fun launchApkInstaller(
+    @RequiresApi(Build.VERSION_CODES.Q)
+    private suspend fun saveToPublicDownloadsMediaStore(
         context: Context,
-        apkFile: File,
-    ): Boolean {
-        if (!apkFile.exists()) return false
-        return try {
+        inputStream: InputStream,
+        totalBytes: Long,
+        onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit,
+    ): DownloadedApk? {
+        val resolver = context.contentResolver
+        val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+
+        // Overwrite any previous VTSOLAR-update.apk owned by this app inside public Download/
+        runCatching {
+            val selection = "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.RELATIVE_PATH} LIKE ?"
+            val selectionArgs = arrayOf(
+                UpdateConfig.UPDATE_APK_FILENAME,
+                "${Environment.DIRECTORY_DOWNLOADS}%",
+            )
+            resolver.query(
+                collection,
+                arrayOf(MediaStore.Downloads._ID),
+                selection,
+                selectionArgs,
+                null,
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
+                while (cursor.moveToNext()) {
+                    val existingUri = ContentUris.withAppendedId(collection, cursor.getLong(idColumn))
+                    runCatching { resolver.delete(existingUri, null, null) }
+                }
+            }
+        }
+
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, UpdateConfig.UPDATE_APK_FILENAME)
+            put(MediaStore.Downloads.MIME_TYPE, UpdateConfig.APK_MIME_TYPE)
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+
+        val insertedUri = resolver.insert(collection, values) ?: return null
+
+        try {
+            val downloadedBytes = resolver.openOutputStream(insertedUri, "w")?.use { output ->
+                streamWithProgress(
+                    inputStream = inputStream,
+                    outputStream = output,
+                    totalBytes = totalBytes,
+                    onProgress = onProgress,
+                )
+            } ?: 0L
+
+            if (downloadedBytes <= 0L) {
+                runCatching { resolver.delete(insertedUri, null, null) }
+                return null
+            }
+
+            // Mark file as completed and visible in File Manager -> Downloads
+            val finalizeValues = ContentValues().apply {
+                put(MediaStore.Downloads.IS_PENDING, 0)
+            }
+            resolver.update(insertedUri, finalizeValues, null, null)
+
+            // Read back the actual display name (normally "VTSOLAR-update.apk")
+            val actualName = runCatching {
+                resolver.query(
+                    insertedUri,
+                    arrayOf(MediaStore.Downloads.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: UpdateConfig.UPDATE_APK_FILENAME
+
+            onProgress(100, downloadedBytes, if (totalBytes > 0L) totalBytes else downloadedBytes)
+            return DownloadedApk(
+                installUri = insertedUri,
+                savedFileName = actualName,
+                isPublicDownloads = true,
+            )
+        } catch (e: Exception) {
+            runCatching { resolver.delete(insertedUri, null, null) }
+            throw e
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private suspend fun saveToLegacyDownloads(
+        context: Context,
+        inputStream: InputStream,
+        totalBytes: Long,
+        onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit,
+    ): DownloadedApk? {
+        val publicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        val usePublicDir = runCatching {
+            if (!publicDir.exists()) publicDir.mkdirs()
+            publicDir.exists() && publicDir.canWrite()
+        }.getOrDefault(false)
+
+        val targetDir = if (usePublicDir) {
+            publicDir
+        } else {
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+                ?: File(context.cacheDir, "updates")
+        }
+        if (!targetDir.exists()) {
+            targetDir.mkdirs()
+        }
+
+        val finalApkFile = File(targetDir, UpdateConfig.UPDATE_APK_FILENAME)
+        val tempPartFile = File(targetDir, "${UpdateConfig.UPDATE_APK_FILENAME}.part")
+
+        try {
+            if (tempPartFile.exists()) tempPartFile.delete()
+
+            val downloadedBytes = FileOutputStream(tempPartFile).use { output ->
+                streamWithProgress(
+                    inputStream = inputStream,
+                    outputStream = output,
+                    totalBytes = totalBytes,
+                    onProgress = onProgress,
+                )
+            }
+
+            if (downloadedBytes <= 0L || !tempPartFile.exists()) {
+                tempPartFile.delete()
+                return null
+            }
+
+            if (finalApkFile.exists()) {
+                finalApkFile.delete()
+            }
+            if (!tempPartFile.renameTo(finalApkFile)) {
+                tempPartFile.copyTo(finalApkFile, overwrite = true)
+                tempPartFile.delete()
+            }
+
             val contentUri = FileProvider.getUriForFile(
                 context,
                 "${BuildConfig.APPLICATION_ID}.fileprovider",
-                apkFile,
+                finalApkFile,
             )
+
+            onProgress(100, downloadedBytes, if (totalBytes > 0L) totalBytes else downloadedBytes)
+            return DownloadedApk(
+                installUri = contentUri,
+                savedFileName = finalApkFile.name,
+                isPublicDownloads = usePublicDir,
+            )
+        } catch (e: Exception) {
+            runCatching { tempPartFile.delete() }
+            throw e
+        }
+    }
+
+    private suspend fun streamWithProgress(
+        inputStream: InputStream,
+        outputStream: OutputStream,
+        totalBytes: Long,
+        onProgress: (percent: Int, downloadedBytes: Long, totalBytes: Long) -> Unit,
+    ): Long {
+        var downloadedBytes = 0L
+        var lastReportedPercent = -1
+        var lastReportTimeMs = 0L
+
+        BufferedInputStream(inputStream, 16 * 1024).use { input ->
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                coroutineContext.ensureActive()
+                val bytesRead = input.read(buffer)
+                if (bytesRead == -1) break
+
+                outputStream.write(buffer, 0, bytesRead)
+                downloadedBytes += bytesRead
+
+                val percent = if (totalBytes > 0L) {
+                    ((downloadedBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                } else {
+                    -1
+                }
+
+                val now = System.currentTimeMillis()
+                if (percent != lastReportedPercent || (now - lastReportTimeMs) >= 200L) {
+                    lastReportedPercent = percent
+                    lastReportTimeMs = now
+                    onProgress(percent, downloadedBytes, totalBytes)
+                }
+            }
+            outputStream.flush()
+        }
+        return downloadedBytes
+    }
+
+    /**
+     * Opens the downloaded APK via its content:// Uri (MediaStore.Downloads on Android 10+ or
+     * FileProvider on Android 7–9) to launch Android's package installer safely.
+     */
+    fun launchApkInstaller(
+        context: Context,
+        downloadedApk: DownloadedApk,
+    ): Boolean {
+        return try {
             val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(contentUri, "application/vnd.android.package-archive")
+                setDataAndType(downloadedApk.installUri, UpdateConfig.APK_MIME_TYPE)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }

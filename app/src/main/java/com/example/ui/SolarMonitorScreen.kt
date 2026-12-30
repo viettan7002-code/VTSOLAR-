@@ -40,6 +40,7 @@ import com.example.ui.components.TopEnergyProgressBar
 import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.theme.CementGrayBase
 import com.example.util.AppUpdateChecker
+import com.example.util.DownloadedApk
 import com.example.util.ScreenshotShareHelper
 import com.example.webview.SolarPortalConfig
 import com.example.webview.SolarWebViewCallbacks
@@ -48,7 +49,6 @@ import com.example.webview.configureForManhQuanSolar
 import com.example.webview.flushPersistentCookies
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.io.File
 
 @Composable
 fun SolarMonitorScreen(
@@ -68,8 +68,8 @@ fun SolarMonitorScreen(
     }
     var pendingDownloadAfterInstallPermission by remember { mutableStateOf(false) }
 
-    fun installDownloadedApk(apkFile: File) {
-        val launched = AppUpdateChecker.launchApkInstaller(context, apkFile)
+    fun installDownloadedApk(downloadedApk: DownloadedApk) {
+        val launched = AppUpdateChecker.launchApkInstaller(context, downloadedApk)
         if (!launched) {
             viewModel.showStatusMessage(context.getString(R.string.update_error_install_failed))
         }
@@ -79,8 +79,8 @@ fun SolarMonitorScreen(
         viewModel.startInAppApkDownload(
             noApkErrorMsg = context.getString(R.string.update_error_no_apk),
             downloadFailedMsg = context.getString(R.string.update_error_download_failed),
-            onApkReadyToInstall = { apkFile ->
-                installDownloadedApk(apkFile)
+            onApkReadyToInstall = { downloadedApk ->
+                installDownloadedApk(downloadedApk)
             },
         )
     }
@@ -362,7 +362,7 @@ fun SolarMonitorScreen(
                 onDismiss = { viewModel.dismissUpdateDialog() },
                 onStartDownload = { triggerOtaDownloadWithPermissionCheck() },
                 onCancelDownload = { viewModel.cancelApkDownload() },
-                onLaunchInstaller = { apkFile -> installDownloadedApk(apkFile) },
+                onLaunchInstaller = { downloadedApk -> installDownloadedApk(downloadedApk) },
             )
         }
 

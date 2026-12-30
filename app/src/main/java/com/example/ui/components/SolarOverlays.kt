@@ -67,9 +67,9 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.neumorphicSurface
+import com.example.util.DownloadedApk
 import com.example.util.UpdateDownloadState
 import com.example.util.UpdateInfo
-import java.io.File
 import java.util.Locale
 
 @Composable
@@ -392,7 +392,7 @@ fun UpdateAvailableDialog(
     onDismiss: () -> Unit,
     onStartDownload: () -> Unit,
     onCancelDownload: () -> Unit,
-    onLaunchInstaller: (File) -> Unit,
+    onLaunchInstaller: (DownloadedApk) -> Unit,
 ) {
     val notesText = updateInfo.releaseNotes
         .ifBlank { stringResource(R.string.update_default_notes) }
@@ -586,18 +586,38 @@ fun UpdateAvailableDialog(
                 }
 
                 is UpdateDownloadState.ReadyToInstall -> {
-                    Text(
-                        text = stringResource(R.string.update_download_complete),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = EnergyOrangeLight,
-                        textAlign = TextAlign.Center,
+                    val savedApk = downloadState.downloadedApk
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(CementGrayDark)
-                            .border(0.8.dp, EnergyOrangeSubtle, RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                    )
+                            .border(1.dp, EnergyOrangeSubtle, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 12.dp)
+                            .testTag("update_saved_path_box"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.update_download_complete),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = EnergyOrangeLight,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = stringResource(R.string.update_saved_path_public, savedApk.savedFileName),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("update_saved_path_label"),
+                        )
+                        Text(
+                            text = stringResource(R.string.update_saved_reinstall_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -616,7 +636,7 @@ fun UpdateAvailableDialog(
                             icon = Icons.Rounded.SystemUpdate,
                             isPrimary = true,
                             testTag = "update_launch_installer_button",
-                            onClick = { onLaunchInstaller(downloadState.apkFile) },
+                            onClick = { onLaunchInstaller(savedApk) },
                             modifier = Modifier.weight(1.35f),
                         )
                     }

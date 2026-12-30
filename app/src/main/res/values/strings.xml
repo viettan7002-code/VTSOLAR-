@@ -37,7 +37,9 @@
     <string name="update_action_install_now">Mở trình cài đặt</string>
     <string name="update_downloading_percent">Đang tải bản cập nhật: %1$d%%…</string>
     <string name="update_downloading_indeterminate">Đang tải bản cập nhật…</string>
-    <string name="update_download_complete">Đã tải xong! Đang mở trình cài đặt cập nhật…</string>
+    <string name="update_download_complete">Đã tải xong 100%! Đang mở trình cài đặt cập nhật…</string>
+    <string name="update_saved_path_public">Đã lưu tại: Thư mục Tải xuống / %1$s</string>
+    <string name="update_saved_reinstall_hint">Nếu cần gỡ bản cũ trước khi cài mới, bạn có thể mở tệp này trong Quản lý tệp → Tải xuống (Downloads).</string>
     <string name="update_permission_required">Vui lòng bật cho phép cài đặt ứng dụng không rõ nguồn gốc cho VTSOLAR để tiếp tục cập nhật.</string>
     <string name="update_permission_denied">Chưa cấp quyền cài đặt gói cập nhật. Hãy bấm lại \"Tải &amp; Cài đặt ngay\" để cấp quyền.</string>
     <string name="update_error_no_apk">Bản phát hành trên GitHub hiện chưa đính kèm tệp .apk.</string>

@@ -63,35 +63,64 @@ jobs:
           KEY_DIR="${RUNNER_TEMP}/aosp-testkey"
           mkdir -p "$KEY_DIR"
 
+          validate_testkey() {
+            local pem_file="$1"
+            local pk8_file="$2"
+            [ -s "$pem_file" ] \
+              && [ -s "$pk8_file" ] \
+              && grep -q "BEGIN CERTIFICATE" "$pem_file" \
+              && openssl x509 -in "$pem_file" -noout >/dev/null 2>&1 \
+              && (openssl pkcs8 -inform DER -nocrypt -in "$pk8_file" -out /dev/null >/dev/null 2>&1 \
+                  || openssl pkey -inform DER -in "$pk8_file" -noout >/dev/null 2>&1)
+          }
+
           download_aosp_testkey() {
             local pem_out="$KEY_DIR/testkey.x509.pem"
             local pk8_out="$KEY_DIR/testkey.pk8"
 
-            # 1) Nguồn chính từ aosp-mirror/platform_build (GitHub Raw)
-            for branch in master main; do
+            # 1) Nguồn chính từ GitHub raw (aosp-mirror/platform_build & LineageOS/android_build)
+            local raw_bases=(
+              "https://raw.githubusercontent.com/aosp-mirror/platform_build/master/target/product/security"
+              "https://raw.githubusercontent.com/aosp-mirror/platform_build/main/target/product/security"
+              "https://raw.githubusercontent.com/LineageOS/android_build/lineage-21.0/target/product/security"
+              "https://raw.githubusercontent.com/LineageOS/android_build/lineage-20.0/target/product/security"
+            )
+            for base_url in "${raw_bases[@]}"; do
+              echo "Đang thử tải AOSP testkey từ: ${base_url}"
               rm -f "$pem_out" "$pk8_out"
-              if curl -fL -sS "https://raw.githubusercontent.com/aosp-mirror/platform_build/${branch}/target/product/security/testkey.x509.pem" -o "$pem_out" \
-                && curl -fL -sS "https://raw.githubusercontent.com/aosp-mirror/platform_build/${branch}/target/product/security/testkey.pk8" -o "$pk8_out"; then
-                if grep -q "BEGIN CERTIFICATE" "$pem_out" && openssl pkcs8 -inform DER -nocrypt -in "$pk8_out" -noout >/dev/null 2>&1; then
-                  echo "Đã tải AOSP testkey từ aosp-mirror/platform_build (${branch})."
+              if curl -fL --retry 2 --connect-timeout 15 -sS "${base_url}/testkey.x509.pem" -o "$pem_out" \
+                && curl -fL --retry 2 --connect-timeout 15 -sS "${base_url}/testkey.pk8" -o "$pk8_out"; then
+                if validate_testkey "$pem_out" "$pk8_out"; then
+                  echo "Đã tải và xác thực thành công AOSP testkey từ: ${base_url}"
                   return 0
+                else
+                  echo "Tệp tải từ ${base_url} không hợp lệ, chuyển nguồn tiếp theo..."
                 fi
               fi
             done
 
             # 2) Nguồn dự phòng trực tiếp từ Google AOSP (android.googlesource.com)
-            for ref in refs/heads/main refs/heads/master; do
+            local aosp_refs=(
+              "refs/heads/main"
+              "refs/heads/android14-release"
+              "refs/heads/master"
+            )
+            for ref in "${aosp_refs[@]}"; do
+              local gsrc_base="https://android.googlesource.com/platform/build/+/${ref}/target/product/security"
+              echo "Đang thử tải AOSP testkey từ Google AOSP: ${ref}"
               rm -f "$pem_out" "$pk8_out"
-              if curl -fL -sS "https://android.googlesource.com/platform/build/+/${ref}/target/product/security/testkey.x509.pem?format=TEXT" | base64 --decode > "$pem_out" \
-                && curl -fL -sS "https://android.googlesource.com/platform/build/+/${ref}/target/product/security/testkey.pk8?format=TEXT" | base64 --decode > "$pk8_out"; then
-                if grep -q "BEGIN CERTIFICATE" "$pem_out" && openssl pkcs8 -inform DER -nocrypt -in "$pk8_out" -noout >/dev/null 2>&1; then
-                  echo "Đã tải AOSP testkey từ android.googlesource.com (${ref})."
+              if curl -fL --retry 2 --connect-timeout 15 -sS "${gsrc_base}/testkey.x509.pem?format=TEXT" | tr -d '[:space:]' | base64 -d > "$pem_out" \
+                && curl -fL --retry 2 --connect-timeout 15 -sS "${gsrc_base}/testkey.pk8?format=TEXT" | tr -d '[:space:]' | base64 -d > "$pk8_out"; then
+                if validate_testkey "$pem_out" "$pk8_out"; then
+                  echo "Đã tải và xác thực thành công AOSP testkey từ android.googlesource.com (${ref})."
                   return 0
+                else
+                  echo "Tệp giải mã từ ${ref} không hợp lệ, chuyển nguồn tiếp theo..."
                 fi
               fi
             done
 
-            echo "::error::Không thể tải chứng chỉ công khai AOSP testkey (testkey.x509.pem / testkey.pk8)."
+            echo "::error::Không thể tải chứng chỉ công khai AOSP testkey (testkey.x509.pem / testkey.pk8) từ tất cả các nguồn."
             return 1
           }
 

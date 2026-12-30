@@ -313,20 +313,15 @@ fun SolarMonitorScreen(
         // First-launch VTSOLAR Splash Loading Overlay
         InitialLoadingOverlay(visible = uiState.isInitialLoad && errorMsg == null)
 
-        // Single Compact Draggable Neumorphic FAB & Settings Menu
+        // Fixed Top-Right 44.dp Neumorphic Settings Button (over "MQ") & Settings Menu
         if (!uiState.isCapturingShare) {
             QuickControlOverlay(
                 isExpanded = uiState.isMenuExpanded,
                 keepScreenOn = uiState.keepScreenOn,
                 orangeGrayThemeEnabled = uiState.orangeGrayThemeEnabled,
                 isCheckingUpdate = uiState.isCheckingUpdate,
-                fabVerticalFraction = uiState.fabVerticalFraction,
-                fabAnchoredRight = uiState.fabAnchoredRight,
                 onToggleMenu = { viewModel.toggleMenu() },
                 onCloseMenu = { viewModel.closeMenu() },
-                onFabMoved = { fraction, anchoredRight ->
-                    viewModel.updateFabPosition(fraction, anchoredRight)
-                },
                 onRefresh = { triggerRefresh() },
                 onGoHome = { triggerGoHome() },
                 onToggleKeepScreenOn = {

@@ -137,11 +137,11 @@ jobs:
           echo "SIGNER_SHA256=$SIGNER_SHA256" >> "$GITHUB_ENV"
 
           mkdir -p release-apk
-          cp "$APK_SOURCE" "release-apk/VTSOLAR-v1.4.${{ github.run_number }}.apk"
+          cp "$APK_SOURCE" "release-apk/VTSOLAR-v1.5.${{ github.run_number }}.apk"
 
           {
-            printf '## Xác minh chữ ký Release APK VTSOLAR v1.4.%s\n\n' "${{ github.run_number }}"
-            printf -- '- **Tệp APK:** `VTSOLAR-v1.4.%s.apk`\n' "${{ github.run_number }}"
+            printf '## Xác minh chữ ký Release APK VTSOLAR v1.5.%s\n\n' "${{ github.run_number }}"
+            printf -- '- **Tệp APK:** `VTSOLAR-v1.5.%s.apk`\n' "${{ github.run_number }}"
             if [ -n "$SIGNER_DN" ]; then
               printf -- '- **%s**\n' "$SIGNER_DN"
             fi
@@ -154,24 +154,24 @@ jobs:
       - name: Upload VTSOLAR Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTSOLAR-APK-v1.4.${{ github.run_number }}
-          path: release-apk/VTSOLAR-v1.4.${{ github.run_number }}.apk
+          name: VTSOLAR-APK-v1.5.${{ github.run_number }}
+          path: release-apk/VTSOLAR-v1.5.${{ github.run_number }}.apk
           retention-days: 30
 
       - name: Create GitHub Release with Signed Release APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4.${{ github.run_number }}
-          name: VTSOLAR v1.4.${{ github.run_number }}
+          tag_name: v1.5.${{ github.run_number }}
+          name: VTSOLAR v1.5.${{ github.run_number }}
           body: |
-            Bản phát hành chính thức **VTSOLAR v1.4.${{ github.run_number }}** (ký cố định bằng Release Keystore).
+            Bản phát hành chính thức **VTSOLAR v1.5.${{ github.run_number }}** (ký cố định bằng Release Keystore).
             - ${{ env.SIGNER_DN }}
             - ${{ env.SIGNER_SHA256 }}
             - Đồng bộ 100% số phiên bản giữa ứng dụng (`BuildConfig.VERSION_NAME`) và GitHub Releases.
             - Hỗ trợ tải & cài đặt cập nhật OTA trực tiếp trong app (`FileProvider` + `REQUEST_INSTALL_PACKAGES`).
             - Tự động bỏ qua hộp thoại Google Play & đồng bộ 100% giao diện Xám xi măng Neumorphism viền cam (`#FF6B00`).
           files: |
-            release-apk/VTSOLAR-v1.4.${{ github.run_number }}.apk
+            release-apk/VTSOLAR-v1.5.${{ github.run_number }}.apk
           draft: false
           prerelease: false
         env:

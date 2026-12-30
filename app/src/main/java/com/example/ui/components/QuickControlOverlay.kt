@@ -3,7 +3,6 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,7 +11,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,7 +26,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,14 +46,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,15 +58,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
@@ -88,7 +79,6 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.glassNeumorphicBrush
 import com.example.ui.theme.neumorphicSurface
-import kotlin.math.roundToInt
 
 @Composable
 fun QuickControlOverlay(
@@ -96,11 +86,8 @@ fun QuickControlOverlay(
     keepScreenOn: Boolean,
     orangeGrayThemeEnabled: Boolean,
     isCheckingUpdate: Boolean,
-    fabVerticalFraction: Float,
-    fabAnchoredRight: Boolean,
     onToggleMenu: () -> Unit,
     onCloseMenu: () -> Unit,
-    onFabMoved: (verticalFraction: Float, anchoredRight: Boolean) -> Unit,
     onRefresh: () -> Unit,
     onGoHome: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
@@ -109,57 +96,9 @@ fun QuickControlOverlay(
     onCheckUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val density = LocalDensity.current
-
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        val containerWidthPx = with(density) { maxWidth.toPx() }
-        val containerHeightPx = with(density) { maxHeight.toPx() }
-
-        val fabSizeDp = 50.dp
-        val fabSizePx = with(density) { fabSizeDp.toPx() }
-        val edgeMarginPx = with(density) { 12.dp.toPx() }
-        val topMarginPx = with(density) { 12.dp.toPx() }
-        val bottomMarginPx = with(density) { 16.dp.toPx() }
-
-        val minX = edgeMarginPx
-        val maxX = (containerWidthPx - fabSizePx - edgeMarginPx).coerceAtLeast(minX)
-        val minY = topMarginPx
-        val maxY = (containerHeightPx - fabSizePx - bottomMarginPx).coerceAtLeast(minY)
-        val verticalSpan = (maxY - minY).coerceAtLeast(1f)
-
-        var isDragging by remember { mutableStateOf(false) }
-        var dragX by remember { mutableFloatStateOf(if (fabAnchoredRight) maxX else minX) }
-        var dragY by remember { mutableFloatStateOf(minY + fabVerticalFraction * verticalSpan) }
-
-        val targetX = if (isDragging) dragX else if (fabAnchoredRight) maxX else minX
-        val targetY = if (isDragging) dragY else (minY + fabVerticalFraction * verticalSpan).coerceIn(minY, maxY)
-
-        LaunchedEffect(fabAnchoredRight, fabVerticalFraction, maxX, maxY) {
-            if (!isDragging) {
-                dragX = if (fabAnchoredRight) maxX else minX
-                dragY = (minY + fabVerticalFraction * verticalSpan).coerceIn(minY, maxY)
-            }
-        }
-
-        val animatedX by animateFloatAsState(
-            targetValue = targetX,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
-            label = "single_fab_x",
-        )
-        val animatedY by animateFloatAsState(
-            targetValue = targetY,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioNoBouncy,
-                stiffness = Spring.StiffnessMedium,
-            ),
-            label = "single_fab_y",
-        )
-
-        val currentX = if (isDragging) dragX else animatedX
-        val currentY = if (isDragging) dragY else animatedY
+        val menuWidthDp = 308.dp.coerceAtMost((maxWidth - 20.dp).coerceAtLeast(264.dp))
+        val maxMenuHeightDp = (maxHeight - 32.dp).coerceAtLeast(260.dp)
 
         // Scrim to dismiss settings menu when tapping outside
         AnimatedVisibility(
@@ -180,28 +119,12 @@ fun QuickControlOverlay(
             )
         }
 
-        // Expanded Settings Menu (generous width so "Giao diện Cam-Xám" never clips)
-        val menuWidthDp = 308.dp.coerceAtMost((maxWidth - 20.dp).coerceAtLeast(264.dp))
-        val menuWidthPx = with(density) { menuWidthDp.toPx() }
-        val maxMenuHeightDp = (maxHeight - 36.dp).coerceAtLeast(260.dp)
-        val estimatedMenuHeightPx = with(density) { 468.dp.toPx().coerceAtMost(maxMenuHeightDp.toPx()) }
-
-        val menuX = if (fabAnchoredRight) {
-            (containerWidthPx - edgeMarginPx - menuWidthPx).coerceAtLeast(edgeMarginPx)
-        } else {
-            edgeMarginPx
-        }
-        val maxMenuY = (containerHeightPx - estimatedMenuHeightPx - bottomMarginPx).coerceAtLeast(topMarginPx)
-        val menuY = currentY.coerceIn(topMarginPx, maxMenuY)
-
+        // Expanded Settings Menu anchored cleanly from TopEnd
         AnimatedVisibility(
             visible = isExpanded,
             enter = fadeIn() + scaleIn(
                 initialScale = 0.88f,
-                transformOrigin = TransformOrigin(
-                    pivotFractionX = if (fabAnchoredRight) 1f else 0f,
-                    pivotFractionY = 0f,
-                ),
+                transformOrigin = TransformOrigin(pivotFractionX = 1f, pivotFractionY = 0f),
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioLowBouncy,
                     stiffness = Spring.StiffnessMedium,
@@ -209,14 +132,11 @@ fun QuickControlOverlay(
             ),
             exit = fadeOut() + scaleOut(
                 targetScale = 0.90f,
-                transformOrigin = TransformOrigin(
-                    pivotFractionX = if (fabAnchoredRight) 1f else 0f,
-                    pivotFractionY = 0f,
-                ),
+                transformOrigin = TransformOrigin(pivotFractionX = 1f, pivotFractionY = 0f),
             ),
-            modifier = Modifier.offset {
-                IntOffset(menuX.roundToInt(), menuY.roundToInt())
-            },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 14.dp, end = 14.dp),
         ) {
             QuickMenuCard(
                 keepScreenOn = keepScreenOn,
@@ -241,47 +161,30 @@ fun QuickControlOverlay(
             )
         }
 
-        // Single Compact Draggable Neumorphic FAB — automatically hidden while Settings Menu is open
+        // Fixed Compact 44.dp Circular Neumorphic Settings Button pinned at TopEnd over "MQ"
+        // Automatically hidden while Settings Menu is open so nothing overlaps
         AnimatedVisibility(
             visible = !isExpanded,
-            enter = fadeIn() + scaleIn(initialScale = 0.8f),
-            exit = fadeOut() + scaleOut(targetScale = 0.8f),
-            modifier = Modifier.offset { IntOffset(currentX.roundToInt(), currentY.roundToInt()) },
+            enter = fadeIn() + scaleIn(initialScale = 0.82f),
+            exit = fadeOut() + scaleOut(targetScale = 0.82f),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 14.dp, end = 16.dp),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(fabSizeDp)
+                    .minimumInteractiveComponentSize()
+                    .size(44.dp)
                     .neumorphicSurface(
-                        cornerRadius = 16.dp,
+                        cornerRadius = 22.dp,
                         surfaceColor = CementGrayBase,
                         borderColor = EnergyOrange,
                         borderWidth = 1.dp,
-                        shadowOffset = 4.dp,
-                        shadowBlur = 9.dp,
+                        shadowOffset = 3.dp,
+                        shadowBlur = 8.dp,
                         isActiveGlow = keepScreenOn,
                     )
-                    .pointerInput(maxX, maxY, minX, minY, verticalSpan) {
-                        detectDragGestures(
-                            onDragStart = {
-                                isDragging = true
-                            },
-                            onDragCancel = {
-                                isDragging = false
-                            },
-                            onDragEnd = {
-                                isDragging = false
-                                val snapRight = (dragX + fabSizePx / 2f) >= (containerWidthPx / 2f)
-                                val newFraction = ((dragY - minY) / verticalSpan).coerceIn(0.02f, 0.88f)
-                                onFabMoved(newFraction, snapRight)
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                dragX = (dragX + dragAmount.x).coerceIn(minX, maxX)
-                                dragY = (dragY + dragAmount.y).coerceIn(minY, maxY)
-                            },
-                        )
-                    }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = ripple(color = EnergyOrangeLight),
@@ -293,17 +196,17 @@ fun QuickControlOverlay(
                 Icon(
                     imageVector = Icons.Rounded.Tune,
                     contentDescription = stringResource(R.string.cd_quick_menu_toggle),
-                    tint = TextPrimary,
-                    modifier = Modifier.size(23.dp),
+                    tint = EnergyOrangeLight,
+                    modifier = Modifier.size(21.dp),
                 )
 
-                // Live Keep-Screen-On Orange Indicator LED on the FAB corner
+                // Live Keep-Screen-On Orange Indicator LED on the button corner
                 if (keepScreenOn) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(6.dp)
-                            .size(8.dp)
+                            .padding(5.dp)
+                            .size(7.dp)
                             .clip(CircleShape)
                             .background(
                                 Brush.radialGradient(
@@ -435,7 +338,7 @@ private fun QuickMenuCard(
             onClick = onToggleKeepScreenOn,
         )
 
-        // 4. Giao diện Cam-Xám (fontSize = 14.sp, maxLines = 1, zero truncation)
+        // 4. Giao diện Cam-Xám (single line, zero clipping)
         QuickMenuSwitchRow(
             label = stringResource(R.string.action_orange_gray_theme),
             icon = Icons.Rounded.Palette,
@@ -455,7 +358,7 @@ private fun QuickMenuCard(
             onClick = onCaptureAndShare,
         )
 
-        // 6. Kiểm tra cập nhật (GitHub Releases API)
+        // 6. Kiểm tra cập nhật (GitHub Releases API + In-App OTA)
         QuickMenuActionButton(
             label = stringResource(
                 if (isCheckingUpdate) R.string.action_checking_update else R.string.action_check_update,
@@ -468,7 +371,7 @@ private fun QuickMenuCard(
             onClick = onCheckUpdate,
         )
 
-        // Footer Divider & Developer / Version Info
+        // Footer Divider & Developer / Dynamic Version Info
         Spacer(modifier = Modifier.height(2.dp))
         Box(
             modifier = Modifier

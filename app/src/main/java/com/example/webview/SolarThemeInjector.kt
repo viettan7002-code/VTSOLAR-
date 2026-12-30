@@ -157,8 +157,10 @@ object SolarThemeInjector {
                             'SOLAR',
                             'LẤY LƯỚI', 'LAY LUOI',
                             'ĐIỆN LƯỚI', 'DIEN LUOI',
+                            'LƯỚI ĐIỆN', 'LUOI DIEN',
                             'PHÁT LƯỚI', 'PHAT LUOI',
                             'ĐẦU VÀO PV', 'DAU VAO PV',
+                            'ĐẦU VÀO DC', 'DAU VAO DC',
                             'PIN LƯU TRỮ', 'PIN LUU TRU'
                         ];
                         for (var k = 0; k < keywords.length; k++) {
@@ -167,6 +169,31 @@ object SolarThemeInjector {
                             }
                         }
                         return false;
+                    }
+
+                    function isDeviceFooterStatLabel(upperTxt) {
+                        return upperTxt.indexOf('SẢN LƯỢNG HÔM NAY') !== -1 ||
+                            upperTxt.indexOf('SAN LUONG HOM NAY') !== -1 ||
+                            upperTxt.indexOf('TIỀN TIẾT KIỆM') !== -1 ||
+                            upperTxt.indexOf('TIEN TIET KIEM') !== -1;
+                    }
+
+                    function isVoltAmpCardLabel(upperTxt) {
+                        return upperTxt.indexOf('ĐẦU VÀO PV') !== -1 ||
+                            upperTxt.indexOf('DAU VAO PV') !== -1 ||
+                            upperTxt.indexOf('PIN LƯU TRỮ') !== -1 ||
+                            upperTxt.indexOf('PIN LUU TRU') !== -1 ||
+                            upperTxt.indexOf('ĐẦU VÀO DC') !== -1 ||
+                            upperTxt.indexOf('DAU VAO DC') !== -1 ||
+                            upperTxt.indexOf('LƯỚI ĐIỆN') !== -1 ||
+                            upperTxt.indexOf('LUOI DIEN') !== -1;
+                    }
+
+                    function isDeviceStatusPillText(upperTxt) {
+                        return upperTxt.indexOf('TRỰC TUYẾN') !== -1 ||
+                            upperTxt.indexOf('TRUC TUYEN') !== -1 ||
+                            upperTxt.indexOf('NGOẠI TUYẾN') !== -1 ||
+                            upperTxt.indexOf('NGOAI TUYEN') !== -1;
                     }
 
                     function findEnclosingTile(labelEl, winW, maxWidthRatio) {
@@ -230,7 +257,9 @@ object SolarThemeInjector {
                             if (!sib || sib === cardEl) continue;
                             if (sib.tagName === 'BUTTON' || sib.tagName === 'NAV' || isChartSubtree(sib)) continue;
                             if (sib.hasAttribute('data-vtsolar-top-stat') || sib.hasAttribute('data-vtsolar-card') ||
-                                sib.hasAttribute('data-vtsolar-fab-plus') || sib.hasAttribute('data-vtsolar-fab-wrapper')) continue;
+                                sib.hasAttribute('data-vtsolar-fab-plus') || sib.hasAttribute('data-vtsolar-fab-wrapper') ||
+                                sib.hasAttribute('data-vtsolar-status-pill') || sib.hasAttribute('data-vtsolar-power-col') ||
+                                sib.hasAttribute('data-vtsolar-device-header') || sib.hasAttribute('data-vtsolar-device-thumb-wrap')) continue;
                             var r = sib.getBoundingClientRect();
                             if (r.width >= 68 && r.width <= winW * 0.62 && r.height >= 34 && r.height <= 200) {
                                 sib.setAttribute('data-vtsolar-subcard', '1');
@@ -238,14 +267,158 @@ object SolarThemeInjector {
                         }
                     }
 
+                    function markFooterStatAndSiblings(tile, winW) {
+                        if (!tile) return;
+                        tile.setAttribute('data-vtsolar-footer-stat', '1');
+                        var parent = tile.parentElement;
+                        if (!parent) return;
+                        var pStyle = window.getComputedStyle(parent);
+                        var isGridOrRow = pStyle && (
+                            pStyle.display === 'grid' ||
+                            (pStyle.display === 'flex' && pStyle.flexDirection.indexOf('row') === 0)
+                        );
+                        if (isGridOrRow) {
+                            parent.setAttribute('data-vtsolar-footer-row', '1');
+                            var kids = parent.children;
+                            if (kids && kids.length >= 2 && kids.length <= 4) {
+                                for (var i = 0; i < kids.length; i++) {
+                                    var sib = kids[i];
+                                    if (!sib || sib.tagName === 'BUTTON' || sib.tagName === 'NAV') continue;
+                                    var r = sib.getBoundingClientRect();
+                                    if (r.width >= 68 && r.width <= winW * 0.72 && r.height >= 30 && r.height <= 170) {
+                                        sib.setAttribute('data-vtsolar-footer-stat', '1');
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    function tagDeviceHeaderFromPowerLabel(powerLabelEl, winW) {
+                        var powerCol = powerLabelEl;
+                        var headerRow = null;
+                        var cur = powerLabelEl.parentElement;
+                        for (var depth = 0; depth < 4 && cur; depth++) {
+                            if (cur.tagName === 'BODY' || cur.tagName === 'MAIN' || cur.tagName === 'HTML') break;
+                            var r = cur.getBoundingClientRect();
+                            var p = cur.parentElement;
+                            if (p && p.tagName !== 'BODY' && p.tagName !== 'HTML') {
+                                var pr = p.getBoundingClientRect();
+                                var pStyle = window.getComputedStyle(p);
+                                var isRow = pStyle && (
+                                    (pStyle.display === 'flex' && pStyle.flexDirection.indexOf('row') === 0) ||
+                                    pStyle.display === 'grid'
+                                );
+                                if (r.width <= winW * 0.44 && r.height <= 110 &&
+                                    pr.width >= winW * 0.60 && pr.height <= 150 &&
+                                    p.children.length >= 2 && isRow) {
+                                    powerCol = cur;
+                                    headerRow = p;
+                                    break;
+                                }
+                            }
+                            cur = cur.parentElement;
+                        }
+
+                        if (!headerRow || !powerCol) return;
+
+                        headerRow.setAttribute('data-vtsolar-device-header', '1');
+                        powerCol.setAttribute('data-vtsolar-power-col', '1');
+                        powerCol.removeAttribute('data-vtsolar-card');
+                        powerCol.removeAttribute('data-vtsolar-subcard');
+                        powerCol.removeAttribute('data-vtsolar-orange-btn');
+
+                        // Tag left thumbnail & middle title/status column inside the same header row
+                        var imgs = headerRow.querySelectorAll('img');
+                        for (var i = 0; i < imgs.length; i++) {
+                            var img = imgs[i];
+                            if (!img || powerCol.contains(img)) continue;
+                            var ir = img.getBoundingClientRect();
+                            if (ir.width >= 18 && ir.width <= 110 && ir.height >= 18 && ir.height <= 120) {
+                                img.setAttribute('data-vtsolar-device-thumb', '1');
+                                var wrap = img.parentElement;
+                                if (wrap && wrap !== headerRow && wrap.children.length === 1) {
+                                    var wr = wrap.getBoundingClientRect();
+                                    if (wr.width <= 110 && wr.height <= 120) {
+                                        wrap.setAttribute('data-vtsolar-device-thumb-wrap', '1');
+                                        wrap.removeAttribute('data-vtsolar-card');
+                                        wrap.removeAttribute('data-vtsolar-subcard');
+                                        wrap.removeAttribute('data-vtsolar-orange-btn');
+                                    }
+                                }
+                            }
+                        }
+
+                        var rowKids = headerRow.children;
+                        for (var c = 0; c < rowKids.length; c++) {
+                            var kid = rowKids[c];
+                            if (!kid || kid === powerCol) continue;
+                            if (kid.hasAttribute('data-vtsolar-device-thumb') ||
+                                kid.hasAttribute('data-vtsolar-device-thumb-wrap')) continue;
+                            if (kid.querySelector && kid.querySelector('[data-vtsolar-device-thumb="1"]')) {
+                                kid.setAttribute('data-vtsolar-header-left', '1');
+                                var innerKids = kid.children;
+                                for (var k = 0; k < innerKids.length; k++) {
+                                    var ik = innerKids[k];
+                                    if (ik && !ik.hasAttribute('data-vtsolar-device-thumb') &&
+                                        !ik.hasAttribute('data-vtsolar-device-thumb-wrap') &&
+                                        !(ik.querySelector && ik.querySelector('[data-vtsolar-device-thumb="1"]'))) {
+                                        ik.setAttribute('data-vtsolar-header-mid', '1');
+                                    }
+                                }
+                            } else {
+                                kid.setAttribute('data-vtsolar-header-mid', '1');
+                            }
+                        }
+                    }
+
+                    function tagStatusPill(el) {
+                        var pill = el;
+                        var p = el.parentElement;
+                        if (p && p.tagName !== 'BODY' && p.tagName !== 'HTML') {
+                            var pr = p.getBoundingClientRect();
+                            var pTxt = (p.textContent || '').trim().toUpperCase();
+                            var eTxt = (el.textContent || '').trim().toUpperCase();
+                            if (pTxt === eTxt && pr.height <= 42 && pr.width <= 260) {
+                                pill = p;
+                            }
+                        }
+                        pill.setAttribute('data-vtsolar-status-pill', '1');
+                        pill.removeAttribute('data-vtsolar-orange-btn');
+                        pill.removeAttribute('data-vtsolar-card');
+                        pill.removeAttribute('data-vtsolar-subcard');
+                        pill.removeAttribute('data-vtsolar-active');
+                        if (pill.parentElement && pill.parentElement.tagName !== 'BODY') {
+                            pill.parentElement.setAttribute('data-vtsolar-header-mid', '1');
+                        }
+                    }
+
+                    function alignVoltAmpLabelRow(leafEl) {
+                        leafEl.setAttribute('data-vtsolar-volt-amp-leaf', '1');
+                        var cur = leafEl.parentElement;
+                        for (var depth = 0; depth < 3 && cur; depth++) {
+                            if (cur.tagName === 'BODY' || cur.tagName === 'MAIN' || cur.tagName === 'HTML') break;
+                            var cTxt = (cur.textContent || '').trim();
+                            if (/\bvolt\b/i.test(cTxt) && /\bamp\b/i.test(cTxt)) {
+                                var r = cur.getBoundingClientRect();
+                                if (r.height > 0 && r.height <= 96 && cur.children.length >= 2 && cur.children.length <= 4) {
+                                    cur.setAttribute('data-vtsolar-volt-amp-labels', '1');
+                                    break;
+                                }
+                            }
+                            cur = cur.parentElement;
+                        }
+                    }
+
                     function fixVoltAmpSpacing(container) {
                         if (!container) return;
-                        var elems = container.querySelectorAll('span, div, p, strong, b, small');
+                        var elems = container.querySelectorAll('span, div, p, strong, b, small, label');
                         for (var i = 0; i < elems.length; i++) {
                             var node = elems[i];
                             if (!node || node.children.length > 0) continue;
                             var t = (node.textContent || '').trim();
-                            if (/^-?\d+(?:[.,]\d+)?\s*V$/i.test(t)) {
+                            if (/^(volt|amp)$/i.test(t)) {
+                                alignVoltAmpLabelRow(node);
+                            } else if (/^-?\d+(?:[.,]\d+)?\s*V$/i.test(t)) {
                                 node.setAttribute('data-vtsolar-va-volt', '1');
                                 if (node.parentElement) {
                                     node.parentElement.setAttribute('data-vtsolar-va-row', '1');
@@ -297,8 +470,8 @@ object SolarThemeInjector {
                         if (el.hasAttribute('data-vtsolar-stat-label') || el.hasAttribute('data-vtsolar-active') ||
                             el.hasAttribute('data-vtsolar-green-accent') || el.hasAttribute('data-vtsolar-orange-btn') ||
                             el.hasAttribute('data-vtsolar-fab-plus') || el.hasAttribute('data-vtsolar-mq-badge') ||
-                            el.hasAttribute('data-vtsolar-vt-brand') ||
-                            (el.closest && el.closest('[data-vtsolar-mq-badge="1"], [data-vtsolar-vt-brand="1"]'))) return;
+                            el.hasAttribute('data-vtsolar-vt-brand') || el.hasAttribute('data-vtsolar-status-pill') ||
+                            (el.closest && el.closest('[data-vtsolar-mq-badge="1"], [data-vtsolar-vt-brand="1"], [data-vtsolar-status-pill="1"]'))) return;
 
                         if (tag === 'SVG' || tag === 'PATH') {
                             if (isChartSubtree(el)) return;
@@ -435,6 +608,28 @@ object SolarThemeInjector {
                                 continue;
                             }
 
+                            // D2. Device Card Header: "CÔNG SUẤT" Column, Thumbnail & "TRỰC TUYẾN • 28°C • 100%" Pill
+                            if (el.children.length === 0 && (upperTxt === 'CÔNG SUẤT' || upperTxt === 'CONG SUAT') && rect.height <= 36) {
+                                tagDeviceHeaderFromPowerLabel(el, winW);
+                                continue;
+                            }
+
+                            if (upperTxt.length >= 6 && upperTxt.length <= 44 && rect.height <= 42 &&
+                                isDeviceStatusPillText(upperTxt) && upperTxt.indexOf('CÔNG SUẤT') === -1) {
+                                var hasInnerStatus = false;
+                                for (var sc = 0; sc < el.children.length; sc++) {
+                                    var scTxt = (el.children[sc].textContent || '').trim().toUpperCase();
+                                    if (isDeviceStatusPillText(scTxt)) {
+                                        hasInnerStatus = true;
+                                        break;
+                                    }
+                                }
+                                if (!hasInnerStatus) {
+                                    tagStatusPill(el);
+                                    continue;
+                                }
+                            }
+
                             // E. Home Device Sub-Cards ("Sản lượng hôm nay", "Tiền tiết kiệm") & Detail Sub-Cards
                             if (el.children.length <= 3 && upperTxt.length >= 4 && upperTxt.length <= 42 && isMetricSubcardLabel(upperTxt)) {
                                 if (!el.closest || !el.closest('[data-vtsolar-top-stat="1"], [data-vtsolar-bottom-nav="1"]')) {
@@ -442,16 +637,20 @@ object SolarThemeInjector {
                                     if (tile && !tile.hasAttribute('data-vtsolar-top-stat')) {
                                         tile.setAttribute('data-vtsolar-subcard', '1');
                                         propagateSubcardToSiblings(tile, winW);
-                                        if (upperTxt.indexOf('ĐẦU VÀO PV') !== -1 || upperTxt.indexOf('DAU VAO PV') !== -1 ||
-                                            upperTxt.indexOf('PIN LƯU TRỮ') !== -1 || upperTxt.indexOf('PIN LUU TRU') !== -1) {
+                                        if (isDeviceFooterStatLabel(upperTxt)) {
+                                            markFooterStatAndSiblings(tile, winW);
+                                        }
+                                        if (isVoltAmpCardLabel(upperTxt)) {
                                             fixVoltAmpSpacing(tile);
                                         }
                                     }
                                 }
                             }
 
-                            // F. Direct Volt/Amp spacing scan
-                            if (el.children.length === 0 && /^-?\d+(?:[.,]\d+)?\s*V$/i.test(txt)) {
+                            // F. Direct Volt/Amp label alignment & numeric spacing scan
+                            if (el.children.length === 0 && /^(volt|amp)$/i.test(txt)) {
+                                alignVoltAmpLabelRow(el);
+                            } else if (el.children.length === 0 && /^-?\d+(?:[.,]\d+)?\s*V$/i.test(txt)) {
                                 el.setAttribute('data-vtsolar-va-volt', '1');
                                 if (el.parentElement) {
                                     el.parentElement.setAttribute('data-vtsolar-va-row', '1');
@@ -462,7 +661,8 @@ object SolarThemeInjector {
 
                             // G. "+ Thêm thiết bị" and Green Action Buttons
                             var isInteractive = tag === 'BUTTON' || tag === 'A' || el.getAttribute('role') === 'button' || style.cursor === 'pointer';
-                            if (isInteractive && !el.hasAttribute('data-vtsolar-fab-plus') && !el.hasAttribute('data-vtsolar-fab-wrapper') && (
+                            if (isInteractive && !el.hasAttribute('data-vtsolar-fab-plus') && !el.hasAttribute('data-vtsolar-fab-wrapper') &&
+                                !el.hasAttribute('data-vtsolar-status-pill') && !el.hasAttribute('data-vtsolar-power-col') && (
                                 upperTxt.indexOf('THÊM THIẾT BỊ') !== -1 ||
                                 upperTxt.indexOf('THEM THIET BI') !== -1 ||
                                 (hasGreenBg && rect.height <= 68 && rect.width <= winW * 0.85)
@@ -500,7 +700,9 @@ object SolarThemeInjector {
                             }
 
                             // I. Replace Remaining Green/Emerald/Teal Surfaces
-                            if (hasGreenBg && !isChartSubtree(el)) {
+                            if (hasGreenBg && !isChartSubtree(el) &&
+                                !el.hasAttribute('data-vtsolar-status-pill') &&
+                                !(el.closest && el.closest('[data-vtsolar-status-pill="1"]'))) {
                                 if (rect.width <= 14 && rect.height <= 14) {
                                     el.setAttribute('data-vtsolar-orange-dot', '1');
                                 } else if (rect.height <= 38 && rect.width <= 130) {
@@ -535,7 +737,13 @@ object SolarThemeInjector {
                                     (isDarkOrBlackBg(bgRgb) || isTintedTileBg(bgRgb))) {
                                     if (!el.hasAttribute('data-vtsolar-top-stat') &&
                                         !el.hasAttribute('data-vtsolar-subcard') &&
-                                        !el.hasAttribute('data-vtsolar-fab-wrapper')) {
+                                        !el.hasAttribute('data-vtsolar-fab-wrapper') &&
+                                        !el.hasAttribute('data-vtsolar-status-pill') &&
+                                        !el.hasAttribute('data-vtsolar-power-col') &&
+                                        !el.hasAttribute('data-vtsolar-device-header') &&
+                                        !el.hasAttribute('data-vtsolar-header-left') &&
+                                        !el.hasAttribute('data-vtsolar-header-mid') &&
+                                        !el.hasAttribute('data-vtsolar-device-thumb-wrap')) {
                                         el.setAttribute('data-vtsolar-card', '1');
                                         propagateSubcardToSiblings(el, winW);
                                     }
@@ -634,11 +842,22 @@ object SolarThemeInjector {
                         'data-vtsolar-bg',
                         'data-vtsolar-card',
                         'data-vtsolar-subcard',
+                        'data-vtsolar-footer-row',
+                        'data-vtsolar-footer-stat',
+                        'data-vtsolar-device-header',
+                        'data-vtsolar-header-left',
+                        'data-vtsolar-header-mid',
+                        'data-vtsolar-device-thumb',
+                        'data-vtsolar-device-thumb-wrap',
+                        'data-vtsolar-status-pill',
+                        'data-vtsolar-power-col',
                         'data-vtsolar-hero',
                         'data-vtsolar-top-stat',
                         'data-vtsolar-top-stat-grid',
                         'data-vtsolar-stat-label',
                         'data-vtsolar-stat-value',
+                        'data-vtsolar-volt-amp-labels',
+                        'data-vtsolar-volt-amp-leaf',
                         'data-vtsolar-va-row',
                         'data-vtsolar-va-volt',
                         'data-vtsolar-bottom-nav',

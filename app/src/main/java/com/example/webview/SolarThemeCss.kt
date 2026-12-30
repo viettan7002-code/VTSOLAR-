@@ -67,7 +67,128 @@ internal object SolarThemeCss {
             border-radius: 14px !important;
             box-shadow: 3px 3px 6px #1a1c20, -3px -3px 6px #3c4048 !important;
             box-sizing: border-box !important;
+            overflow: visible !important;
+        }
+
+        /* Device Footer Stats ("Sản lượng hôm nay" / "0.00 kWh" & "Tiền tiết kiệm") -> Safe Padding, Zero Left Clip */
+        html[data-vtsolar-theme="dark"] [data-vtsolar-footer-row="1"] {
+            gap: 8px !important;
+            box-sizing: border-box !important;
+            overflow: visible !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-footer-stat="1"] {
+            padding: 10px 14px !important;
+            box-sizing: border-box !important;
+            overflow: visible !important;
+            min-width: 0 !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-footer-stat="1"] * {
+            box-sizing: border-box !important;
+            max-width: 100% !important;
+            text-indent: 0 !important;
+        }
+
+        /* Device Card Header: Compact Thumbnail + Full "TRỰC TUYẾN • 28°C • 100%" Pill + Right-Aligned "CÔNG SUẤT" */
+        html[data-vtsolar-theme="dark"] [data-vtsolar-device-header="1"] {
+            display: flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+            overflow: visible !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-header-left="1"] {
+            display: flex !important;
+            align-items: center !important;
+            min-width: 0 !important;
+            flex: 1 1 auto !important;
+            overflow: visible !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-header-mid="1"] {
+            min-width: 0 !important;
+            flex: 1 1 auto !important;
+            overflow: visible !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-device-thumb-wrap="1"] {
+            width: 36px !important;
+            min-width: 36px !important;
+            max-width: 36px !important;
+            height: 48px !important;
+            min-height: 48px !important;
+            max-height: 48px !important;
+            margin-right: 8px !important;
+            flex-shrink: 0 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
             overflow: hidden !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-device-thumb="1"] {
+            width: 36px !important;
+            min-width: 36px !important;
+            max-width: 36px !important;
+            height: 48px !important;
+            min-height: 48px !important;
+            max-height: 48px !important;
+            margin-right: 8px !important;
+            object-fit: contain !important;
+            flex-shrink: 0 !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-device-thumb-wrap="1"] [data-vtsolar-device-thumb="1"] {
+            margin-right: 0 !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-status-pill="1"] {
+            background: #25282D !important;
+            background-color: #25282D !important;
+            background-image: none !important;
+            border: 1px solid rgba(255, 107, 0, 0.72) !important;
+            border-radius: 9999px !important;
+            box-shadow: none !important;
+            padding: 4px 10px !important;
+            font-size: 11px !important;
+            line-height: 1.25 !important;
+            width: auto !important;
+            max-width: none !important;
+            overflow: visible !important;
+            white-space: nowrap !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 4px !important;
+            flex-shrink: 0 !important;
+            box-sizing: border-box !important;
+            color: #FFB066 !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-status-pill="1"] * {
+            font-size: 11px !important;
+            line-height: 1.25 !important;
+            width: auto !important;
+            max-width: none !important;
+            overflow: visible !important;
+            white-space: nowrap !important;
+            box-shadow: none !important;
+            border: none !important;
+            background: transparent !important;
+            color: #FFB066 !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-power-col="1"] {
+            margin-left: auto !important;
+            padding-left: 6px !important;
+            text-align: right !important;
+            flex-shrink: 0 !important;
+            position: relative !important;
+            z-index: 2 !important;
+            overflow: visible !important;
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
         }
 
         /* 3. Top 3 Summary Cards (THU PV, HÒA LƯỚI, TIỀN TIẾT KIỆM) -> Zero Overflow Inside Border */
@@ -116,17 +237,40 @@ internal object SolarThemeCss {
             max-width: 100% !important;
         }
 
-        /* 4. Volt / Amp Spacing (ĐẦU VÀO PV & PIN LƯU TRỮ: 40.1V  1.6A) */
+        /* 4. Volt / Amp Label & Reading Alignment (ĐẦU VÀO PV, PIN LƯU TRỮ, ĐẦU VÀO DC, LƯỚI ĐIỆN) */
+        html[data-vtsolar-theme="dark"] [data-vtsolar-volt-amp-labels="1"] {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            justify-content: space-between !important;
+            align-items: center !important;
+            width: 100% !important;
+            gap: 6px !important;
+            box-sizing: border-box !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-volt-amp-leaf="1"] {
+            display: inline-block !important;
+            white-space: nowrap !important;
+            margin: 0 !important;
+            line-height: 1.25 !important;
+            flex-shrink: 0 !important;
+        }
+
         html[data-vtsolar-theme="dark"] [data-vtsolar-va-row="1"] {
-            display: inline-flex !important;
-            flex-wrap: wrap !important;
-            align-items: baseline !important;
-            gap: 10px !important;
-            column-gap: 10px !important;
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            justify-content: space-between !important;
+            align-items: center !important;
+            width: 100% !important;
+            gap: 8px !important;
+            box-sizing: border-box !important;
         }
 
         html[data-vtsolar-theme="dark"] [data-vtsolar-va-volt="1"] {
-            margin-right: 8px !important;
+            margin-right: 6px !important;
+            white-space: nowrap !important;
         }
 
         /* 5. Bottom Navigation Bar -> Cement Gray + Energy Orange Top Border */
@@ -339,7 +483,7 @@ internal object SolarThemeCss {
             border-radius: 16px !important;
             box-shadow: 8px 8px 16px #B8BFC9, -8px -8px 16px #FFFFFF !important;
             box-sizing: border-box !important;
-            overflow: hidden !important;
+            overflow: visible !important;
             color: #1E242B !important;
         }
 
@@ -350,6 +494,133 @@ internal object SolarThemeCss {
             border: none !important;
             border-radius: 16px !important;
             box-shadow: inset 5px 5px 10px #B8BFC9, inset -5px -5px 10px #FFFFFF !important;
+        }
+
+        /* Device Footer Stats ("Sản lượng hôm nay" / "0.00 kWh" & "Tiền tiết kiệm") -> Safe Padding, Zero Left Clip */
+        html[data-vtsolar-theme="light"] [data-vtsolar-footer-row="1"] {
+            gap: 8px !important;
+            box-sizing: border-box !important;
+            overflow: visible !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-footer-stat="1"] {
+            padding: 10px 14px !important;
+            box-sizing: border-box !important;
+            overflow: visible !important;
+            min-width: 0 !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-footer-stat="1"] * {
+            box-sizing: border-box !important;
+            max-width: 100% !important;
+            text-indent: 0 !important;
+        }
+
+        /* Device Card Header: Compact Thumbnail + Full "TRỰC TUYẾN • 28°C • 100%" Pill + Right-Aligned "CÔNG SUẤT" */
+        html[data-vtsolar-theme="light"] [data-vtsolar-device-header="1"] {
+            display: flex !important;
+            align-items: center !important;
+            gap: 6px !important;
+            overflow: visible !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-header-left="1"] {
+            display: flex !important;
+            align-items: center !important;
+            min-width: 0 !important;
+            flex: 1 1 auto !important;
+            overflow: visible !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-header-mid="1"] {
+            min-width: 0 !important;
+            flex: 1 1 auto !important;
+            overflow: visible !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-device-thumb-wrap="1"] {
+            width: 36px !important;
+            min-width: 36px !important;
+            max-width: 36px !important;
+            height: 48px !important;
+            min-height: 48px !important;
+            max-height: 48px !important;
+            margin-right: 8px !important;
+            flex-shrink: 0 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            overflow: hidden !important;
+            border: none !important;
+            box-shadow: none !important;
+            background: transparent !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-device-thumb="1"] {
+            width: 36px !important;
+            min-width: 36px !important;
+            max-width: 36px !important;
+            height: 48px !important;
+            min-height: 48px !important;
+            max-height: 48px !important;
+            margin-right: 8px !important;
+            object-fit: contain !important;
+            flex-shrink: 0 !important;
+            box-shadow: none !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-device-thumb-wrap="1"] [data-vtsolar-device-thumb="1"] {
+            margin-right: 0 !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-status-pill="1"] {
+            background: #E0E5EC !important;
+            background-color: #E0E5EC !important;
+            background-image: none !important;
+            border: none !important;
+            outline: none !important;
+            border-radius: 9999px !important;
+            box-shadow: inset 2px 2px 4px #B8BFC9, inset -2px -2px 4px #FFFFFF !important;
+            padding: 4px 10px !important;
+            font-size: 11px !important;
+            line-height: 1.25 !important;
+            width: auto !important;
+            max-width: none !important;
+            overflow: visible !important;
+            white-space: nowrap !important;
+            display: inline-flex !important;
+            align-items: center !important;
+            gap: 4px !important;
+            flex-shrink: 0 !important;
+            box-sizing: border-box !important;
+            color: #00796B !important;
+            font-weight: 700 !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-status-pill="1"] * {
+            font-size: 11px !important;
+            line-height: 1.25 !important;
+            width: auto !important;
+            max-width: none !important;
+            overflow: visible !important;
+            white-space: nowrap !important;
+            box-shadow: none !important;
+            border: none !important;
+            background: transparent !important;
+            color: #00796B !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-power-col="1"] {
+            margin-left: auto !important;
+            padding-left: 6px !important;
+            text-align: right !important;
+            flex-shrink: 0 !important;
+            position: relative !important;
+            z-index: 2 !important;
+            overflow: visible !important;
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
         }
 
         /* 4. Top 3 Summary Cards (THU PV, HÒA LƯỚI, TIỀN TIẾT KIỆM) -> Recessed Concave, Zero Overflow */
@@ -400,17 +671,40 @@ internal object SolarThemeCss {
             max-width: 100% !important;
         }
 
-        /* 5. Volt / Amp Spacing (ĐẦU VÀO PV & PIN LƯU TRỮ: 40.1V  1.6A) */
+        /* 5. Volt / Amp Label & Reading Alignment (ĐẦU VÀO PV, PIN LƯU TRỮ, ĐẦU VÀO DC, LƯỚI ĐIỆN) */
+        html[data-vtsolar-theme="light"] [data-vtsolar-volt-amp-labels="1"] {
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            justify-content: space-between !important;
+            align-items: center !important;
+            width: 100% !important;
+            gap: 6px !important;
+            box-sizing: border-box !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-volt-amp-leaf="1"] {
+            display: inline-block !important;
+            white-space: nowrap !important;
+            margin: 0 !important;
+            line-height: 1.25 !important;
+            flex-shrink: 0 !important;
+        }
+
         html[data-vtsolar-theme="light"] [data-vtsolar-va-row="1"] {
-            display: inline-flex !important;
-            flex-wrap: wrap !important;
-            align-items: baseline !important;
-            gap: 10px !important;
-            column-gap: 10px !important;
+            display: flex !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            justify-content: space-between !important;
+            align-items: center !important;
+            width: 100% !important;
+            gap: 8px !important;
+            box-sizing: border-box !important;
         }
 
         html[data-vtsolar-theme="light"] [data-vtsolar-va-volt="1"] {
-            margin-right: 8px !important;
+            margin-right: 6px !important;
+            white-space: nowrap !important;
         }
 
         /* 6. Bottom Navigation Bar -> Borderless Elevated #E0E5EC */

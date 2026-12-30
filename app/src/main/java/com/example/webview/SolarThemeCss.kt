@@ -186,14 +186,27 @@ internal object SolarThemeCss {
             stroke: #FF6B00 !important;
         }
 
-        /* MQ Badge / Circular Avatar Button */
+        /* MQ -> VT Badge / Circular Avatar Button (Cam-Xám tối) */
         html[data-vtsolar-theme="dark"] [data-vtsolar-mq-badge="1"] {
             background: #2E3238 !important;
+            background-color: #2E3238 !important;
             background-image: none !important;
-            border: 1.2px solid #FF6B00 !important;
+            border: 1px solid #FF6B00 !important;
             border-radius: 9999px !important;
             box-shadow: 3px 3px 6px #1a1c20, -3px -3px 6px #3c4048 !important;
-            color: #FF9E00 !important;
+            color: #FF6B00 !important;
+            font-weight: 800 !important;
+            letter-spacing: 0.4px !important;
+            -webkit-font-smoothing: antialiased !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-mq-badge="1"] * {
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            color: #FF6B00 !important;
+            font-weight: 800 !important;
+            letter-spacing: 0.4px !important;
         }
 
         /* 8. Active Tabs, Selected Icons & Replaced Green Nav Text -> Energy Orange #FF6B00 */
@@ -469,13 +482,28 @@ internal object SolarThemeCss {
             stroke: #E65100 !important;
         }
 
+        /* MQ -> VT Badge / Circular Avatar Button (Xám sáng nổi không viền) */
         html[data-vtsolar-theme="light"] [data-vtsolar-mq-badge="1"] {
             background: #E0E5EC !important;
+            background-color: #E0E5EC !important;
             background-image: none !important;
             border: none !important;
+            outline: none !important;
             border-radius: 9999px !important;
-            box-shadow: 6px 6px 12px #B8BFC9, -6px -6px 12px #FFFFFF !important;
-            color: #1E242B !important;
+            box-shadow: 5px 5px 10px #B8BFC9, -5px -5px 10px #FFFFFF !important;
+            color: #E65100 !important;
+            font-weight: 800 !important;
+            letter-spacing: 0.4px !important;
+            -webkit-font-smoothing: antialiased !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-mq-badge="1"] * {
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            color: #E65100 !important;
+            font-weight: 800 !important;
+            letter-spacing: 0.4px !important;
         }
 
         /* 9. Active Tabs & Selected Controls -> Concave Pressed Inset #E0E5EC, Zero Border */
@@ -618,6 +646,13 @@ internal object SolarThemeCss {
             box-shadow: none !important;
         }
 
+        /* Reinforce VT badge accent color over generic light-text contrast rules */
+        html[data-vtsolar-theme="light"] [data-vtsolar-mq-badge="1"],
+        html[data-vtsolar-theme="light"] [data-vtsolar-mq-badge="1"] * {
+            color: #E65100 !important;
+            font-weight: 800 !important;
+        }
+
         /* 13. Ultra-Slim Scrollbars Matching Light Neumorphism */
         html[data-vtsolar-theme="light"] ::-webkit-scrollbar,
         html[data-vtsolar-theme="light"] *::-webkit-scrollbar {
@@ -636,6 +671,19 @@ internal object SolarThemeCss {
         html[data-vtsolar-theme="light"] * {
             scrollbar-width: thin;
             scrollbar-color: rgba(230, 81, 0, 0.45) transparent;
+        }
+    """.trimIndent()
+
+    /**
+     * Lightweight style kept active across all modes (including "Web gốc") so the replaced "VT"
+     * badge text stays crisp and bold without modifying the original button background or colors.
+     */
+    val VT_BRAND_BADGE_CSS: String = """
+        [data-vtsolar-vt-brand="1"],
+        [data-vtsolar-vt-brand="1"] * {
+            font-weight: 800 !important;
+            letter-spacing: 0.4px !important;
+            -webkit-font-smoothing: antialiased !important;
         }
     """.trimIndent()
 }

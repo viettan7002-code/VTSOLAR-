@@ -137,6 +137,7 @@ fun VTSolarWebView.configureForManhQuanSolar(
         override fun onPageCommitVisible(view: WebView, url: String?) {
             super.onPageCommitVisible(view, url)
             SolarThemeInjector.dismissGooglePlayPromoOverlay(view)
+            SolarThemeInjector.replaceMqBadgeWithVt(view)
             if (currentThemeMode != SolarThemeMode.ORIGINAL_WEB) {
                 SolarThemeInjector.applyTheme(view, currentThemeMode)
             }
@@ -146,6 +147,7 @@ fun VTSolarWebView.configureForManhQuanSolar(
             super.onPageFinished(view, url)
             CookieManager.getInstance().flush()
             SolarThemeInjector.dismissGooglePlayPromoOverlay(view)
+            SolarThemeInjector.replaceMqBadgeWithVt(view)
             SolarThemeInjector.applyTheme(view, currentThemeMode)
             callbacks.onPageFinished(
                 url = url ?: SolarPortalConfig.HOME_URL,

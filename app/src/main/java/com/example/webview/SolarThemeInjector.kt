@@ -22,17 +22,26 @@ object SolarThemeInjector {
 
     fun applyTheme(webView: WebView, mode: SolarThemeMode) {
         when (mode) {
-            SolarThemeMode.ORIGINAL_WEB -> removeTheme(webView)
-            SolarThemeMode.DARK_ORANGE_GRAY -> injectTheme(
-                webView = webView,
-                modeKey = "dark",
-                cssText = SolarThemeCss.DARK_ORANGE_GRAY_CSS,
-            )
-            SolarThemeMode.LIGHT_NEUMORPHISM -> injectTheme(
-                webView = webView,
-                modeKey = "light",
-                cssText = SolarThemeCss.LIGHT_NEUMORPHISM_CSS,
-            )
+            SolarThemeMode.ORIGINAL_WEB -> {
+                removeTheme(webView)
+                replaceMqBadgeWithVt(webView)
+            }
+            SolarThemeMode.DARK_ORANGE_GRAY -> {
+                replaceMqBadgeWithVt(webView)
+                injectTheme(
+                    webView = webView,
+                    modeKey = "dark",
+                    cssText = SolarThemeCss.DARK_ORANGE_GRAY_CSS,
+                )
+            }
+            SolarThemeMode.LIGHT_NEUMORPHISM -> {
+                replaceMqBadgeWithVt(webView)
+                injectTheme(
+                    webView = webView,
+                    modeKey = "light",
+                    cssText = SolarThemeCss.LIGHT_NEUMORPHISM_CSS,
+                )
+            }
         }
     }
 
@@ -287,7 +296,9 @@ object SolarThemeInjector {
                         if (el.hasAttribute('data-vtsolar-light-text') || el.hasAttribute('data-vtsolar-light-icon')) return;
                         if (el.hasAttribute('data-vtsolar-stat-label') || el.hasAttribute('data-vtsolar-active') ||
                             el.hasAttribute('data-vtsolar-green-accent') || el.hasAttribute('data-vtsolar-orange-btn') ||
-                            el.hasAttribute('data-vtsolar-fab-plus')) return;
+                            el.hasAttribute('data-vtsolar-fab-plus') || el.hasAttribute('data-vtsolar-mq-badge') ||
+                            el.hasAttribute('data-vtsolar-vt-brand') ||
+                            (el.closest && el.closest('[data-vtsolar-mq-badge="1"], [data-vtsolar-vt-brand="1"]'))) return;
 
                         if (tag === 'SVG' || tag === 'PATH') {
                             if (isChartSubtree(el)) return;
@@ -385,9 +396,21 @@ object SolarThemeInjector {
                                 }
                             }
 
-                            // C. "MQ" Header Avatar / Badge Button
-                            if (upperTxt === 'MQ' && rect.width <= 72 && rect.height <= 72) {
+                            // C. "MQ" -> "VT" Header Avatar / Circular Badge Button
+                            if (el.getAttribute('data-vtsolar-vt-brand') === '1' && rect.width <= 84 && rect.height <= 84) {
                                 el.setAttribute('data-vtsolar-mq-badge', '1');
+                                el.removeAttribute('data-vtsolar-card');
+                                el.removeAttribute('data-vtsolar-subcard');
+                                el.removeAttribute('data-vtsolar-orange-btn');
+                                continue;
+                            }
+                            if (upperTxt === 'MQ' && rect.width <= 84 && rect.height <= 84) {
+                                if (typeof window.__vtsolarReplaceMqToVt === 'function') {
+                                    window.__vtsolarReplaceMqToVt();
+                                } else {
+                                    el.setAttribute('data-vtsolar-vt-brand', '1');
+                                    el.setAttribute('data-vtsolar-mq-badge', '1');
+                                }
                                 continue;
                             }
 
@@ -729,7 +752,9 @@ object SolarThemeInjector {
 
                         for (var i = 0; i < candidates.length; i++) {
                             var el = candidates[i];
-                            if (!el || isProtectedRoot(el) || el.getAttribute('data-vtsolar-promo-hidden') === '1') continue;
+                            if (!el || isProtectedRoot(el) ||
+                                el.getAttribute('data-vtsolar-promo-hidden') === '1' ||
+                                el.getAttribute('data-vtsolar-vt-brand') === '1') continue;
                             if (el.closest && el.closest('nav, [data-vtsolar-bottom-nav="1"], [role="tablist"]')) continue;
 
                             var style = window.getComputedStyle(el);
@@ -864,6 +889,201 @@ object SolarThemeInjector {
                         window.__vtsolarPromoInterval = window.setInterval(function() {
                             hideAndDismissPromo();
                         }, 300);
+                    }
+                } catch (e) {}
+            })();
+        """.trimIndent()
+
+        webView.evaluateJavascript(script, null)
+    }
+
+    /**
+     * Continuously replaces exact "MQ" (case-insensitive) header badge text with crisp bold "VT"
+     * across ALL 3 theme modes (Cam-Xám tối, Xám sáng nổi, and Web gốc).
+     *
+     * - Tags the enclosing circular badge with `data-vtsolar-vt-brand="1"` (persistent across mode
+     *   switches) and `data-vtsolar-mq-badge="1"` (styled by active Dark/Light CSS, untouched in
+     *   Original Web mode so the original button background & colors remain intact).
+     * - Uses MutationObserver (childList + subtree + characterData) + a lightweight 400ms fallback
+     *   interval so dynamic SPA re-renders never revert "VT" back to "MQ".
+     */
+    fun replaceMqBadgeWithVt(webView: WebView) {
+        val quotedBrandCss = JSONObject.quote(SolarThemeCss.VT_BRAND_BADGE_CSS)
+        val script = """
+            (function() {
+                try {
+                    var BRAND_STYLE_ID = 'vtsolar-vt-brand-style';
+                    var BRAND_CSS = $quotedBrandCss;
+
+                    function ensureBrandStyleTag() {
+                        var head = document.head || document.documentElement;
+                        if (!head) return;
+                        var styleEl = document.getElementById(BRAND_STYLE_ID);
+                        if (!styleEl) {
+                            styleEl = document.createElement('style');
+                            styleEl.id = BRAND_STYLE_ID;
+                            styleEl.type = 'text/css';
+                            head.appendChild(styleEl);
+                        }
+                        if (styleEl.textContent !== BRAND_CSS) {
+                            styleEl.textContent = BRAND_CSS;
+                        }
+                    }
+
+                    function isIgnoredTag(tag) {
+                        return tag === 'HTML' || tag === 'HEAD' || tag === 'BODY' ||
+                            tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' ||
+                            tag === 'META' || tag === 'LINK' || tag === 'TITLE' ||
+                            tag === 'TEXTAREA' || tag === 'INPUT' || tag === 'OPTION' ||
+                            tag === 'CANVAS' || tag === 'IMG';
+                    }
+
+                    function hasDescendantExactMq(el) {
+                        var children = el.children;
+                        if (!children || children.length === 0) return false;
+                        for (var i = 0; i < children.length; i++) {
+                            var child = children[i];
+                            if (!child || child.nodeType !== 1) continue;
+                            var cTxt = (child.textContent || '').trim().toUpperCase();
+                            if (cTxt === 'MQ') return true;
+                        }
+                        return false;
+                    }
+
+                    function findCircularBadgeHost(el) {
+                        var cur = el;
+                        var best = el;
+                        for (var depth = 0; depth < 4 && cur; depth++) {
+                            var tag = cur.tagName;
+                            if (tag === 'BODY' || tag === 'HTML' || tag === 'HEADER' || tag === 'NAV' || tag === 'MAIN') {
+                                break;
+                            }
+                            var t = (cur.textContent || '').trim().toUpperCase();
+                            if (t !== 'MQ' && t !== 'VT') break;
+
+                            var rect = cur.getBoundingClientRect();
+                            var style = window.getComputedStyle(cur);
+                            if (rect.width > 0 && rect.height > 0 && rect.width <= 84 && rect.height <= 84) {
+                                var radius = parseFloat(style.borderTopLeftRadius) || 0;
+                                var hasBg = !!(style.backgroundColor &&
+                                    style.backgroundColor !== 'transparent' &&
+                                    style.backgroundColor !== 'rgba(0, 0, 0, 0)');
+                                var hasBgImg = !!(style.backgroundImage && style.backgroundImage !== 'none');
+                                var hasBorder = (parseFloat(style.borderTopWidth) || 0) > 0;
+                                var isRounded = radius >= Math.min(rect.width, rect.height) * 0.35;
+                                if (isRounded || hasBg || hasBgImg || hasBorder || tag === 'BUTTON' || tag === 'A') {
+                                    best = cur;
+                                }
+                            }
+                            cur = cur.parentElement;
+                        }
+                        return best;
+                    }
+
+                    function replaceNodeTextMqToVt(el) {
+                        var replaced = false;
+                        var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null, false);
+                        var tn;
+                        while ((tn = walker.nextNode())) {
+                            var raw = tn.nodeValue || '';
+                            if (raw.trim().toUpperCase() === 'MQ') {
+                                tn.nodeValue = raw.replace(/mq/i, 'VT');
+                                replaced = true;
+                            }
+                        }
+                        if (!replaced && (el.textContent || '').trim().toUpperCase() === 'MQ') {
+                            el.textContent = 'VT';
+                            replaced = true;
+                        }
+                        return replaced;
+                    }
+
+                    function scanAndReplaceMq() {
+                        ensureBrandStyleTag();
+                        if (!document.body) return;
+
+                        // Re-tag previously converted VT badge hosts when switching between themes
+                        var existingBranded = document.querySelectorAll('[data-vtsolar-vt-brand="1"]');
+                        for (var b = 0; b < existingBranded.length; b++) {
+                            var brandedEl = existingBranded[b];
+                            if (!brandedEl || brandedEl.getAttribute('data-vtsolar-promo-hidden') === '1') continue;
+                            var bTxt = (brandedEl.textContent || '').trim().toUpperCase();
+                            if (bTxt === 'MQ') {
+                                replaceNodeTextMqToVt(brandedEl);
+                            }
+                            var rectB = brandedEl.getBoundingClientRect();
+                            if (rectB.width > 0 && rectB.height > 0 && rectB.width <= 84 && rectB.height <= 84) {
+                                if (window.__vtsolarThemeEnabled) {
+                                    brandedEl.setAttribute('data-vtsolar-mq-badge', '1');
+                                }
+                            }
+                        }
+
+                        // Find any element whose trimmed textContent is strictly "MQ" (case-insensitive)
+                        var nodes = document.querySelectorAll('*');
+                        for (var i = 0; i < nodes.length; i++) {
+                            var el = nodes[i];
+                            if (!el || el.nodeType !== 1) continue;
+                            if (isIgnoredTag(el.tagName)) continue;
+                            if (el.getAttribute('data-vtsolar-promo-hidden') === '1') continue;
+
+                            var txt = (el.textContent || '').trim();
+                            if (txt.length !== 2 || txt.toUpperCase() !== 'MQ') continue;
+                            if (hasDescendantExactMq(el)) continue;
+
+                            var badgeHost = findCircularBadgeHost(el);
+                            replaceNodeTextMqToVt(el);
+
+                            if (badgeHost) {
+                                badgeHost.setAttribute('data-vtsolar-vt-brand', '1');
+                                if (el !== badgeHost) {
+                                    el.setAttribute('data-vtsolar-vt-text', '1');
+                                    el.removeAttribute('data-vtsolar-mq-badge');
+                                }
+                                var hostRect = badgeHost.getBoundingClientRect();
+                                if (window.__vtsolarThemeEnabled && hostRect.width <= 84 && hostRect.height <= 84) {
+                                    badgeHost.setAttribute('data-vtsolar-mq-badge', '1');
+                                    badgeHost.removeAttribute('data-vtsolar-card');
+                                    badgeHost.removeAttribute('data-vtsolar-subcard');
+                                    badgeHost.removeAttribute('data-vtsolar-orange-btn');
+                                }
+                            } else {
+                                el.setAttribute('data-vtsolar-vt-brand', '1');
+                            }
+                        }
+                    }
+
+                    window.__vtsolarReplaceMqToVt = scanAndReplaceMq;
+
+                    function scheduleMqScan() {
+                        if (window.__vtsolarMqRaf) return;
+                        window.__vtsolarMqRaf = window.requestAnimationFrame(function() {
+                            window.__vtsolarMqRaf = null;
+                            if (window.__vtsolarReplaceMqToVt) {
+                                window.__vtsolarReplaceMqToVt();
+                            }
+                        });
+                    }
+
+                    scanAndReplaceMq();
+
+                    if (!window.__vtsolarMqObserver) {
+                        window.__vtsolarMqObserver = new MutationObserver(function() {
+                            scheduleMqScan();
+                        });
+                        window.__vtsolarMqObserver.observe(document.documentElement, {
+                            childList: true,
+                            subtree: true,
+                            characterData: true
+                        });
+                    }
+
+                    if (!window.__vtsolarMqInterval) {
+                        window.__vtsolarMqInterval = window.setInterval(function() {
+                            if (window.__vtsolarReplaceMqToVt) {
+                                window.__vtsolarReplaceMqToVt();
+                            }
+                        }, 400);
                     }
                 } catch (e) {}
             })();

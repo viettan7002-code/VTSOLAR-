@@ -28,44 +28,46 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Configure Release Keystore (Fixed Signature for In-Place Updates)
+      - name: Decode & Verify Fixed Release Keystore from GitHub Secrets
         env:
           SECRET_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           KEYSTORE_FILE="${GITHUB_WORKSPACE}/my-upload-key.jks"
-          if [ -n "$SECRET_KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
-            echo "Using fixed production keystore from GitHub Secrets."
-            echo "$SECRET_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_FILE"
-            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
-            echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
-          else
-            echo "::warning::GitHub Secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) chưa được thiết lập. Tạo keystore tạm cho lần build này."
-            echo "Để cài đè bản cập nhật APK mới mà không mất đăng nhập, hãy tạo keystore cố định 1 lần duy nhất:"
-            echo "  keytool -genkey -v -keystore vtsolar-release.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000"
-            echo "  base64 -w 0 vtsolar-release.jks"
-            echo "Sau đó thêm 3 GitHub Secrets: KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD."
-            FALLBACK_PASS="vtsolar_temp_keystore_pass"
-            keytool -genkeypair -v \
-              -keystore "$KEYSTORE_FILE" \
-              -alias upload \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -storepass "$FALLBACK_PASS" \
-              -keypass "$FALLBACK_PASS" \
-              -dname "CN=VTSOLAR, OU=Monitor, O=VTSOLAR, L=Hanoi, ST=VN, C=VN"
-            echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
-            echo "STORE_PASSWORD=$FALLBACK_PASS" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=$FALLBACK_PASS" >> "$GITHUB_ENV"
+
+          if [ -z "$SECRET_KEYSTORE_BASE64" ] || [ -z "$SECRET_STORE_PASSWORD" ] || [ -z "$SECRET_KEY_PASSWORD" ]; then
+            echo "::error::Thiếu GitHub Secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD). Dừng build để tránh tạo chữ ký ngẫu nhiên gây lỗi xung đột gói khi cập nhật OTA!"
+            echo ""
+            echo "Hãy tạo keystore cố định 1 lần duy nhất (alias bắt buộc là 'upload'):"
+            echo "  1) keytool -genkeypair -v -keystore my-upload-key.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000"
+            echo "  2) base64 -w 0 my-upload-key.jks"
+            echo "  3) Vào GitHub Repo -> Settings -> Secrets and variables -> Actions -> thêm 3 Secrets:"
+            echo "     - KEYSTORE_BASE64 (chuỗi base64 ở bước 2)"
+            echo "     - STORE_PASSWORD (mật khẩu keystore)"
+            echo "     - KEY_PASSWORD (mật khẩu key alias 'upload')"
+            exit 1
           fi
+
+          # Strip whitespace/newlines so pasted Base64 strings always decode cleanly
+          printf '%s' "$SECRET_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"
+
+          # Verify keystore integrity and that alias 'upload' matches app/build.gradle.kts
+          if ! keytool -list -keystore "$KEYSTORE_FILE" -alias upload -storepass "$SECRET_STORE_PASSWORD" >/dev/null 2>&1; then
+            echo "::error::Không thể mở keystore hoặc thiếu alias 'upload'. Hãy kiểm tra lại KEYSTORE_BASE64, STORE_PASSWORD và chắc chắn keystore được tạo với '-alias upload'."
+            rm -f "$KEYSTORE_FILE"
+            exit 1
+          fi
+
+          echo "Fixed release keystore verified successfully (alias: upload)."
+          echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=$SECRET_STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$SECRET_KEY_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Release APK (Auto versionCode = github.run_number)
+      - name: Build Release APK (Auto versionCode & versionName = 1.4.run_number)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleRelease --no-daemon
@@ -90,14 +92,17 @@ jobs:
           name: VTSOLAR v1.4.${{ github.run_number }}
           body: |
             Bản phát hành tự động **VTSOLAR v1.4.${{ github.run_number }}**.
+            - Ký cố định từ GitHub Secrets đảm bảo cập nhật OTA cài đè trực tiếp không xung đột gói và không mất phiên đăng nhập.
             - Đồng bộ 100% số phiên bản giữa ứng dụng (`BuildConfig.VERSION_NAME`) và GitHub Releases.
             - Tự động bỏ qua hộp thoại Google Play & ẩn nút nổi góc dưới bên phải.
             - Đồng bộ 100% giao diện Xám xi măng Neumorphism viền cam (`#FF6B00`).
-            - Hiển thị trọn vẹn "Giao diện Cam-Xám" và tự ẩn nút nổi khi mở Menu Cài đặt.
-            - Cài đè trực tiếp không mất phiên đăng nhập.
           files: |
             app/build/outputs/apk/release/*.apk
           draft: false
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Clean up decoded keystore file
+        if: always()
+        run: rm -f "${GITHUB_WORKSPACE}/my-upload-key.jks"

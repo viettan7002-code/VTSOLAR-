@@ -1,4 +1,4 @@
-name: Build VTSOLAR Debug APK
+name: Build VTSOLAR APK (AOSP testkey)
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build-apk:
-    name: Build VTSOLAR APK & Publish GitHub Release
+    name: Build & Sign VTSOLAR APK with AOSP testkey
     runs-on: ubuntu-latest
 
     steps:
@@ -28,7 +28,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare debug.keystore for assembleDebug
+      - name: Prepare temporary debug.keystore for Gradle assembleDebug
         run: |
           set -euo pipefail
           if [ ! -f "${GITHUB_WORKSPACE}/debug.keystore" ]; then
@@ -51,31 +51,114 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK (Auto versionCode & versionName = 1.8.run_number)
+      - name: Build Base APK (Auto versionCode & versionName = 1.8.run_number)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Verify & Name Debug APK for Release
+      - name: Download AOSP Public testkey & Sign Fixed-Signature APK
         run: |
           set -euo pipefail
-          APK_DIR="app/build/outputs/apk/debug"
-          APK_SOURCE=$(find "$APK_DIR" -maxdepth 1 -type f -name "*.apk" | head -n 1 || true)
+
+          KEY_DIR="${RUNNER_TEMP}/aosp-testkey"
+          mkdir -p "$KEY_DIR"
+
+          download_aosp_testkey() {
+            local pem_out="$KEY_DIR/testkey.x509.pem"
+            local pk8_out="$KEY_DIR/testkey.pk8"
+
+            # 1) Nguồn chính từ aosp-mirror/platform_build (GitHub Raw)
+            for branch in master main; do
+              rm -f "$pem_out" "$pk8_out"
+              if curl -fL -sS "https://raw.githubusercontent.com/aosp-mirror/platform_build/${branch}/target/product/security/testkey.x509.pem" -o "$pem_out" \
+                && curl -fL -sS "https://raw.githubusercontent.com/aosp-mirror/platform_build/${branch}/target/product/security/testkey.pk8" -o "$pk8_out"; then
+                if grep -q "BEGIN CERTIFICATE" "$pem_out" && openssl pkcs8 -inform DER -nocrypt -in "$pk8_out" -noout >/dev/null 2>&1; then
+                  echo "Đã tải AOSP testkey từ aosp-mirror/platform_build (${branch})."
+                  return 0
+                fi
+              fi
+            done
+
+            # 2) Nguồn dự phòng trực tiếp từ Google AOSP (android.googlesource.com)
+            for ref in refs/heads/main refs/heads/master; do
+              rm -f "$pem_out" "$pk8_out"
+              if curl -fL -sS "https://android.googlesource.com/platform/build/+/${ref}/target/product/security/testkey.x509.pem?format=TEXT" | base64 --decode > "$pem_out" \
+                && curl -fL -sS "https://android.googlesource.com/platform/build/+/${ref}/target/product/security/testkey.pk8?format=TEXT" | base64 --decode > "$pk8_out"; then
+                if grep -q "BEGIN CERTIFICATE" "$pem_out" && openssl pkcs8 -inform DER -nocrypt -in "$pk8_out" -noout >/dev/null 2>&1; then
+                  echo "Đã tải AOSP testkey từ android.googlesource.com (${ref})."
+                  return 0
+                fi
+              fi
+            done
+
+            echo "::error::Không thể tải chứng chỉ công khai AOSP testkey (testkey.x509.pem / testkey.pk8)."
+            return 1
+          }
+
+          download_aosp_testkey
+
+          APK_SOURCE=$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name "*.apk" | head -n 1 || true)
           if [ -z "$APK_SOURCE" ]; then
-            echo "::error::Không tìm thấy tệp APK trong $APK_DIR"
+            echo "::error::Không tìm thấy tệp APK đầu ra trong app/build/outputs/apk/debug"
             exit 1
           fi
-          TARGET_APK="$APK_DIR/VTSOLAR-v1.8.${{ github.run_number }}.apk"
-          if [ "$APK_SOURCE" != "$TARGET_APK" ]; then
-            mv "$APK_SOURCE" "$TARGET_APK"
+
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_ROOT" ] || [ ! -d "$SDK_ROOT/build-tools" ]; then
+            echo "::error::Không tìm thấy Android SDK build-tools (ANDROID_HOME/ANDROID_SDK_ROOT)."
+            exit 1
           fi
-          ls -lh "$APK_DIR"/*.apk
+
+          BUILD_TOOLS_DIR=$(find "$SDK_ROOT/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)
+          ZIPALIGN="${BUILD_TOOLS_DIR}/zipalign"
+          APKSIGNER="${BUILD_TOOLS_DIR}/apksigner"
+
+          if [ ! -x "$ZIPALIGN" ] || [ ! -x "$APKSIGNER" ]; then
+            echo "::error::Thiếu zipalign hoặc apksigner trong ${BUILD_TOOLS_DIR}"
+            exit 1
+          fi
+
+          WORK_APK="${RUNNER_TEMP}/vtsolar-unsigned.apk"
+          ALIGNED_APK="${RUNNER_TEMP}/vtsolar-aligned.apk"
+          OUT_DIR="app/build/outputs/apk/signed"
+          FINAL_APK="${OUT_DIR}/VTSOLAR-v1.8.${{ github.run_number }}.apk"
+
+          mkdir -p "$OUT_DIR"
+          cp "$APK_SOURCE" "$WORK_APK"
+
+          # Chỉ xóa các tệp chữ ký cũ trong META-INF (giữ nguyên META-INF/services/* cho Kotlin Coroutines)
+          zip -d "$WORK_APK" \
+            "META-INF/*.SF" \
+            "META-INF/*.RSA" \
+            "META-INF/*.DSA" \
+            "META-INF/*.EC" \
+            "META-INF/MANIFEST.MF" >/dev/null 2>&1 || true
+
+          # Căn chỉnh 4-byte bắt buộc cho Android 11–14+ trước khi ký
+          "$ZIPALIGN" -f -p 4 "$WORK_APK" "$ALIGNED_APK"
+
+          # Ký APK bằng chứng chỉ AOSP testkey cố định (hỗ trợ v1 + v2 + v3)
+          "$APKSIGNER" sign \
+            --key "$KEY_DIR/testkey.pk8" \
+            --cert "$KEY_DIR/testkey.x509.pem" \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$FINAL_APK" \
+            "$ALIGNED_APK"
+
+          # Xác minh chữ ký & in dấu vân tay chứng chỉ để đối chiếu giữa các lần build
+          "$APKSIGNER" verify --verbose --print-certs "$FINAL_APK"
+
+          # Dọn dẹp tệp tạm
+          rm -rf "$KEY_DIR" "$WORK_APK" "$ALIGNED_APK" "${FINAL_APK}.idsig"
+          ls -lh "$FINAL_APK"
 
       - name: Upload VTSOLAR APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: VTSOLAR-APK-v1.8.${{ github.run_number }}
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/signed/VTSOLAR-v1.8.${{ github.run_number }}.apk
           retention-days: 30
 
       - name: Create GitHub Release with APK
@@ -84,12 +167,12 @@ jobs:
           tag_name: v1.8.${{ github.run_number }}
           name: VTSOLAR v1.8.${{ github.run_number }}
           body: |
-            Bản phát hành tự động **VTSOLAR v1.8.${{ github.run_number }}** (`assembleDebug`).
-            - Sửa triệt để cơ chế tải cập nhật OTA trong app chuẩn Android 14 (`MediaStore.Downloads` → `Downloads/VTSOLAR-update.apk`).
-            - Giữ nguyên 3 chế độ giao diện (**Cam-Xám tối**, **Xám sáng nổi** không viền, **Web gốc**) và nút Cài đặt nổi kéo thả tự do.
-            - Đính kèm trực tiếp tệp APK từ `app/build/outputs/apk/debug/*.apk`.
+            Bản phát hành tự động **VTSOLAR v1.8.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
+            - Không cần GitHub Secrets hay lưu keystore trong kho mã nguồn; mọi bản build về sau dùng chung 1 chữ ký duy nhất để cài đè trực tiếp không xung đột gói.
+            - Giữ nguyên tải cập nhật OTA chuẩn Android 14 (`MediaStore.Downloads` → `Downloads/VTSOLAR-update.apk`) và tự động mở trình cài đặt.
+            - Giữ nguyên 3 chế độ giao diện (**Cam-Xám tối**, **Xám sáng nổi** không viền, **Web gốc**), nút Cài đặt nổi kéo thả tự do, tự bỏ qua hộp thoại Google Play và lưu đăng nhập vĩnh viễn.
           files: |
-            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/signed/VTSOLAR-v1.8.${{ github.run_number }}.apk
           draft: false
           prerelease: false
           make_latest: true

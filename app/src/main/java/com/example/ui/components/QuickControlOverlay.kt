@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -11,6 +12,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,8 +51,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,12 +64,16 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
@@ -79,6 +89,12 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.glassNeumorphicBrush
 import com.example.ui.theme.neumorphicSurface
+import kotlin.math.roundToInt
+
+private const val FAB_PREFS_NAME = "vtsolar_floating_fab_prefs"
+private const val KEY_FAB_OFFSET_X = "fab_offset_x_px"
+private const val KEY_FAB_OFFSET_Y = "fab_offset_y_px"
+private const val KEY_FAB_HAS_SAVED = "fab_has_saved_position"
 
 @Composable
 fun QuickControlOverlay(
@@ -96,9 +112,67 @@ fun QuickControlOverlay(
     onCheckUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val prefs = remember(context) {
+        context.applicationContext.getSharedPreferences(FAB_PREFS_NAME, Context.MODE_PRIVATE)
+    }
+
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val containerWidthPx = with(density) { maxWidth.toPx() }
+        val containerHeightPx = with(density) { maxHeight.toPx() }
+
+        val fabVisualSizeDp = 44.dp
+        val fabTouchSizePx = with(density) { 48.dp.toPx() }
+        val horizontalMarginPx = with(density) { 14.dp.toPx() }
+        val topMarginPx = with(density) { 12.dp.toPx() }
+        val bottomMarginPx = with(density) { 16.dp.toPx() }
+
+        val minX = horizontalMarginPx
+        val maxX = (containerWidthPx - fabTouchSizePx - horizontalMarginPx).coerceAtLeast(minX)
+        val minY = topMarginPx
+        val maxY = (containerHeightPx - fabTouchSizePx - bottomMarginPx).coerceAtLeast(minY)
+
+        var initialized by remember { mutableStateOf(false) }
+        var offsetX by remember { mutableFloatStateOf(maxX) }
+        var offsetY by remember { mutableFloatStateOf(minY) }
+
+        // Restore saved (offsetX, offsetY) from SharedPreferences or default to TopEnd ("MQ" spot)
+        LaunchedEffect(maxX, maxY) {
+            if (!initialized && containerWidthPx > 0f && containerHeightPx > 0f) {
+                val hasSaved = prefs.getBoolean(KEY_FAB_HAS_SAVED, false)
+                if (hasSaved) {
+                    val savedX = prefs.getFloat(KEY_FAB_OFFSET_X, maxX)
+                    val savedY = prefs.getFloat(KEY_FAB_OFFSET_Y, minY)
+                    offsetX = savedX.coerceIn(minX, maxX)
+                    offsetY = savedY.coerceIn(minY, maxY)
+                } else {
+                    offsetX = maxX
+                    offsetY = minY
+                }
+                initialized = true
+            } else {
+                // Keep within safe bounds on screen resize / rotation
+                offsetX = offsetX.coerceIn(minX, maxX)
+                offsetY = offsetY.coerceIn(minY, maxY)
+            }
+        }
+
+        val fabCenterX = offsetX + fabTouchSizePx / 2f
+        val isOnRightHalf = fabCenterX >= (containerWidthPx / 2f)
+
         val menuWidthDp = 308.dp.coerceAtMost((maxWidth - 20.dp).coerceAtLeast(264.dp))
+        val menuWidthPx = with(density) { menuWidthDp.toPx() }
         val maxMenuHeightDp = (maxHeight - 32.dp).coerceAtLeast(260.dp)
+        val estimatedMenuHeightPx = with(density) { 468.dp.toPx().coerceAtMost(maxMenuHeightDp.toPx()) }
+
+        val menuX = if (isOnRightHalf) {
+            (containerWidthPx - horizontalMarginPx - menuWidthPx).coerceAtLeast(horizontalMarginPx)
+        } else {
+            horizontalMarginPx
+        }
+        val maxMenuY = (containerHeightPx - estimatedMenuHeightPx - bottomMarginPx).coerceAtLeast(minY)
+        val menuY = offsetY.coerceIn(minY, maxMenuY)
 
         // Scrim to dismiss settings menu when tapping outside
         AnimatedVisibility(
@@ -119,12 +193,15 @@ fun QuickControlOverlay(
             )
         }
 
-        // Expanded Settings Menu anchored cleanly from TopEnd
+        // Expanded Settings Menu anchored smartly near the FAB within safe bounds
         AnimatedVisibility(
             visible = isExpanded,
             enter = fadeIn() + scaleIn(
                 initialScale = 0.88f,
-                transformOrigin = TransformOrigin(pivotFractionX = 1f, pivotFractionY = 0f),
+                transformOrigin = TransformOrigin(
+                    pivotFractionX = if (isOnRightHalf) 1f else 0f,
+                    pivotFractionY = 0f,
+                ),
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioLowBouncy,
                     stiffness = Spring.StiffnessMedium,
@@ -132,11 +209,14 @@ fun QuickControlOverlay(
             ),
             exit = fadeOut() + scaleOut(
                 targetScale = 0.90f,
-                transformOrigin = TransformOrigin(pivotFractionX = 1f, pivotFractionY = 0f),
+                transformOrigin = TransformOrigin(
+                    pivotFractionX = if (isOnRightHalf) 1f else 0f,
+                    pivotFractionY = 0f,
+                ),
             ),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 14.dp, end = 14.dp),
+            modifier = Modifier.offset {
+                IntOffset(menuX.roundToInt(), menuY.roundToInt())
+            },
         ) {
             QuickMenuCard(
                 keepScreenOn = keepScreenOn,
@@ -161,21 +241,22 @@ fun QuickControlOverlay(
             )
         }
 
-        // Fixed Compact 44.dp Circular Neumorphic Settings Button pinned at TopEnd over "MQ"
-        // Automatically hidden while Settings Menu is open so nothing overlaps
+        // Free-Draggable 44.dp Circular Neumorphic Settings Button (48.dp touch target)
+        // Defaults to TopEnd ("MQ" position), persists (offsetX, offsetY) in SharedPreferences,
+        // clamps strictly inside safe screen bounds, and auto-hides while Settings Menu is open.
         AnimatedVisibility(
             visible = !isExpanded,
             enter = fadeIn() + scaleIn(initialScale = 0.82f),
             exit = fadeOut() + scaleOut(targetScale = 0.82f),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 14.dp, end = 16.dp),
+            modifier = Modifier.offset {
+                IntOffset(offsetX.roundToInt(), offsetY.roundToInt())
+            },
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
-                    .size(44.dp)
+                    .size(fabVisualSizeDp)
                     .neumorphicSurface(
                         cornerRadius = 22.dp,
                         surfaceColor = CementGrayBase,
@@ -185,6 +266,29 @@ fun QuickControlOverlay(
                         shadowBlur = 8.dp,
                         isActiveGlow = keepScreenOn,
                     )
+                    .pointerInput(minX, maxX, minY, maxY) {
+                        detectDragGestures(
+                            onDragEnd = {
+                                prefs.edit()
+                                    .putBoolean(KEY_FAB_HAS_SAVED, true)
+                                    .putFloat(KEY_FAB_OFFSET_X, offsetX)
+                                    .putFloat(KEY_FAB_OFFSET_Y, offsetY)
+                                    .apply()
+                            },
+                            onDragCancel = {
+                                prefs.edit()
+                                    .putBoolean(KEY_FAB_HAS_SAVED, true)
+                                    .putFloat(KEY_FAB_OFFSET_X, offsetX)
+                                    .putFloat(KEY_FAB_OFFSET_Y, offsetY)
+                                    .apply()
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                offsetX = (offsetX + dragAmount.x).coerceIn(minX, maxX)
+                                offsetY = (offsetY + dragAmount.y).coerceIn(minY, maxY)
+                            },
+                        )
+                    }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = ripple(color = EnergyOrangeLight),

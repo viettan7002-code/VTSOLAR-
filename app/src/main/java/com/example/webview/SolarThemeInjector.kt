@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /**
  * Full-coverage Cement Gray Neumorphism (#2A2D32 / #2E3238) + Energy Orange (#FF6B00)
- * CSS/JS injector for https://manhquansolar.io.vn/ (v1.5).
+ * CSS/JS injector for https://manhquansolar.io.vn/ (v1.6).
  *
  * Uses CSS rules + computed-style DOM inspection + semantic metric-card matching +
  * MutationObserver + lightweight 500ms interval + SPA history hooks to ensure:
@@ -354,25 +354,50 @@ object SolarThemeInjector {
                     }
 
                     function isMetricSubcardLabel(upperTxt) {
-                        return upperTxt === 'BÙ LƯỚI' || upperTxt === 'BU LUOI' ||
-                            upperTxt === 'TIÊU THỤ' || upperTxt === 'TIEU THU' ||
-                            upperTxt === 'HÒA LƯỚI' || upperTxt === 'HOA LUOI' ||
-                            upperTxt === 'SOLAR' ||
-                            upperTxt === 'LẤY LƯỚI' || upperTxt === 'LAY LUOI' ||
-                            upperTxt === 'ĐIỆN LƯỚI' || upperTxt === 'DIEN LUOI' ||
-                            upperTxt === 'PHÁT LƯỚI' || upperTxt === 'PHAT LUOI' ||
-                            upperTxt === 'ĐẦU VÀO PV' || upperTxt === 'DAU VAO PV' ||
-                            upperTxt === 'PIN LƯU TRỮ' || upperTxt === 'PIN LUU TRU';
+                        var keywords = [
+                            'SẢN LƯỢNG HÔM NAY', 'SAN LUONG HOM NAY',
+                            'TIỀN TIẾT KIỆM', 'TIEN TIET KIEM',
+                            'BÙ LƯỚI', 'BU LUOI',
+                            'TIÊU THỤ', 'TIEU THU',
+                            'HÒA LƯỚI', 'HOA LUOI',
+                            'SOLAR',
+                            'LẤY LƯỚI', 'LAY LUOI',
+                            'ĐIỆN LƯỚI', 'DIEN LUOI',
+                            'PHÁT LƯỚI', 'PHAT LUOI',
+                            'ĐẦU VÀO PV', 'DAU VAO PV',
+                            'PIN LƯU TRỮ', 'PIN LUU TRU'
+                        ];
+                        for (var k = 0; k < keywords.length; k++) {
+                            if (upperTxt === keywords[k] || upperTxt.indexOf(keywords[k]) !== -1) {
+                                return true;
+                            }
+                        }
+                        return false;
                     }
 
                     function findEnclosingTile(labelEl, winW, maxWidthRatio) {
+                        var selfRect = labelEl.getBoundingClientRect();
+                        var selfStyle = window.getComputedStyle(labelEl);
+                        if (selfRect.width >= 76 && selfRect.width <= winW * maxWidthRatio &&
+                            selfRect.height >= 34 && selfRect.height <= 190 &&
+                            !labelEl.hasAttribute('data-vtsolar-card')) {
+                            var selfRadius = parseFloat(selfStyle.borderTopLeftRadius) || 0;
+                            var selfHasBg = !!parseSingleRgb(selfStyle.backgroundColor) ||
+                                (selfStyle.backgroundImage && selfStyle.backgroundImage !== 'none');
+                            var selfHasBorder = (parseFloat(selfStyle.borderTopWidth) || 0) > 0;
+                            if ((selfRadius >= 6 || selfHasBg || selfHasBorder) && labelEl.children.length >= 1) {
+                                return labelEl;
+                            }
+                        }
+
                         var cur = labelEl.parentElement;
                         var best = null;
                         for (var depth = 0; depth < 4 && cur; depth++) {
                             if (cur.tagName === 'BODY' || cur.tagName === 'MAIN' || cur.tagName === 'HTML') break;
+                            if (cur.hasAttribute('data-vtsolar-card')) break;
                             var r = cur.getBoundingClientRect();
                             var st = window.getComputedStyle(cur);
-                            if (r.width >= 64 && r.width <= winW * maxWidthRatio && r.height >= 40 && r.height <= 210) {
+                            if (r.width >= 64 && r.width <= winW * maxWidthRatio && r.height >= 34 && r.height <= 210) {
                                 var radius = parseFloat(st.borderTopLeftRadius) || 0;
                                 var hasBg = !!parseSingleRgb(st.backgroundColor) || (st.backgroundImage && st.backgroundImage !== 'none');
                                 var hasBorder = (parseFloat(st.borderTopWidth) || 0) > 0;
@@ -387,7 +412,7 @@ object SolarThemeInjector {
                                 } else if (!best) {
                                     best = cur;
                                 }
-                            } else if (r.width > winW * maxWidthRatio) {
+                            } else if (r.width > winW * maxWidthRatio || r.height > 210) {
                                 break;
                             }
                             cur = cur.parentElement;
@@ -413,7 +438,7 @@ object SolarThemeInjector {
                             if (sib.hasAttribute('data-vtsolar-top-stat') || sib.hasAttribute('data-vtsolar-card') ||
                                 sib.hasAttribute('data-vtsolar-fab-plus') || sib.hasAttribute('data-vtsolar-fab-wrapper')) continue;
                             var r = sib.getBoundingClientRect();
-                            if (r.width >= 68 && r.width <= winW * 0.62 && r.height >= 42 && r.height <= 200) {
+                            if (r.width >= 68 && r.width <= winW * 0.62 && r.height >= 34 && r.height <= 200) {
                                 sib.setAttribute('data-vtsolar-subcard', '1');
                             }
                         }
@@ -553,8 +578,9 @@ object SolarThemeInjector {
                                 continue;
                             }
 
-                            // E. Detail Page Sub-Cards (Bù lưới, Tiêu thụ, Hòa lưới, Solar, Lấy lưới, ĐẦU VÀO PV, PIN LƯU TRỮ)
-                            if (el.children.length <= 2 && upperTxt.length >= 4 && upperTxt.length <= 24 && isMetricSubcardLabel(upperTxt)) {
+                            // E. Home Device Sub-Cards ("Sản lượng hôm nay", "Tiền tiết kiệm") & Detail Sub-Cards
+                            //    (Bù lưới, Tiêu thụ, Hòa lưới, Solar, Lấy lưới, ĐẦU VÀO PV, PIN LƯU TRỮ)
+                            if (el.children.length <= 3 && upperTxt.length >= 4 && upperTxt.length <= 42 && isMetricSubcardLabel(upperTxt)) {
                                 if (!el.closest || !el.closest('[data-vtsolar-top-stat="1"], [data-vtsolar-bottom-nav="1"]')) {
                                     var tile = findEnclosingTile(el, winW, 0.94);
                                     if (tile && !tile.hasAttribute('data-vtsolar-top-stat')) {

@@ -63,9 +63,18 @@ import com.example.ui.theme.EnergyOrange
 import com.example.ui.theme.EnergyOrangeLight
 import com.example.ui.theme.EnergyOrangeSubtle
 import com.example.ui.theme.ErrorCrimson
+import com.example.ui.theme.LightNeuAccentOrange
+import com.example.ui.theme.LightNeuBase
+import com.example.ui.theme.LightNeuErrorCrimson
+import com.example.ui.theme.LightNeuShadow
+import com.example.ui.theme.LightNeuTextMuted
+import com.example.ui.theme.LightNeuTextPrimary
+import com.example.ui.theme.LightNeuTextSecondary
+import com.example.ui.theme.LocalSolarThemeMode
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.neumorphicInsetSurface
 import com.example.ui.theme.neumorphicSurface
 import com.example.util.DownloadedApk
 import com.example.util.UpdateDownloadState
@@ -77,6 +86,7 @@ fun TopEnergyProgressBar(
     progress: Int,
     modifier: Modifier = Modifier,
 ) {
+    val isLightNeu = LocalSolarThemeMode.current.isLightShell
     val visible = progress in 1..99
     val animatedFraction by animateFloatAsState(
         targetValue = (progress / 100f).coerceIn(0f, 1f),
@@ -93,7 +103,7 @@ fun TopEnergyProgressBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(3.dp)
-                .background(CementGrayDark),
+                .background(if (isLightNeu) LightNeuShadow.copy(alpha = 0.55f) else CementGrayDark),
         ) {
             Box(
                 modifier = Modifier
@@ -101,7 +111,11 @@ fun TopEnergyProgressBar(
                     .height(3.dp)
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(EnergyOrange, EnergyOrangeLight),
+                            colors = if (isLightNeu) {
+                                listOf(LightNeuAccentOrange, EnergyOrange)
+                            } else {
+                                listOf(EnergyOrange, EnergyOrangeLight)
+                            },
                         ),
                     ),
             )
@@ -114,6 +128,11 @@ fun InitialLoadingOverlay(
     visible: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val isLightNeu = LocalSolarThemeMode.current.isLightShell
+    val bg = if (isLightNeu) LightNeuBase else CementGrayBase
+    val titleColor = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight
+    val subtitleColor = if (isLightNeu) LightNeuTextSecondary else TextSecondary
+
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(),
@@ -124,7 +143,7 @@ fun InitialLoadingOverlay(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
-                .background(CementGrayBase)
+                .background(bg)
                 .padding(24.dp)
                 .testTag("initial_loading_overlay"),
         ) {
@@ -134,12 +153,13 @@ fun InitialLoadingOverlay(
                 modifier = Modifier
                     .widthIn(max = 320.dp)
                     .neumorphicSurface(
-                        cornerRadius = 26.dp,
+                        cornerRadius = 24.dp,
                         surfaceColor = CementGrayBase,
                         borderColor = EnergyOrange,
-                        borderWidth = 1.dp,
-                        shadowOffset = 6.dp,
-                        shadowBlur = 14.dp,
+                        borderWidth = if (isLightNeu) 0.dp else 1.dp,
+                        shadowOffset = if (isLightNeu) 7.dp else 6.dp,
+                        shadowBlur = if (isLightNeu) 15.dp else 14.dp,
+                        isLightNeumorphism = isLightNeu,
                     )
                     .padding(horizontal = 28.dp, vertical = 32.dp),
             ) {
@@ -147,14 +167,25 @@ fun InitialLoadingOverlay(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(88.dp)
-                        .neumorphicSurface(
-                            cornerRadius = 22.dp,
-                            surfaceColor = CementGrayDark,
-                            borderColor = EnergyOrange,
-                            borderWidth = 1.dp,
-                            shadowOffset = 4.dp,
-                            shadowBlur = 10.dp,
-                            isActiveGlow = true,
+                        .then(
+                            if (isLightNeu) {
+                                Modifier.neumorphicInsetSurface(
+                                    cornerRadius = 22.dp,
+                                    surfaceColor = LightNeuBase,
+                                    shadowOffset = 5.dp,
+                                    shadowBlur = 10.dp,
+                                )
+                            } else {
+                                Modifier.neumorphicSurface(
+                                    cornerRadius = 22.dp,
+                                    surfaceColor = CementGrayDark,
+                                    borderColor = EnergyOrange,
+                                    borderWidth = 1.dp,
+                                    shadowOffset = 4.dp,
+                                    shadowBlur = 10.dp,
+                                    isActiveGlow = true,
+                                )
+                            },
                         ),
                 ) {
                     Image(
@@ -171,19 +202,19 @@ fun InitialLoadingOverlay(
                     Text(
                         text = stringResource(R.string.initial_loading_title),
                         style = MaterialTheme.typography.headlineSmall,
-                        color = EnergyOrangeLight,
+                        color = titleColor,
                     )
                     Text(
                         text = stringResource(R.string.initial_loading_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
+                        color = subtitleColor,
                         textAlign = TextAlign.Center,
                     )
                 }
 
                 CircularProgressIndicator(
-                    color = EnergyOrange,
-                    trackColor = EnergyOrangeSubtle,
+                    color = if (isLightNeu) LightNeuAccentOrange else EnergyOrange,
+                    trackColor = if (isLightNeu) LightNeuShadow else EnergyOrangeSubtle,
                     strokeWidth = 3.dp,
                     modifier = Modifier.size(30.dp),
                 )
@@ -199,11 +230,18 @@ fun OfflineErrorOverlay(
     onGoHome: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isLightNeu = LocalSolarThemeMode.current.isLightShell
+    val bg = if (isLightNeu) LightNeuBase else CementGrayBase
+    val primaryText = if (isLightNeu) LightNeuTextPrimary else TextPrimary
+    val secondaryText = if (isLightNeu) LightNeuTextSecondary else TextSecondary
+    val mutedText = if (isLightNeu) LightNeuTextMuted else TextMuted
+    val accent = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
-            .background(CementGrayBase)
+            .background(bg)
             .padding(24.dp)
             .testTag("offline_error_overlay"),
     ) {
@@ -217,9 +255,10 @@ fun OfflineErrorOverlay(
                     cornerRadius = 24.dp,
                     surfaceColor = CementGrayBase,
                     borderColor = EnergyOrange,
-                    borderWidth = 1.dp,
-                    shadowOffset = 6.dp,
-                    shadowBlur = 14.dp,
+                    borderWidth = if (isLightNeu) 0.dp else 1.dp,
+                    shadowOffset = if (isLightNeu) 7.dp else 6.dp,
+                    shadowBlur = if (isLightNeu) 15.dp else 14.dp,
+                    isLightNeumorphism = isLightNeu,
                 )
                 .padding(24.dp),
         ) {
@@ -227,19 +266,30 @@ fun OfflineErrorOverlay(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(64.dp)
-                    .neumorphicSurface(
-                        cornerRadius = 18.dp,
-                        surfaceColor = CementGrayDark,
-                        borderColor = EnergyOrange,
-                        borderWidth = 1.dp,
-                        shadowOffset = 4.dp,
-                        shadowBlur = 8.dp,
+                    .then(
+                        if (isLightNeu) {
+                            Modifier.neumorphicInsetSurface(
+                                cornerRadius = 18.dp,
+                                surfaceColor = LightNeuBase,
+                                shadowOffset = 4.dp,
+                                shadowBlur = 8.dp,
+                            )
+                        } else {
+                            Modifier.neumorphicSurface(
+                                cornerRadius = 18.dp,
+                                surfaceColor = CementGrayDark,
+                                borderColor = EnergyOrange,
+                                borderWidth = 1.dp,
+                                shadowOffset = 4.dp,
+                                shadowBlur = 8.dp,
+                            )
+                        },
                     ),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.WifiOff,
                     contentDescription = stringResource(R.string.cd_offline_icon),
-                    tint = EnergyOrangeLight,
+                    tint = accent,
                     modifier = Modifier.size(30.dp),
                 )
             }
@@ -247,14 +297,14 @@ fun OfflineErrorOverlay(
             Text(
                 text = stringResource(R.string.error_title),
                 style = MaterialTheme.typography.titleLarge,
-                color = TextPrimary,
+                color = primaryText,
                 textAlign = TextAlign.Center,
             )
 
             Text(
                 text = stringResource(R.string.error_description),
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
+                color = secondaryText,
                 textAlign = TextAlign.Center,
             )
 
@@ -262,14 +312,26 @@ fun OfflineErrorOverlay(
                 Text(
                     text = errorDetail,
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted,
+                    color = mutedText,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(CementGrayDark)
-                        .border(0.8.dp, EnergyOrangeSubtle, RoundedCornerShape(10.dp))
+                        .then(
+                            if (isLightNeu) {
+                                Modifier.neumorphicInsetSurface(
+                                    cornerRadius = 12.dp,
+                                    surfaceColor = LightNeuBase,
+                                    shadowOffset = 3.dp,
+                                    shadowBlur = 6.dp,
+                                )
+                            } else {
+                                Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(CementGrayDark)
+                                    .border(0.8.dp, EnergyOrangeSubtle, RoundedCornerShape(10.dp))
+                            },
+                        )
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
@@ -306,6 +368,11 @@ fun ExitConfirmationDialog(
     onDismiss: () -> Unit,
     onConfirmExit: () -> Unit,
 ) {
+    val isLightNeu = LocalSolarThemeMode.current.isLightShell
+    val primaryText = if (isLightNeu) LightNeuTextPrimary else TextPrimary
+    val secondaryText = if (isLightNeu) LightNeuTextSecondary else TextSecondary
+    val accent = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight
+
     Dialog(onDismissRequest = onDismiss) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -317,9 +384,10 @@ fun ExitConfirmationDialog(
                     cornerRadius = 24.dp,
                     surfaceColor = CementGrayBase,
                     borderColor = EnergyOrange,
-                    borderWidth = 1.dp,
-                    shadowOffset = 6.dp,
-                    shadowBlur = 14.dp,
+                    borderWidth = if (isLightNeu) 0.dp else 1.dp,
+                    shadowOffset = if (isLightNeu) 7.dp else 6.dp,
+                    shadowBlur = if (isLightNeu) 15.dp else 14.dp,
+                    isLightNeumorphism = isLightNeu,
                 )
                 .padding(22.dp)
                 .testTag("exit_confirmation_dialog"),
@@ -328,20 +396,31 @@ fun ExitConfirmationDialog(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(52.dp)
-                    .neumorphicSurface(
-                        cornerRadius = 16.dp,
-                        surfaceColor = CementGrayDark,
-                        borderColor = EnergyOrange,
-                        borderWidth = 1.dp,
-                        shadowOffset = 3.dp,
-                        shadowBlur = 6.dp,
-                        isActiveGlow = true,
+                    .then(
+                        if (isLightNeu) {
+                            Modifier.neumorphicInsetSurface(
+                                cornerRadius = 16.dp,
+                                surfaceColor = LightNeuBase,
+                                shadowOffset = 4.dp,
+                                shadowBlur = 8.dp,
+                            )
+                        } else {
+                            Modifier.neumorphicSurface(
+                                cornerRadius = 16.dp,
+                                surfaceColor = CementGrayDark,
+                                borderColor = EnergyOrange,
+                                borderWidth = 1.dp,
+                                shadowOffset = 3.dp,
+                                shadowBlur = 6.dp,
+                                isActiveGlow = true,
+                            )
+                        },
                     ),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.PowerSettingsNew,
                     contentDescription = null,
-                    tint = EnergyOrangeLight,
+                    tint = accent,
                     modifier = Modifier.size(26.dp),
                 )
             }
@@ -349,14 +428,14 @@ fun ExitConfirmationDialog(
             Text(
                 text = stringResource(R.string.exit_dialog_title),
                 style = MaterialTheme.typography.titleLarge,
-                color = TextPrimary,
+                color = primaryText,
                 textAlign = TextAlign.Center,
             )
 
             Text(
                 text = stringResource(R.string.exit_dialog_message),
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
+                color = secondaryText,
                 textAlign = TextAlign.Center,
             )
 
@@ -394,6 +473,13 @@ fun UpdateAvailableDialog(
     onCancelDownload: () -> Unit,
     onLaunchInstaller: (DownloadedApk) -> Unit,
 ) {
+    val isLightNeu = LocalSolarThemeMode.current.isLightShell
+    val primaryText = if (isLightNeu) LightNeuTextPrimary else TextPrimary
+    val secondaryText = if (isLightNeu) LightNeuTextSecondary else TextSecondary
+    val mutedText = if (isLightNeu) LightNeuTextMuted else TextMuted
+    val accent = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight
+    val errorTint = if (isLightNeu) LightNeuErrorCrimson else ErrorCrimson
+
     val notesText = updateInfo.releaseNotes
         .ifBlank { stringResource(R.string.update_default_notes) }
     val isDownloading = downloadState is UpdateDownloadState.Downloading
@@ -419,9 +505,10 @@ fun UpdateAvailableDialog(
                     cornerRadius = 24.dp,
                     surfaceColor = CementGrayBase,
                     borderColor = EnergyOrange,
-                    borderWidth = 1.dp,
-                    shadowOffset = 6.dp,
-                    shadowBlur = 14.dp,
+                    borderWidth = if (isLightNeu) 0.dp else 1.dp,
+                    shadowOffset = if (isLightNeu) 7.dp else 6.dp,
+                    shadowBlur = if (isLightNeu) 15.dp else 14.dp,
+                    isLightNeumorphism = isLightNeu,
                 )
                 .padding(22.dp)
                 .testTag("update_available_dialog"),
@@ -430,20 +517,31 @@ fun UpdateAvailableDialog(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(54.dp)
-                    .neumorphicSurface(
-                        cornerRadius = 16.dp,
-                        surfaceColor = CementGrayDark,
-                        borderColor = EnergyOrange,
-                        borderWidth = 1.dp,
-                        shadowOffset = 3.dp,
-                        shadowBlur = 6.dp,
-                        isActiveGlow = true,
+                    .then(
+                        if (isLightNeu) {
+                            Modifier.neumorphicInsetSurface(
+                                cornerRadius = 16.dp,
+                                surfaceColor = LightNeuBase,
+                                shadowOffset = 4.dp,
+                                shadowBlur = 8.dp,
+                            )
+                        } else {
+                            Modifier.neumorphicSurface(
+                                cornerRadius = 16.dp,
+                                surfaceColor = CementGrayDark,
+                                borderColor = EnergyOrange,
+                                borderWidth = 1.dp,
+                                shadowOffset = 3.dp,
+                                shadowBlur = 6.dp,
+                                isActiveGlow = true,
+                            )
+                        },
                     ),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SystemUpdate,
                     contentDescription = null,
-                    tint = EnergyOrangeLight,
+                    tint = accent,
                     modifier = Modifier.size(28.dp),
                 )
             }
@@ -455,7 +553,7 @@ fun UpdateAvailableDialog(
                 Text(
                     text = stringResource(R.string.update_available_title, updateInfo.latestTag),
                     style = MaterialTheme.typography.titleLarge,
-                    color = EnergyOrangeLight,
+                    color = accent,
                     textAlign = TextAlign.Center,
                 )
                 Text(
@@ -464,9 +562,26 @@ fun UpdateAvailableDialog(
                         updateInfo.currentVersion,
                     ),
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted,
+                    color = mutedText,
                     textAlign = TextAlign.Center,
                 )
+            }
+
+            val recessedBoxModifier = if (isLightNeu) {
+                Modifier
+                    .fillMaxWidth()
+                    .neumorphicInsetSurface(
+                        cornerRadius = 14.dp,
+                        surfaceColor = LightNeuBase,
+                        shadowOffset = 4.dp,
+                        shadowBlur = 8.dp,
+                    )
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CementGrayDark)
+                    .border(1.dp, EnergyOrangeSubtle, RoundedCornerShape(14.dp))
             }
 
             when (downloadState) {
@@ -474,15 +589,11 @@ fun UpdateAvailableDialog(
                     Text(
                         text = notesText,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
+                        color = secondaryText,
                         textAlign = TextAlign.Start,
                         maxLines = 5,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(CementGrayDark)
-                            .border(0.8.dp, EnergyOrangeSubtle, RoundedCornerShape(12.dp))
+                        modifier = recessedBoxModifier
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     )
 
@@ -520,18 +631,14 @@ fun UpdateAvailableDialog(
                     Column(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(CementGrayDark)
-                            .border(1.dp, EnergyOrangeSubtle, RoundedCornerShape(14.dp))
+                        modifier = recessedBoxModifier
                             .padding(horizontal = 14.dp, vertical = 14.dp)
                             .testTag("update_download_progress_box"),
                     ) {
                         Text(
                             text = statusLabel,
                             style = MaterialTheme.typography.labelLarge,
-                            color = EnergyOrangeLight,
+                            color = accent,
                             textAlign = TextAlign.Center,
                         )
 
@@ -542,8 +649,8 @@ fun UpdateAvailableDialog(
                             )
                             LinearProgressIndicator(
                                 progress = { animatedProgress },
-                                color = EnergyOrange,
-                                trackColor = EnergyOrangeSubtle,
+                                color = if (isLightNeu) LightNeuAccentOrange else EnergyOrange,
+                                trackColor = if (isLightNeu) LightNeuShadow else EnergyOrangeSubtle,
                                 strokeCap = StrokeCap.Round,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -553,12 +660,12 @@ fun UpdateAvailableDialog(
                             Text(
                                 text = "${formatMegabytes(downloadState.downloadedBytes)} / ${formatMegabytes(downloadState.totalBytes)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted,
+                                color = mutedText,
                             )
                         } else {
                             LinearProgressIndicator(
-                                color = EnergyOrange,
-                                trackColor = EnergyOrangeSubtle,
+                                color = if (isLightNeu) LightNeuAccentOrange else EnergyOrange,
+                                trackColor = if (isLightNeu) LightNeuShadow else EnergyOrangeSubtle,
                                 strokeCap = StrokeCap.Round,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -569,7 +676,7 @@ fun UpdateAvailableDialog(
                                 Text(
                                     text = formatMegabytes(downloadState.downloadedBytes),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextMuted,
+                                    color = mutedText,
                                 )
                             }
                         }
@@ -590,31 +697,27 @@ fun UpdateAvailableDialog(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(CementGrayDark)
-                            .border(1.dp, EnergyOrangeSubtle, RoundedCornerShape(14.dp))
+                        modifier = recessedBoxModifier
                             .padding(horizontal = 12.dp, vertical = 12.dp)
                             .testTag("update_saved_path_box"),
                     ) {
                         Text(
                             text = stringResource(R.string.update_download_complete),
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = EnergyOrangeLight,
+                            color = accent,
                             textAlign = TextAlign.Center,
                         )
                         Text(
                             text = stringResource(R.string.update_saved_path_public, savedApk.savedFileName),
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary,
+                            color = primaryText,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.testTag("update_saved_path_label"),
                         )
                         Text(
                             text = stringResource(R.string.update_saved_reinstall_hint),
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted,
+                            color = mutedText,
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -646,13 +749,9 @@ fun UpdateAvailableDialog(
                     Text(
                         text = downloadState.errorMessage,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = ErrorCrimson,
+                        color = errorTint,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(CementGrayDark)
-                            .border(0.8.dp, ErrorCrimson.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        modifier = recessedBoxModifier
                             .padding(horizontal = 12.dp, vertical = 12.dp),
                     )
 
@@ -697,22 +796,31 @@ private fun NeumorphicDialogButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isLightNeu = LocalSolarThemeMode.current.isLightShell
+    val contentColor = when {
+        isLightNeu && isPrimary -> LightNeuAccentOrange
+        isLightNeu -> LightNeuTextPrimary
+        isPrimary -> EnergyOrangeLight
+        else -> TextPrimary
+    }
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
         modifier = modifier
             .heightIn(min = 48.dp)
             .neumorphicSurface(
-                cornerRadius = 14.dp,
+                cornerRadius = 16.dp,
                 surfaceColor = CementGrayBase,
                 borderColor = EnergyOrange,
-                borderWidth = 1.dp,
-                shadowOffset = 3.dp,
-                shadowBlur = 7.dp,
-                isActiveGlow = isPrimary,
+                borderWidth = if (isLightNeu) 0.dp else 1.dp,
+                shadowOffset = if (isLightNeu) 5.dp else 3.dp,
+                shadowBlur = if (isLightNeu) 10.dp else 7.dp,
+                isActiveGlow = isPrimary && !isLightNeu,
+                isLightNeumorphism = isLightNeu,
             )
             .then(
-                if (isPrimary) {
+                if (isPrimary && !isLightNeu) {
                     Modifier.background(
                         Brush.horizontalGradient(
                             colors = listOf(
@@ -727,7 +835,9 @@ private fun NeumorphicDialogButton(
             )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(color = EnergyOrangeLight),
+                indication = ripple(
+                    color = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight,
+                ),
                 onClick = onClick,
             )
             .padding(horizontal = 12.dp, vertical = 12.dp)
@@ -737,7 +847,7 @@ private fun NeumorphicDialogButton(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isPrimary) EnergyOrangeLight else TextPrimary,
+                tint = contentColor,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -747,7 +857,7 @@ private fun NeumorphicDialogButton(
             style = MaterialTheme.typography.labelLarge.copy(
                 fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.SemiBold,
             ),
-            color = if (isPrimary) EnergyOrangeLight else TextPrimary,
+            color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -759,6 +869,8 @@ fun NeumorphicStatusToast(
     message: String?,
     modifier: Modifier = Modifier,
 ) {
+    val isLightNeu = LocalSolarThemeMode.current.isLightShell
+
     AnimatedVisibility(
         visible = message != null,
         enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
@@ -775,17 +887,20 @@ fun NeumorphicStatusToast(
                     cornerRadius = 18.dp,
                     surfaceColor = CementGrayDark,
                     borderColor = EnergyOrange,
-                    borderWidth = 1.dp,
-                    shadowOffset = 4.dp,
-                    shadowBlur = 10.dp,
+                    borderWidth = if (isLightNeu) 0.dp else 1.dp,
+                    shadowOffset = if (isLightNeu) 6.dp else 4.dp,
+                    shadowBlur = if (isLightNeu) 12.dp else 10.dp,
+                    isLightNeumorphism = isLightNeu,
                 )
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .testTag("status_toast_banner"),
         ) {
             Text(
                 text = message.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = TextPrimary,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontWeight = if (isLightNeu) FontWeight.SemiBold else FontWeight.Normal,
+                ),
+                color = if (isLightNeu) LightNeuTextPrimary else TextPrimary,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

@@ -1,288 +1,69 @@
 package com.example.webview
 
 import android.webkit.WebView
+import com.example.ui.theme.SolarThemeMode
 import org.json.JSONObject
 
 /**
- * Full-coverage Cement Gray Neumorphism (#2A2D32 / #2E3238) + Energy Orange (#FF6B00)
- * CSS/JS injector for https://manhquansolar.io.vn/ (v1.6).
+ * Multi-theme CSS/JS injector for https://manhquansolar.io.vn/ (v1.7).
  *
- * Uses CSS rules + computed-style DOM inspection + semantic metric-card matching +
- * MutationObserver + lightweight 500ms interval + SPA history hooks to ensure:
- * - Zero overflow on top summary cards (THU PV, HÒA LƯỚI, TIỀN TIẾT KIỆM)
- * - Clean Volt/Amp spacing (40.1V  1.6A) on ĐẦU VÀO PV & PIN LƯU TRỮ
- * - Ultra-slim 2px semi-transparent orange scrollbars
- * - Consistent #2E3238 + 1px #FF6B00 borders on all detail sub-cards (Bù lưới, Tiêu thụ,
- *   Hòa lưới, Solar, Lấy lưới) and zero square frame around the bottom circular "+" button.
+ * Supports:
+ * - [SolarThemeMode.DARK_ORANGE_GRAY]: Cement Gray (#2A2D32 / #2E3238) + 1px #FF6B00 borders
+ * - [SolarThemeMode.LIGHT_NEUMORPHISM]: Borderless High-Elevation Light Gray (#E0E5EC) with deep
+ *   convex (#B8BFC9 / #FFFFFF) and concave inset shadows + high-contrast dark charcoal & vivid
+ *   solar metric typography (#1E242B, #4A5568, #E65100, #00796B, #1565C0)
+ * - [SolarThemeMode.ORIGINAL_WEB]: Clean removal of all injected styles and DOM markers
+ *
+ * Preserves all v1.6 layout fixes (zero overflow on THU PV / HÒA LƯỚI / TIỀN TIẾT KIỆM,
+ * Volt/Amp spacing 40.1V  1.6A, ultra-slim 2px scrollbars, clean circular "+" FAB, and
+ * continuous auto-dismissal of the Google Play interstitial modal).
  */
 object SolarThemeInjector {
 
-    private val CEMENT_ORANGE_CSS = """
-        /* 1. Force Entire Page & Outer Dark/Black Containers -> Cement Gray #2A2D32 */
-        html[data-vtsolar-themed="1"],
-        html[data-vtsolar-themed="1"] body,
-        html[data-vtsolar-themed="1"] #root,
-        html[data-vtsolar-themed="1"] #app,
-        html[data-vtsolar-themed="1"] main,
-        html[data-vtsolar-themed="1"] [data-vtsolar-bg="1"],
-        html[data-vtsolar-themed="1"] [class*="bg-black"],
-        html[data-vtsolar-themed="1"] [class*="bg-slate-9"],
-        html[data-vtsolar-themed="1"] [class*="bg-gray-9"],
-        html[data-vtsolar-themed="1"] [class*="bg-zinc-9"],
-        html[data-vtsolar-themed="1"] [class*="bg-neutral-9"],
-        html[data-vtsolar-themed="1"] [class*="bg-stone-9"],
-        html[data-vtsolar-themed="1"] [class*="bg-blue-950"],
-        html[data-vtsolar-themed="1"] [class*="bg-emerald-950"],
-        html[data-vtsolar-themed="1"] [class*="bg-teal-950"] {
-            background-color: #2A2D32 !important;
-            background-image: none !important;
+    fun applyTheme(webView: WebView, mode: SolarThemeMode) {
+        when (mode) {
+            SolarThemeMode.ORIGINAL_WEB -> removeTheme(webView)
+            SolarThemeMode.DARK_ORANGE_GRAY -> injectTheme(
+                webView = webView,
+                modeKey = "dark",
+                cssText = SolarThemeCss.DARK_ORANGE_GRAY_CSS,
+            )
+            SolarThemeMode.LIGHT_NEUMORPHISM -> injectTheme(
+                webView = webView,
+                modeKey = "light",
+                cssText = SolarThemeCss.LIGHT_NEUMORPHISM_CSS,
+            )
         }
+    }
 
-        html[data-vtsolar-themed="1"],
-        html[data-vtsolar-themed="1"] body {
-            background: #2A2D32 !important;
-        }
-
-        /* 2. Hero Header, Solar Cards, Web Dialogs & Detail Sub-Cards -> #2E3238 + 1px #FF6B00 */
-        html[data-vtsolar-themed="1"] [data-vtsolar-card="1"],
-        html[data-vtsolar-themed="1"] [data-vtsolar-hero="1"],
-        html[data-vtsolar-themed="1"] [role="dialog"]:not([data-vtsolar-promo-hidden="1"]),
-        html[data-vtsolar-themed="1"] [aria-modal="true"]:not([data-vtsolar-promo-hidden="1"]),
-        html[data-vtsolar-themed="1"] .card,
-        html[data-vtsolar-themed="1"] .ant-card,
-        html[data-vtsolar-themed="1"] .el-card,
-        html[data-vtsolar-themed="1"] .v-card,
-        html[data-vtsolar-themed="1"] [class*="from-emerald"],
-        html[data-vtsolar-themed="1"] [class*="from-green"],
-        html[data-vtsolar-themed="1"] [class*="from-teal"],
-        html[data-vtsolar-themed="1"] [class*="bg-emerald"]:not(svg):not(path):not(button):not(a):not(span),
-        html[data-vtsolar-themed="1"] [class*="bg-green"]:not(svg):not(path):not(button):not(a):not(span),
-        html[data-vtsolar-themed="1"] [class*="bg-teal"]:not(svg):not(path):not(button):not(a):not(span),
-        html[data-vtsolar-themed="1"] [class*="bg-slate-8"]:not(button):not(a):not(span),
-        html[data-vtsolar-themed="1"] [class*="bg-gray-8"]:not(button):not(a):not(span) {
-            background: #2E3238 !important;
-            background-color: #2E3238 !important;
-            background-image: none !important;
-            border: 1px solid #FF6B00 !important;
-            border-radius: 16px !important;
-            box-shadow: 4px 4px 8px #1a1c20, -4px -4px 8px #3c4048 !important;
-        }
-
-        /* Inverter Detail Sub-Cards (Bù lưới, Tiêu thụ, Hòa lưới, Solar, Lấy lưới) */
-        html[data-vtsolar-themed="1"] [data-vtsolar-subcard="1"] {
-            background: #2E3238 !important;
-            background-color: #2E3238 !important;
-            background-image: none !important;
-            border: 1px solid #FF6B00 !important;
-            border-radius: 14px !important;
-            box-shadow: 3px 3px 6px #1a1c20, -3px -3px 6px #3c4048 !important;
-            box-sizing: border-box !important;
-            overflow: hidden !important;
-        }
-
-        /* 3. Top 3 Summary Cards (THU PV, HÒA LƯỚI, TIỀN TIẾT KIỆM) -> Zero Overflow Inside Border */
-        html[data-vtsolar-themed="1"] [data-vtsolar-top-stat="1"] {
-            background: #2E3238 !important;
-            background-color: #2E3238 !important;
-            background-image: none !important;
-            border: 1px solid #FF6B00 !important;
-            border-radius: 14px !important;
-            box-shadow: 3px 3px 6px #1a1c20, -3px -3px 6px #3c4048 !important;
-            padding: 8px 6px !important;
-            min-width: 0 !important;
-            max-width: 100% !important;
-            overflow: hidden !important;
-            box-sizing: border-box !important;
-        }
-
-        html[data-vtsolar-themed="1"] [data-vtsolar-top-stat-grid="1"] {
-            gap: 6px !important;
-        }
-
-        html[data-vtsolar-themed="1"] [data-vtsolar-top-stat="1"] * {
-            min-width: 0 !important;
-            max-width: 100% !important;
-            box-sizing: border-box !important;
-            line-height: 1.24 !important;
-        }
-
-        html[data-vtsolar-themed="1"] [data-vtsolar-stat-label="1"] {
-            font-size: 10px !important;
-            letter-spacing: -0.2px !important;
-            color: #CBD2DC !important;
-            white-space: nowrap !important;
-            overflow: hidden !important;
-            text-overflow: ellipsis !important;
-            display: block !important;
-            max-width: 100% !important;
-        }
-
-        html[data-vtsolar-themed="1"] [data-vtsolar-stat-value="1"] {
-            font-size: clamp(11.5px, 3.1vw, 15px) !important;
-            font-weight: 700 !important;
-            white-space: nowrap !important;
-            overflow: hidden !important;
-            text-overflow: ellipsis !important;
-            max-width: 100% !important;
-        }
-
-        /* 4. Volt / Amp Spacing (ĐẦU VÀO PV & PIN LƯU TRỮ: 40.1V  1.6A) */
-        html[data-vtsolar-themed="1"] [data-vtsolar-va-row="1"] {
-            display: inline-flex !important;
-            flex-wrap: wrap !important;
-            align-items: baseline !important;
-            gap: 10px !important;
-            column-gap: 10px !important;
-        }
-
-        html[data-vtsolar-themed="1"] [data-vtsolar-va-volt="1"] {
-            margin-right: 8px !important;
-        }
-
-        /* 5. Bottom Navigation Bar -> Cement Gray + Energy Orange Top Border */
-        html[data-vtsolar-themed="1"] [data-vtsolar-bottom-nav="1"],
-        html[data-vtsolar-themed="1"] nav[class*="bottom"],
-        html[data-vtsolar-themed="1"] [class*="bottom-nav"],
-        html[data-vtsolar-themed="1"] [class*="bottomNav"],
-        html[data-vtsolar-themed="1"] [class*="tabbar"],
-        html[data-vtsolar-themed="1"] [class*="tab-bar"] {
-            background: #2A2D32 !important;
-            background-color: #2A2D32 !important;
-            background-image: none !important;
-            border-top: 1px solid #FF6B00 !important;
-            box-shadow: 0 -4px 12px #1a1c20 !important;
-        }
-
-        /* Remove any redundant square wrapper around center circular "+" button */
-        html[data-vtsolar-themed="1"] [data-vtsolar-fab-wrapper="1"] {
-            background: transparent !important;
-            background-color: transparent !important;
-            background-image: none !important;
-            border: none !important;
-            box-shadow: none !important;
-            outline: none !important;
-        }
-
-        /* 6. Center Circular "+" Button on Bottom Bar -> Crisp Circular Orange Ring Only */
-        html[data-vtsolar-themed="1"] [data-vtsolar-fab-plus="1"] {
-            background: linear-gradient(135deg, #32363D 0%, #26292E 100%) !important;
-            background-color: #2E3238 !important;
-            border: 1.5px solid #FF6B00 !important;
-            border-radius: 9999px !important;
-            box-shadow: 4px 4px 8px #1a1c20, -4px -4px 8px #3c4048, 0 0 12px rgba(255, 107, 0, 0.42) !important;
-            color: #FF6B00 !important;
-        }
-
-        html[data-vtsolar-themed="1"] [data-vtsolar-fab-plus="1"] * {
-            background: transparent !important;
-            border: none !important;
-            box-shadow: none !important;
-            color: #FF7A1A !important;
-            stroke: #FF7A1A !important;
-        }
-
-        /* 7. Action Buttons ("+ Thêm thiết bị", Green Buttons) -> Cement Neumorphism + Orange */
-        html[data-vtsolar-themed="1"] [data-vtsolar-orange-btn="1"] {
-            background: linear-gradient(135deg, rgba(255, 107, 0, 0.22) 0%, #2E3238 100%) !important;
-            background-color: #2E3238 !important;
-            border: 1px solid #FF6B00 !important;
-            border-radius: 14px !important;
-            box-shadow: 3px 3px 7px #1a1c20, -3px -3px 7px #3c4048 !important;
-            color: #FFB066 !important;
-        }
-
-        html[data-vtsolar-themed="1"] [data-vtsolar-orange-btn="1"] svg {
-            color: #FF6B00 !important;
-            stroke: #FF6B00 !important;
-        }
-
-        /* MQ Badge / Circular Avatar Button */
-        html[data-vtsolar-themed="1"] [data-vtsolar-mq-badge="1"] {
-            background: #2E3238 !important;
-            background-image: none !important;
-            border: 1.2px solid #FF6B00 !important;
-            border-radius: 9999px !important;
-            box-shadow: 3px 3px 6px #1a1c20, -3px -3px 6px #3c4048 !important;
-            color: #FF9E00 !important;
-        }
-
-        /* 8. Active Tabs, Selected Icons & Replaced Green Nav Text -> Energy Orange #FF6B00 */
-        html[data-vtsolar-themed="1"] [data-vtsolar-active="1"],
-        html[data-vtsolar-themed="1"] [aria-selected="true"],
-        html[data-vtsolar-themed="1"] [aria-current="page"],
-        html[data-vtsolar-themed="1"] [data-state="active"],
-        html[data-vtsolar-themed="1"] [role="tab"][aria-selected="true"] {
-            background: rgba(255, 107, 0, 0.18) !important;
-            border: 1px solid #FF6B00 !important;
-            border-radius: 12px !important;
-            color: #FF8C24 !important;
-        }
-
-        html[data-vtsolar-themed="1"] [data-vtsolar-active="1"] *,
-        html[data-vtsolar-themed="1"] [data-vtsolar-green-accent="1"],
-        html[data-vtsolar-themed="1"] [data-vtsolar-green-accent="1"] * {
-            color: #FF6B00 !important;
-        }
-
-        html[data-vtsolar-themed="1"] [data-vtsolar-active="1"] svg,
-        html[data-vtsolar-themed="1"] [data-vtsolar-green-accent="1"] svg {
-            color: #FF6B00 !important;
-            stroke: #FF6B00 !important;
-        }
-
-        /* Active indicator bars/dots that were emerald/green */
-        html[data-vtsolar-themed="1"] [data-vtsolar-orange-dot="1"] {
-            background: #FF6B00 !important;
-            background-color: #FF6B00 !important;
-            box-shadow: 0 0 6px rgba(255, 107, 0, 0.7) !important;
-        }
-
-        /* 9. Inputs & Selects */
-        html[data-vtsolar-themed="1"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-        html[data-vtsolar-themed="1"] select,
-        html[data-vtsolar-themed="1"] textarea {
-            background-color: #25282D !important;
-            border: 1px solid rgba(255, 107, 0, 0.75) !important;
-            border-radius: 12px !important;
-            box-shadow: inset 2px 2px 5px #18191C, inset -2px -2px 5px #3A3D42 !important;
-        }
-
-        /* Preserve Canvas / Chart visuals cleanly */
-        html[data-vtsolar-themed="1"] canvas,
-        html[data-vtsolar-themed="1"] svg,
-        html[data-vtsolar-themed="1"] svg * {
-            box-shadow: none !important;
-        }
-
-        /* 10. Ultra-Slim Semi-Transparent Orange Scrollbars (Horizontal Tabs & Right Edge) */
-        html[data-vtsolar-themed="1"] ::-webkit-scrollbar,
-        html[data-vtsolar-themed="1"] *::-webkit-scrollbar {
-            width: 2px !important;
-            height: 2px !important;
-        }
-        html[data-vtsolar-themed="1"] ::-webkit-scrollbar-track,
-        html[data-vtsolar-themed="1"] *::-webkit-scrollbar-track {
-            background: transparent !important;
-        }
-        html[data-vtsolar-themed="1"] ::-webkit-scrollbar-thumb,
-        html[data-vtsolar-themed="1"] *::-webkit-scrollbar-thumb {
-            background: rgba(255, 107, 0, 0.5) !important;
-            border-radius: 2px !important;
-        }
-        html[data-vtsolar-themed="1"] * {
-            scrollbar-width: thin;
-            scrollbar-color: rgba(255, 107, 0, 0.5) transparent;
-        }
-    """.trimIndent()
-
-    fun applyTheme(webView: WebView) {
-        val quotedCss = JSONObject.quote(CEMENT_ORANGE_CSS)
+    private fun injectTheme(
+        webView: WebView,
+        modeKey: String,
+        cssText: String,
+    ) {
+        val quotedCss = JSONObject.quote(cssText)
+        val quotedMode = JSONObject.quote(modeKey)
         val script = """
             (function() {
                 try {
-                    window.__vtsolarThemeEnabled = true;
-                    var STYLE_ID = 'vtsolar-neumorphic-theme';
+                    var MODE = $quotedMode;
                     var CSS_TEXT = $quotedCss;
+                    var STYLE_ID = 'vtsolar-neumorphic-theme';
+
+                    // Reset stale contrast markers when switching themes
+                    if (window.__vtsolarThemeMode && window.__vtsolarThemeMode !== MODE) {
+                        var resetAttrs = ['data-vtsolar-light-text', 'data-vtsolar-light-icon'];
+                        for (var r = 0; r < resetAttrs.length; r++) {
+                            var oldNodes = document.querySelectorAll('[' + resetAttrs[r] + ']');
+                            for (var k = 0; k < oldNodes.length; k++) {
+                                oldNodes[k].removeAttribute(resetAttrs[r]);
+                            }
+                        }
+                    }
+
+                    window.__vtsolarThemeEnabled = true;
+                    window.__vtsolarThemeMode = MODE;
+                    window.__vtsolarCssText = CSS_TEXT;
 
                     function ensureStyleTag() {
                         var head = document.head || document.documentElement;
@@ -294,10 +75,10 @@ object SolarThemeInjector {
                             styleEl.type = 'text/css';
                             head.appendChild(styleEl);
                         }
-                        if (styleEl.textContent !== CSS_TEXT) {
-                            styleEl.textContent = CSS_TEXT;
+                        if (styleEl.textContent !== window.__vtsolarCssText) {
+                            styleEl.textContent = window.__vtsolarCssText;
                         }
-                        document.documentElement.setAttribute('data-vtsolar-themed', '1');
+                        document.documentElement.setAttribute('data-vtsolar-theme', window.__vtsolarThemeMode);
                     }
 
                     function parseSingleRgb(str) {
@@ -342,8 +123,12 @@ object SolarThemeInjector {
                         return (rgb.a >= 0.08 && rgb.a <= 0.65) || (lum < 95 && rgb.a >= 0.5);
                     }
 
-                    function isAlreadyCement(rgb) {
+                    function isAlreadyThemedSurface(rgb) {
                         if (!rgb) return false;
+                        if (window.__vtsolarThemeMode === 'light') {
+                            var dLight = Math.abs(rgb.r - 224) + Math.abs(rgb.g - 229) + Math.abs(rgb.b - 236);
+                            return dLight <= 12;
+                        }
                         var d1 = Math.abs(rgb.r - 42) + Math.abs(rgb.g - 45) + Math.abs(rgb.b - 50);
                         var d2 = Math.abs(rgb.r - 46) + Math.abs(rgb.g - 50) + Math.abs(rgb.b - 56);
                         return d1 <= 12 || d2 <= 12;
@@ -446,7 +231,6 @@ object SolarThemeInjector {
 
                     function fixVoltAmpSpacing(container) {
                         if (!container) return;
-                        // 1. Separate sibling inline Volt & Amp elements via flex gap + right margin
                         var elems = container.querySelectorAll('span, div, p, strong, b, small');
                         for (var i = 0; i < elems.length; i++) {
                             var node = elems[i];
@@ -460,7 +244,6 @@ object SolarThemeInjector {
                             }
                         }
 
-                        // 2. Separate concatenated text nodes such as "40.1V1.6A" -> "40.1V  1.6A"
                         var walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null, false);
                         var textNode;
                         while ((textNode = walker.nextNode())) {
@@ -499,6 +282,54 @@ object SolarThemeInjector {
                         }
                     }
 
+                    function applyLightContrastIfNeeded(el, tag, style, textRgb) {
+                        if (window.__vtsolarThemeMode !== 'light') return;
+                        if (el.hasAttribute('data-vtsolar-light-text') || el.hasAttribute('data-vtsolar-light-icon')) return;
+                        if (el.hasAttribute('data-vtsolar-stat-label') || el.hasAttribute('data-vtsolar-active') ||
+                            el.hasAttribute('data-vtsolar-green-accent') || el.hasAttribute('data-vtsolar-orange-btn') ||
+                            el.hasAttribute('data-vtsolar-fab-plus')) return;
+
+                        if (tag === 'SVG' || tag === 'PATH') {
+                            if (isChartSubtree(el)) return;
+                            var strokeRgb = parseSingleRgb(style.stroke);
+                            var targetRgb = strokeRgb || textRgb;
+                            if (targetRgb) {
+                                var iconSat = Math.max(targetRgb.r, targetRgb.g, targetRgb.b) - Math.min(targetRgb.r, targetRgb.g, targetRgb.b);
+                                var iconLum = 0.299 * targetRgb.r + 0.587 * targetRgb.g + 0.114 * targetRgb.b;
+                                if (iconSat < 34 && iconLum >= 175) {
+                                    el.setAttribute('data-vtsolar-light-icon', '1');
+                                }
+                            }
+                            return;
+                        }
+
+                        if (!textRgb) return;
+                        var maxC = Math.max(textRgb.r, textRgb.g, textRgb.b);
+                        var minC = Math.min(textRgb.r, textRgb.g, textRgb.b);
+                        var sat = maxC - minC;
+                        var lum = 0.299 * textRgb.r + 0.587 * textRgb.g + 0.114 * textRgb.b;
+
+                        if (sat < 36) {
+                            // White / Light-gray text -> Deep Charcoal #1E242B or Deep Slate #4A5568
+                            if (lum >= 182) {
+                                el.setAttribute('data-vtsolar-light-text', 'primary');
+                            } else if (lum >= 115) {
+                                el.setAttribute('data-vtsolar-light-text', 'secondary');
+                            }
+                        } else if (lum > 112) {
+                            // Bright neon electrical readings -> Rich high-contrast accents on #E0E5EC
+                            if (textRgb.r >= 170 && textRgb.g >= 85 && textRgb.b < 145) {
+                                el.setAttribute('data-vtsolar-light-text', 'orange');
+                            } else if (textRgb.g >= 120 && (textRgb.g - textRgb.r) >= 20) {
+                                el.setAttribute('data-vtsolar-light-text', 'teal');
+                            } else if (textRgb.b >= 135 && (textRgb.b - textRgb.r) >= 20) {
+                                el.setAttribute('data-vtsolar-light-text', 'blue');
+                            } else if (textRgb.r >= 180 && (textRgb.r - textRgb.g) >= 55) {
+                                el.setAttribute('data-vtsolar-light-text', 'red');
+                            }
+                        }
+                    }
+
                     function scanDom() {
                         if (!window.__vtsolarThemeEnabled) return;
                         ensureStyleTag();
@@ -531,6 +362,9 @@ object SolarThemeInjector {
                             var upperTxt = txt.toUpperCase();
                             var position = style.position;
 
+                            // Ensure crisp dark typography & rich metric colors in Light Gray Neumorphism mode
+                            applyLightContrastIfNeeded(el, tag, style, textRgb);
+
                             // A. Fixed/Sticky Bottom Navigation Bar
                             if ((position === 'fixed' || position === 'sticky') &&
                                 rect.bottom >= winH - 30 &&
@@ -541,7 +375,7 @@ object SolarThemeInjector {
                                 continue;
                             }
 
-                            // B. Center Floating "+" Circular Button on Bottom Navigation Bar (strip outer square wrapper)
+                            // B. Center Floating "+" Circular Button on Bottom Navigation Bar
                             var isNearBottom = rect.bottom >= winH - 115 && rect.top >= winH * 0.70;
                             var isCircularFab = Math.abs(rect.width - rect.height) <= 10 && rect.width >= 38 && rect.width <= 78;
                             if (isNearBottom && isCircularFab && (hasGreenBg || txt === '+' || el.querySelector('svg'))) {
@@ -579,7 +413,6 @@ object SolarThemeInjector {
                             }
 
                             // E. Home Device Sub-Cards ("Sản lượng hôm nay", "Tiền tiết kiệm") & Detail Sub-Cards
-                            //    (Bù lưới, Tiêu thụ, Hòa lưới, Solar, Lấy lưới, ĐẦU VÀO PV, PIN LƯU TRỮ)
                             if (el.children.length <= 3 && upperTxt.length >= 4 && upperTxt.length <= 42 && isMetricSubcardLabel(upperTxt)) {
                                 if (!el.closest || !el.closest('[data-vtsolar-top-stat="1"], [data-vtsolar-bottom-nav="1"]')) {
                                     var tile = findEnclosingTile(el, winW, 0.94);
@@ -594,7 +427,7 @@ object SolarThemeInjector {
                                 }
                             }
 
-                            // F. Direct Volt/Amp spacing scan on any compact V/A reading
+                            // F. Direct Volt/Amp spacing scan
                             if (el.children.length === 0 && /^-?\d+(?:[.,]\d+)?\s*V$/i.test(txt)) {
                                 el.setAttribute('data-vtsolar-va-volt', '1');
                                 if (el.parentElement) {
@@ -615,7 +448,7 @@ object SolarThemeInjector {
                                 continue;
                             }
 
-                            // H. Active Bottom Nav Tabs & Green Selected Icons/Labels -> Energy Orange #FF6B00
+                            // H. Active Bottom Nav Tabs & Green Selected Icons/Labels
                             var inBottomNav = !!(el.closest && el.closest('nav, [data-vtsolar-bottom-nav="1"], [role="tablist"]'));
                             if (inBottomNav) {
                                 if (el.hasAttribute('data-vtsolar-fab-wrapper') || el.hasAttribute('data-vtsolar-fab-plus')) {
@@ -643,7 +476,7 @@ object SolarThemeInjector {
                                 continue;
                             }
 
-                            // I. Replace Remaining Green/Emerald/Teal Surfaces (Hero Header, Cards, Containers)
+                            // I. Replace Remaining Green/Emerald/Teal Surfaces
                             if (hasGreenBg && !isChartSubtree(el)) {
                                 if (rect.width <= 14 && rect.height <= 14) {
                                     el.setAttribute('data-vtsolar-orange-dot', '1');
@@ -656,13 +489,13 @@ object SolarThemeInjector {
                                 continue;
                             }
 
-                            // J. Convert Green Active Filter/Tab Text Outside Charts to Orange Accent
+                            // J. Convert Green Active Filter/Tab Text Outside Charts to Accent
                             if (isInteractive && isGreenOrTealRgb(textRgb) && !isChartSubtree(el)) {
                                 el.setAttribute('data-vtsolar-green-accent', '1');
                             }
 
                             // K. Outer Dark-Black Page Backgrounds & Rounded Dark/Tinted Metric Cards
-                            if (bgRgb && !isAlreadyCement(bgRgb) && !isChartSubtree(el)) {
+                            if (bgRgb && !isAlreadyThemedSurface(bgRgb) && !isChartSubtree(el)) {
                                 if (isDarkOrBlackBg(bgRgb)) {
                                     var isFullBackdrop = rect.width >= winW * 0.94 && (rect.height >= winH * 0.45 || tag === 'BODY' || tag === 'MAIN');
                                     var isScroller = (style.overflowY === 'auto' || style.overflowY === 'scroll') && rect.height >= winH * 0.45;
@@ -688,12 +521,16 @@ object SolarThemeInjector {
                         }
                     }
 
+                    window.__vtsolarScanDom = scanDom;
+
                     function scheduleScan() {
                         if (!window.__vtsolarThemeEnabled) return;
                         if (window.__vtsolarScanRaf) return;
                         window.__vtsolarScanRaf = window.requestAnimationFrame(function() {
                             window.__vtsolarScanRaf = null;
-                            scanDom();
+                            if (window.__vtsolarScanDom) {
+                                window.__vtsolarScanDom();
+                            }
                         });
                     }
 
@@ -714,8 +551,8 @@ object SolarThemeInjector {
 
                     if (!window.__vtsolarInterval) {
                         window.__vtsolarInterval = window.setInterval(function() {
-                            if (window.__vtsolarThemeEnabled) {
-                                scanDom();
+                            if (window.__vtsolarThemeEnabled && window.__vtsolarScanDom) {
+                                window.__vtsolarScanDom();
                             }
                         }, 500);
                     }
@@ -751,6 +588,7 @@ object SolarThemeInjector {
             (function() {
                 try {
                     window.__vtsolarThemeEnabled = false;
+                    window.__vtsolarThemeMode = null;
                     if (window.__vtsolarScanRaf) {
                         window.cancelAnimationFrame(window.__vtsolarScanRaf);
                         window.__vtsolarScanRaf = null;
@@ -767,6 +605,7 @@ object SolarThemeInjector {
                     if (styleEl && styleEl.parentNode) {
                         styleEl.parentNode.removeChild(styleEl);
                     }
+                    document.documentElement.removeAttribute('data-vtsolar-theme');
                     document.documentElement.removeAttribute('data-vtsolar-themed');
                     var attrs = [
                         'data-vtsolar-bg',
@@ -786,7 +625,9 @@ object SolarThemeInjector {
                         'data-vtsolar-mq-badge',
                         'data-vtsolar-active',
                         'data-vtsolar-green-accent',
-                        'data-vtsolar-orange-dot'
+                        'data-vtsolar-orange-dot',
+                        'data-vtsolar-light-text',
+                        'data-vtsolar-light-icon'
                     ];
                     for (var i = 0; i < attrs.length; i++) {
                         var nodes = document.querySelectorAll('[' + attrs[i] + ']');
@@ -948,7 +789,6 @@ object SolarThemeInjector {
                         if (!document.body) return false;
                         var handled = false;
 
-                        // 1. Click "Tiếp tục trên trình duyệt" (case-insensitive)
                         var clickTargets = document.querySelectorAll('button, a, div, span, p');
                         for (var i = 0; i < clickTargets.length; i++) {
                             var el = clickTargets[i];
@@ -980,7 +820,6 @@ object SolarThemeInjector {
                             }
                         }
 
-                        // 2. Immediately hide any modal/overlay containing "Đã có trên Google Play"
                         var allNodes = document.querySelectorAll('div, section, aside, article, dialog, p, span, h1, h2, h3, h4');
                         for (var j = 0; j < allNodes.length; j++) {
                             var node = allNodes[j];
@@ -996,7 +835,6 @@ object SolarThemeInjector {
                             }
                         }
 
-                        // 3. Hide the small floating Google Play / "M" badge at the bottom-right corner
                         hideBottomRightPlayBadge();
 
                         if (handled) {

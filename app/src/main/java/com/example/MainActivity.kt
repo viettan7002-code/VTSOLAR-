@@ -6,7 +6,12 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.SolarPreferencesRepository
 import com.example.ui.MonitorViewModel
 import com.example.ui.SolarMonitorScreen
 import com.example.ui.theme.VTSolarTheme
@@ -17,20 +22,46 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Cement Gray (#2A2D32) status bar and navigation bar with light system icons
-        val cementGrayArgb = Color.parseColor("#2A2D32")
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(cementGrayArgb),
-            navigationBarStyle = SystemBarStyle.dark(cementGrayArgb),
-        )
+        val initialTheme = SolarPreferencesRepository(this).getSavedThemeMode()
+        applySystemBarAppearance(isLightShell = initialTheme.isLightShell)
 
         setContent {
-            VTSolarTheme {
-                val monitorViewModel: MonitorViewModel = viewModel()
+            val monitorViewModel: MonitorViewModel = viewModel()
+            val uiState by monitorViewModel.uiState.collectAsStateWithLifecycle()
+
+            SideEffect {
+                applySystemBarAppearance(isLightShell = uiState.themeMode.isLightShell)
+            }
+
+            VTSolarTheme(themeMode = uiState.themeMode) {
                 SolarMonitorScreen(
                     viewModel = monitorViewModel,
                     onExitApp = { finish() },
                 )
+            }
+        }
+    }
+
+    private fun applySystemBarAppearance(isLightShell: Boolean) {
+        if (isLightShell) {
+            val lightGrayArgb = Color.parseColor("#E0E5EC")
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.light(lightGrayArgb, lightGrayArgb),
+                navigationBarStyle = SystemBarStyle.light(lightGrayArgb, lightGrayArgb),
+            )
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = true
+                isAppearanceLightNavigationBars = true
+            }
+        } else {
+            val cementGrayArgb = Color.parseColor("#2A2D32")
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.dark(cementGrayArgb),
+                navigationBarStyle = SystemBarStyle.dark(cementGrayArgb),
+            )
+            WindowCompat.getInsetsController(window, window.decorView).apply {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
             }
         }
     }

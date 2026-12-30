@@ -8,10 +8,14 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.ui.theme.SolarThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
+
+private const val THEME_SHARED_PREFS_NAME = "vtsolar_theme_prefs"
+private const val KEY_SELECTED_THEME_MODE = "selected_theme_mode"
 
 private val Context.solarDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "vtsolar_preferences",
@@ -19,7 +23,7 @@ private val Context.solarDataStore: DataStore<Preferences> by preferencesDataSto
 
 data class SolarUserPreferences(
     val keepScreenOn: Boolean = false,
-    val orangeGrayThemeEnabled: Boolean = true,
+    val themeMode: SolarThemeMode = SolarThemeMode.DARK_ORANGE_GRAY,
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
 )
@@ -27,11 +31,34 @@ data class SolarUserPreferences(
 class SolarPreferencesRepository(
     private val context: Context,
 ) {
+    private val themePrefs = context.applicationContext.getSharedPreferences(
+        THEME_SHARED_PREFS_NAME,
+        Context.MODE_PRIVATE,
+    )
+
     private object Keys {
         val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val ORANGE_GRAY_THEME_ENABLED = booleanPreferencesKey("orange_gray_theme_enabled")
         val FAB_VERTICAL_FRACTION = floatPreferencesKey("fab_vertical_fraction")
         val FAB_ANCHORED_RIGHT = booleanPreferencesKey("fab_anchored_right")
+    }
+
+    /**
+     * Synchronously reads the user's persisted theme mode from SharedPreferences so the
+     * Activity status bar, root surface, and WebView initialize without any color flicker.
+     */
+    fun getSavedThemeMode(): SolarThemeMode {
+        val stored = themePrefs.getString(KEY_SELECTED_THEME_MODE, null)
+        return SolarThemeMode.fromStorageKey(stored)
+    }
+
+    /**
+     * Persists the selected theme mode directly into SharedPreferences.
+     */
+    fun saveThemeMode(mode: SolarThemeMode) {
+        themePrefs.edit()
+            .putString(KEY_SELECTED_THEME_MODE, mode.storageKey)
+            .apply()
     }
 
     val preferencesFlow: Flow<SolarUserPreferences> = context.solarDataStore.data
@@ -43,9 +70,22 @@ class SolarPreferencesRepository(
             }
         }
         .map { prefs ->
+            // Respect SharedPreferences as the primary source of truth; migrate v1.6 toggle once if absent
+            val savedKey = themePrefs.getString(KEY_SELECTED_THEME_MODE, null)
+            val resolvedTheme = if (savedKey != null) {
+                SolarThemeMode.fromStorageKey(savedKey)
+            } else {
+                val legacyEnabled = prefs[Keys.ORANGE_GRAY_THEME_ENABLED]
+                if (legacyEnabled == false) {
+                    SolarThemeMode.ORIGINAL_WEB
+                } else {
+                    SolarThemeMode.DARK_ORANGE_GRAY
+                }
+            }
+
             SolarUserPreferences(
                 keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
-                orangeGrayThemeEnabled = prefs[Keys.ORANGE_GRAY_THEME_ENABLED] ?: true,
+                themeMode = resolvedTheme,
                 fabVerticalFraction = (prefs[Keys.FAB_VERTICAL_FRACTION] ?: 0.04f)
                     .coerceIn(0.02f, 0.88f),
                 fabAnchoredRight = prefs[Keys.FAB_ANCHORED_RIGHT] ?: true,
@@ -55,12 +95,6 @@ class SolarPreferencesRepository(
     suspend fun setKeepScreenOn(enabled: Boolean) {
         context.solarDataStore.edit { prefs ->
             prefs[Keys.KEEP_SCREEN_ON] = enabled
-        }
-    }
-
-    suspend fun setOrangeGrayThemeEnabled(enabled: Boolean) {
-        context.solarDataStore.edit { prefs ->
-            prefs[Keys.ORANGE_GRAY_THEME_ENABLED] = enabled
         }
     }
 

@@ -3,7 +3,6 @@ package com.example.ui.components
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -80,14 +79,22 @@ import com.example.BuildConfig
 import com.example.R
 import com.example.ui.theme.CementGrayBase
 import com.example.ui.theme.CementGrayDark
-import com.example.ui.theme.CementGrayElevated
+import com.example.ui.theme.DividerSubtle
 import com.example.ui.theme.EnergyOrange
 import com.example.ui.theme.EnergyOrangeLight
 import com.example.ui.theme.EnergyOrangeSubtle
+import com.example.ui.theme.LightNeuAccentOrange
+import com.example.ui.theme.LightNeuBase
+import com.example.ui.theme.LightNeuShadow
+import com.example.ui.theme.LightNeuTextMuted
+import com.example.ui.theme.LightNeuTextPrimary
+import com.example.ui.theme.LightNeuTextSecondary
+import com.example.ui.theme.SolarThemeMode
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.glassNeumorphicBrush
+import com.example.ui.theme.neumorphicInsetSurface
 import com.example.ui.theme.neumorphicSurface
 import kotlin.math.roundToInt
 
@@ -100,20 +107,21 @@ private const val KEY_FAB_HAS_SAVED = "fab_has_saved_position"
 fun QuickControlOverlay(
     isExpanded: Boolean,
     keepScreenOn: Boolean,
-    orangeGrayThemeEnabled: Boolean,
+    themeMode: SolarThemeMode,
     isCheckingUpdate: Boolean,
     onToggleMenu: () -> Unit,
     onCloseMenu: () -> Unit,
     onRefresh: () -> Unit,
     onGoHome: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
-    onToggleOrangeGrayTheme: () -> Unit,
+    onSelectThemeMode: (SolarThemeMode) -> Unit,
     onCaptureAndShare: () -> Unit,
     onCheckUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    val isLightNeu = themeMode.isLightShell
     val prefs = remember(context) {
         context.applicationContext.getSharedPreferences(FAB_PREFS_NAME, Context.MODE_PRIVATE)
     }
@@ -152,7 +160,6 @@ fun QuickControlOverlay(
                 }
                 initialized = true
             } else {
-                // Keep within safe bounds on screen resize / rotation
                 offsetX = offsetX.coerceIn(minX, maxX)
                 offsetY = offsetY.coerceIn(minY, maxY)
             }
@@ -161,10 +168,10 @@ fun QuickControlOverlay(
         val fabCenterX = offsetX + fabTouchSizePx / 2f
         val isOnRightHalf = fabCenterX >= (containerWidthPx / 2f)
 
-        val menuWidthDp = 308.dp.coerceAtMost((maxWidth - 20.dp).coerceAtLeast(264.dp))
+        val menuWidthDp = 316.dp.coerceAtMost((maxWidth - 20.dp).coerceAtLeast(272.dp))
         val menuWidthPx = with(density) { menuWidthDp.toPx() }
-        val maxMenuHeightDp = (maxHeight - 32.dp).coerceAtLeast(260.dp)
-        val estimatedMenuHeightPx = with(density) { 468.dp.toPx().coerceAtMost(maxMenuHeightDp.toPx()) }
+        val maxMenuHeightDp = (maxHeight - 28.dp).coerceAtLeast(280.dp)
+        val estimatedMenuHeightPx = with(density) { 520.dp.toPx().coerceAtMost(maxMenuHeightDp.toPx()) }
 
         val menuX = if (isOnRightHalf) {
             (containerWidthPx - horizontalMarginPx - menuWidthPx).coerceAtLeast(horizontalMarginPx)
@@ -183,7 +190,7 @@ fun QuickControlOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x5A121417))
+                    .background(if (isLightNeu) Color(0x451E242B) else Color(0x5A121417))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -220,7 +227,7 @@ fun QuickControlOverlay(
         ) {
             QuickMenuCard(
                 keepScreenOn = keepScreenOn,
-                orangeGrayThemeEnabled = orangeGrayThemeEnabled,
+                themeMode = themeMode,
                 isCheckingUpdate = isCheckingUpdate,
                 onClose = onCloseMenu,
                 onRefresh = {
@@ -232,7 +239,7 @@ fun QuickControlOverlay(
                     onGoHome()
                 },
                 onToggleKeepScreenOn = onToggleKeepScreenOn,
-                onToggleOrangeGrayTheme = onToggleOrangeGrayTheme,
+                onSelectThemeMode = onSelectThemeMode,
                 onCaptureAndShare = onCaptureAndShare,
                 onCheckUpdate = onCheckUpdate,
                 modifier = Modifier
@@ -243,7 +250,8 @@ fun QuickControlOverlay(
 
         // Free-Draggable 44.dp Circular Neumorphic Settings Button (48.dp touch target)
         // Defaults to TopEnd ("MQ" position), persists (offsetX, offsetY) in SharedPreferences,
-        // clamps strictly inside safe screen bounds, and auto-hides while Settings Menu is open.
+        // adapts to Borderless High-Elevation Light Gray (#E0E5EC) or Dark Cement Gray,
+        // and auto-hides while Settings Menu is open.
         AnimatedVisibility(
             visible = !isExpanded,
             enter = fadeIn() + scaleIn(initialScale = 0.82f),
@@ -261,10 +269,11 @@ fun QuickControlOverlay(
                         cornerRadius = 22.dp,
                         surfaceColor = CementGrayBase,
                         borderColor = EnergyOrange,
-                        borderWidth = 1.dp,
-                        shadowOffset = 3.dp,
-                        shadowBlur = 8.dp,
-                        isActiveGlow = keepScreenOn,
+                        borderWidth = if (isLightNeu) 0.dp else 1.dp,
+                        shadowOffset = if (isLightNeu) 5.dp else 3.dp,
+                        shadowBlur = if (isLightNeu) 10.dp else 8.dp,
+                        isActiveGlow = keepScreenOn && !isLightNeu,
+                        isLightNeumorphism = isLightNeu,
                     )
                     .pointerInput(minX, maxX, minY, maxY) {
                         detectDragGestures(
@@ -291,7 +300,9 @@ fun QuickControlOverlay(
                     }
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
-                        indication = ripple(color = EnergyOrangeLight),
+                        indication = ripple(
+                            color = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight,
+                        ),
                         role = Role.Button,
                         onClick = onToggleMenu,
                     )
@@ -300,7 +311,11 @@ fun QuickControlOverlay(
                 Icon(
                     imageVector = Icons.Rounded.Tune,
                     contentDescription = stringResource(R.string.cd_quick_menu_toggle),
-                    tint = EnergyOrangeLight,
+                    tint = when {
+                        isLightNeu && keepScreenOn -> LightNeuAccentOrange
+                        isLightNeu -> LightNeuTextPrimary
+                        else -> EnergyOrangeLight
+                    },
                     modifier = Modifier.size(21.dp),
                 )
 
@@ -317,7 +332,13 @@ fun QuickControlOverlay(
                                     colors = listOf(Color(0xFFFFD166), EnergyOrange),
                                 ),
                             )
-                            .border(0.8.dp, CementGrayDark, CircleShape)
+                            .then(
+                                if (isLightNeu) {
+                                    Modifier
+                                } else {
+                                    Modifier.border(0.8.dp, CementGrayDark, CircleShape)
+                                },
+                            )
                             .testTag("fab_keep_screen_led"),
                     )
                 }
@@ -329,31 +350,36 @@ fun QuickControlOverlay(
 @Composable
 private fun QuickMenuCard(
     keepScreenOn: Boolean,
-    orangeGrayThemeEnabled: Boolean,
+    themeMode: SolarThemeMode,
     isCheckingUpdate: Boolean,
     onClose: () -> Unit,
     onRefresh: () -> Unit,
     onGoHome: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
-    onToggleOrangeGrayTheme: () -> Unit,
+    onSelectThemeMode: (SolarThemeMode) -> Unit,
     onCaptureAndShare: () -> Unit,
     onCheckUpdate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val isLightNeu = themeMode.isLightShell
+    val titleColor = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight
+    val subtitleColor = if (isLightNeu) LightNeuTextSecondary else TextSecondary
+
     Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
             .neumorphicSurface(
                 cornerRadius = 22.dp,
                 surfaceColor = CementGrayBase,
                 borderColor = EnergyOrange,
-                borderWidth = 1.dp,
-                shadowOffset = 5.dp,
-                shadowBlur = 12.dp,
+                borderWidth = if (isLightNeu) 0.dp else 1.dp,
+                shadowOffset = if (isLightNeu) 7.dp else 5.dp,
+                shadowBlur = if (isLightNeu) 14.dp else 12.dp,
+                isLightNeumorphism = isLightNeu,
             )
-            .background(glassNeumorphicBrush())
+            .background(glassNeumorphicBrush(isLightNeumorphism = isLightNeu))
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .padding(horizontal = 14.dp, vertical = 14.dp)
             .testTag("quick_menu_panel"),
     ) {
         // Header Row with integrated Close (X) button
@@ -364,15 +390,27 @@ private fun QuickMenuCard(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(EnergyOrangeSubtle)
-                    .border(1.dp, EnergyOrange, RoundedCornerShape(8.dp)),
+                    .size(30.dp)
+                    .then(
+                        if (isLightNeu) {
+                            Modifier.neumorphicInsetSurface(
+                                cornerRadius = 10.dp,
+                                surfaceColor = LightNeuBase,
+                                shadowOffset = 3.dp,
+                                shadowBlur = 6.dp,
+                            )
+                        } else {
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(EnergyOrangeSubtle)
+                                .border(1.dp, EnergyOrange, RoundedCornerShape(8.dp))
+                        },
+                    ),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Bolt,
                     contentDescription = null,
-                    tint = EnergyOrangeLight,
+                    tint = titleColor,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -383,14 +421,14 @@ private fun QuickMenuCard(
                 Text(
                     text = stringResource(R.string.app_name),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = EnergyOrangeLight,
+                    color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = stringResource(R.string.quick_menu_title),
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary,
+                    color = subtitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -403,7 +441,7 @@ private fun QuickMenuCard(
                 Icon(
                     imageVector = Icons.Rounded.Close,
                     contentDescription = stringResource(R.string.cd_quick_menu_close),
-                    tint = TextSecondary,
+                    tint = subtitleColor,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -416,6 +454,7 @@ private fun QuickMenuCard(
             isActive = false,
             showStatusLed = false,
             isLoading = false,
+            isLightNeu = isLightNeu,
             testTag = "quick_action_refresh",
             onClick = onRefresh,
         )
@@ -427,6 +466,7 @@ private fun QuickMenuCard(
             isActive = false,
             showStatusLed = false,
             isLoading = false,
+            isLightNeu = isLightNeu,
             testTag = "quick_action_home",
             onClick = onGoHome,
         )
@@ -438,17 +478,15 @@ private fun QuickMenuCard(
             isActive = keepScreenOn,
             showStatusLed = true,
             isLoading = false,
+            isLightNeu = isLightNeu,
             testTag = "quick_action_keep_screen_on",
             onClick = onToggleKeepScreenOn,
         )
 
-        // 4. Giao diện Cam-Xám (single line, zero clipping)
-        QuickMenuSwitchRow(
-            label = stringResource(R.string.action_orange_gray_theme),
-            icon = Icons.Rounded.Palette,
-            checked = orangeGrayThemeEnabled,
-            testTag = "quick_action_orange_gray_theme",
-            onToggle = onToggleOrangeGrayTheme,
+        // 4. 3-Mode Theme Selector (Cam-Xám tối | Xám sáng nổi | Web gốc)
+        QuickMenuThemeSelector(
+            selectedMode = themeMode,
+            onSelectMode = onSelectThemeMode,
         )
 
         // 5. Chụp & Chia sẻ
@@ -458,6 +496,7 @@ private fun QuickMenuCard(
             isActive = false,
             showStatusLed = false,
             isLoading = false,
+            isLightNeu = isLightNeu,
             testTag = "quick_action_capture_share",
             onClick = onCaptureAndShare,
         )
@@ -471,6 +510,7 @@ private fun QuickMenuCard(
             isActive = isCheckingUpdate,
             showStatusLed = false,
             isLoading = isCheckingUpdate,
+            isLightNeu = isLightNeu,
             testTag = "quick_action_check_update",
             onClick = onCheckUpdate,
         )
@@ -485,7 +525,7 @@ private fun QuickMenuCard(
                     Brush.horizontalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            EnergyOrange.copy(alpha = 0.55f),
+                            if (isLightNeu) LightNeuShadow else EnergyOrange.copy(alpha = 0.55f),
                             Color.Transparent,
                         ),
                     ),
@@ -503,7 +543,7 @@ private fun QuickMenuCard(
             Text(
                 text = stringResource(R.string.footer_app_version, BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = EnergyOrangeLight,
+                color = titleColor,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -511,7 +551,7 @@ private fun QuickMenuCard(
             Text(
                 text = stringResource(R.string.footer_developer),
                 style = MaterialTheme.typography.labelMedium,
-                color = TextSecondary,
+                color = subtitleColor,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -521,91 +561,135 @@ private fun QuickMenuCard(
 }
 
 @Composable
-private fun QuickMenuSwitchRow(
-    label: String,
-    icon: ImageVector,
-    checked: Boolean,
-    testTag: String,
-    onToggle: () -> Unit,
+private fun QuickMenuThemeSelector(
+    selectedMode: SolarThemeMode,
+    onSelectMode: (SolarThemeMode) -> Unit,
 ) {
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 16.dp else 2.dp,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "theme_switch_thumb",
+    val isLightNeu = selectedMode.isLightShell
+    val options = listOf(
+        SolarThemeMode.DARK_ORANGE_GRAY to stringResource(R.string.theme_mode_dark_orange),
+        SolarThemeMode.LIGHT_NEUMORPHISM to stringResource(R.string.theme_mode_light_neu),
+        SolarThemeMode.ORIGINAL_WEB to stringResource(R.string.theme_mode_original_web),
     )
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .neumorphicSurface(
-                cornerRadius = 14.dp,
-                surfaceColor = CementGrayBase,
-                borderColor = EnergyOrange,
-                borderWidth = 1.dp,
-                shadowOffset = 3.dp,
-                shadowBlur = 6.dp,
-                isActiveGlow = checked,
-            )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(color = EnergyOrangeLight),
-                role = Role.Switch,
-                onClick = onToggle,
+            .then(
+                if (isLightNeu) {
+                    Modifier.neumorphicSurface(
+                        cornerRadius = 16.dp,
+                        surfaceColor = LightNeuBase,
+                        borderWidth = 0.dp,
+                        shadowOffset = 5.dp,
+                        shadowBlur = 10.dp,
+                        isLightNeumorphism = true,
+                    )
+                } else {
+                    Modifier.neumorphicSurface(
+                        cornerRadius = 14.dp,
+                        surfaceColor = CementGrayBase,
+                        borderColor = EnergyOrange,
+                        borderWidth = 1.dp,
+                        shadowOffset = 3.dp,
+                        shadowBlur = 6.dp,
+                    )
+                },
             )
             .padding(horizontal = 10.dp, vertical = 10.dp)
-            .testTag(testTag),
+            .testTag("quick_action_theme_selector"),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (checked) EnergyOrangeLight else EnergyOrange,
-            modifier = Modifier.size(18.dp),
-        )
-
-        Spacer(modifier = Modifier.width(8.dp))
-
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = 13.5.sp,
-                letterSpacing = 0.sp,
-            ),
-            color = if (checked) EnergyOrangeLight else TextPrimary,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-
-        Spacer(modifier = Modifier.width(6.dp))
-
-        // Compact Neumorphic Toggle Pill (36.dp x 22.dp inside 48.dp-tall clickable row)
-        Box(
-            contentAlignment = Alignment.CenterStart,
-            modifier = Modifier
-                .width(36.dp)
-                .height(22.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(if (checked) EnergyOrange else CementGrayDark)
-                .border(
-                    width = 1.dp,
-                    color = if (checked) EnergyOrangeLight else CementGrayElevated,
-                    shape = RoundedCornerShape(11.dp),
-                )
-                .testTag("orange_gray_theme_switch"),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .offset(x = thumbOffset)
-                    .size(16.dp)
-                    .clip(CircleShape)
-                    .background(if (checked) TextPrimary else TextSecondary),
+            Icon(
+                imageVector = Icons.Rounded.Palette,
+                contentDescription = null,
+                tint = if (isLightNeu) LightNeuAccentOrange else EnergyOrange,
+                modifier = Modifier.size(18.dp),
             )
+            Text(
+                text = stringResource(R.string.theme_selector_title),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = if (isLightNeu) LightNeuTextPrimary else TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            options.forEach { (mode, label) ->
+                val isSelected = mode == selectedMode
+                val segmentModifier = when {
+                    isLightNeu && isSelected -> Modifier.neumorphicInsetSurface(
+                        cornerRadius = 12.dp,
+                        surfaceColor = LightNeuBase,
+                        shadowOffset = 4.dp,
+                        shadowBlur = 8.dp,
+                    )
+                    isLightNeu -> Modifier.neumorphicSurface(
+                        cornerRadius = 12.dp,
+                        surfaceColor = LightNeuBase,
+                        borderWidth = 0.dp,
+                        shadowOffset = 4.dp,
+                        shadowBlur = 8.dp,
+                        isLightNeumorphism = true,
+                    )
+                    isSelected -> Modifier
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(EnergyOrangeSubtle)
+                        .border(1.dp, EnergyOrange, RoundedCornerShape(11.dp))
+                    else -> Modifier
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(CementGrayDark)
+                        .border(0.8.dp, DividerSubtle, RoundedCornerShape(11.dp))
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .then(segmentModifier)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(
+                                color = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight,
+                            ),
+                            role = Role.RadioButton,
+                            onClick = { onSelectMode(mode) },
+                        )
+                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                        .testTag("theme_option_${mode.storageKey}"),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.5.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            letterSpacing = 0.sp,
+                        ),
+                        color = when {
+                            isLightNeu && isSelected -> LightNeuAccentOrange
+                            isLightNeu -> LightNeuTextPrimary
+                            isSelected -> EnergyOrangeLight
+                            else -> TextSecondary
+                        },
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
@@ -617,26 +701,47 @@ private fun QuickMenuActionButton(
     isActive: Boolean,
     showStatusLed: Boolean,
     isLoading: Boolean,
+    isLightNeu: Boolean,
     testTag: String,
     onClick: () -> Unit,
 ) {
+    val surfaceModifier = when {
+        isLightNeu && isActive -> Modifier.neumorphicInsetSurface(
+            cornerRadius = 16.dp,
+            surfaceColor = LightNeuBase,
+            shadowOffset = 4.dp,
+            shadowBlur = 8.dp,
+        )
+        isLightNeu -> Modifier.neumorphicSurface(
+            cornerRadius = 16.dp,
+            surfaceColor = LightNeuBase,
+            borderWidth = 0.dp,
+            shadowOffset = 5.dp,
+            shadowBlur = 10.dp,
+            isLightNeumorphism = true,
+        )
+        else -> Modifier.neumorphicSurface(
+            cornerRadius = 14.dp,
+            surfaceColor = CementGrayBase,
+            borderColor = EnergyOrange,
+            borderWidth = 1.dp,
+            shadowOffset = 3.dp,
+            shadowBlur = 6.dp,
+            isActiveGlow = isActive,
+        )
+    }
+
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .neumorphicSurface(
-                cornerRadius = 14.dp,
-                surfaceColor = CementGrayBase,
-                borderColor = EnergyOrange,
-                borderWidth = 1.dp,
-                shadowOffset = 3.dp,
-                shadowBlur = 6.dp,
-                isActiveGlow = isActive,
-            )
+            .then(surfaceModifier)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(color = EnergyOrangeLight),
+                indication = ripple(
+                    color = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight,
+                ),
                 role = Role.Button,
                 onClick = onClick,
             )
@@ -645,8 +750,8 @@ private fun QuickMenuActionButton(
     ) {
         if (isLoading) {
             CircularProgressIndicator(
-                color = EnergyOrangeLight,
-                trackColor = EnergyOrangeSubtle,
+                color = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight,
+                trackColor = if (isLightNeu) LightNeuShadow else EnergyOrangeSubtle,
                 strokeWidth = 2.dp,
                 modifier = Modifier.size(18.dp),
             )
@@ -654,7 +759,12 @@ private fun QuickMenuActionButton(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isActive) EnergyOrangeLight else EnergyOrange,
+                tint = when {
+                    isLightNeu && isActive -> LightNeuAccentOrange
+                    isLightNeu -> LightNeuTextPrimary
+                    isActive -> EnergyOrangeLight
+                    else -> EnergyOrange
+                },
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -663,8 +773,16 @@ private fun QuickMenuActionButton(
 
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
-            color = if (isActive) EnergyOrangeLight else TextPrimary,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 14.sp,
+                fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
+            ),
+            color = when {
+                isLightNeu && isActive -> LightNeuAccentOrange
+                isLightNeu -> LightNeuTextPrimary
+                isActive -> EnergyOrangeLight
+                else -> TextPrimary
+            },
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
@@ -682,16 +800,26 @@ private fun QuickMenuActionButton(
                             Brush.radialGradient(
                                 colors = listOf(Color(0xFFFFD166), EnergyOrange),
                             )
+                        } else if (isLightNeu) {
+                            Brush.radialGradient(
+                                colors = listOf(LightNeuTextMuted.copy(alpha = 0.45f), LightNeuShadow),
+                            )
                         } else {
                             Brush.radialGradient(
                                 colors = listOf(TextMuted.copy(alpha = 0.45f), CementGrayDark),
                             )
                         },
                     )
-                    .border(
-                        width = 1.dp,
-                        color = if (isActive) EnergyOrangeLight else TextMuted.copy(alpha = 0.5f),
-                        shape = CircleShape,
+                    .then(
+                        if (isLightNeu) {
+                            Modifier
+                        } else {
+                            Modifier.border(
+                                width = 1.dp,
+                                color = if (isActive) EnergyOrangeLight else TextMuted.copy(alpha = 0.5f),
+                                shape = CircleShape,
+                            )
+                        },
                     )
                     .testTag("keep_screen_status_led"),
             )

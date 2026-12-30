@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.SolarPreferencesRepository
+import com.example.ui.theme.SolarThemeMode
 import com.example.util.AppUpdateChecker
 import com.example.util.DownloadedApk
 import com.example.util.UpdateCheckResult
@@ -33,7 +34,7 @@ data class MonitorUiState(
     val availableUpdate: UpdateInfo? = null,
     val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     val keepScreenOn: Boolean = false,
-    val orangeGrayThemeEnabled: Boolean = true,
+    val themeMode: SolarThemeMode = SolarThemeMode.DARK_ORANGE_GRAY,
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
     val statusBannerMessage: String? = null,
@@ -45,7 +46,9 @@ class MonitorViewModel(
 
     private val preferencesRepository = SolarPreferencesRepository(application)
 
-    private val _uiState = MutableStateFlow(MonitorUiState())
+    private val _uiState = MutableStateFlow(
+        MonitorUiState(themeMode = preferencesRepository.getSavedThemeMode()),
+    )
     val uiState: StateFlow<MonitorUiState> = _uiState.asStateFlow()
 
     private var downloadJob: Job? = null
@@ -56,7 +59,7 @@ class MonitorViewModel(
                 _uiState.update { state ->
                     state.copy(
                         keepScreenOn = prefs.keepScreenOn,
-                        orangeGrayThemeEnabled = prefs.orangeGrayThemeEnabled,
+                        themeMode = prefs.themeMode,
                         fabVerticalFraction = prefs.fabVerticalFraction,
                         fabAnchoredRight = prefs.fabAnchoredRight,
                     )
@@ -144,19 +147,17 @@ class MonitorViewModel(
         }
     }
 
-    fun toggleOrangeGrayTheme(
-        enabledMsg: String,
-        disabledMsg: String,
+    fun selectThemeMode(
+        mode: SolarThemeMode,
+        statusMessage: String,
     ) {
-        val nextValue = !_uiState.value.orangeGrayThemeEnabled
+        if (_uiState.value.themeMode == mode) return
+        preferencesRepository.saveThemeMode(mode)
         _uiState.update {
             it.copy(
-                orangeGrayThemeEnabled = nextValue,
-                statusBannerMessage = if (nextValue) enabledMsg else disabledMsg,
+                themeMode = mode,
+                statusBannerMessage = statusMessage,
             )
-        }
-        viewModelScope.launch {
-            preferencesRepository.setOrangeGrayThemeEnabled(nextValue)
         }
     }
 

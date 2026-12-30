@@ -39,6 +39,8 @@ import com.example.ui.components.QuickControlOverlay
 import com.example.ui.components.TopEnergyProgressBar
 import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.theme.CementGrayBase
+import com.example.ui.theme.LightNeuBase
+import com.example.ui.theme.SolarThemeMode
 import com.example.util.AppUpdateChecker
 import com.example.util.DownloadedApk
 import com.example.util.ScreenshotShareHelper
@@ -67,6 +69,8 @@ fun SolarMonitorScreen(
         mutableStateOf<ValueCallback<Array<Uri>>?>(null)
     }
     var pendingDownloadAfterInstallPermission by remember { mutableStateOf(false) }
+
+    val rootBackgroundColor = if (uiState.themeMode.isLightShell) LightNeuBase else CementGrayBase
 
     fun installDownloadedApk(downloadedApk: DownloadedApk) {
         val launched = AppUpdateChecker.launchApkInstaller(context, downloadedApk)
@@ -159,9 +163,9 @@ fun SolarMonitorScreen(
         }
     }
 
-    // Live-toggle Cement Gray Neumorphism + Energy Orange CSS injection in WebView
-    LaunchedEffect(uiState.orangeGrayThemeEnabled, webViewRef) {
-        webViewRef?.syncInjectedTheme(uiState.orangeGrayThemeEnabled)
+    // Live-sync selected theme mode (Dark Orange-Gray / Light Gray Neumorphism / Original Web)
+    LaunchedEffect(uiState.themeMode, webViewRef) {
+        webViewRef?.syncInjectedTheme(uiState.themeMode)
     }
 
     // Auto-dismiss status toast after a short delay
@@ -258,11 +262,11 @@ fun SolarMonitorScreen(
         }
     }
 
-    // Root container synced to Cement Gray #2A2D32 with full Edge-to-Edge safe insets
+    // Root container synced to active theme (#E0E5EC in Light Neumorphism, #2A2D32 in Dark/Original)
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(CementGrayBase)
+            .background(rootBackgroundColor)
             .statusBarsPadding()
             .navigationBarsPadding()
             .testTag("solar_monitor_root"),
@@ -275,7 +279,7 @@ fun SolarMonitorScreen(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT,
                     )
-                    isOrangeGrayThemeEnabled = uiState.orangeGrayThemeEnabled
+                    currentThemeMode = uiState.themeMode
                     configureForManhQuanSolar(callbacks = webCallbacks)
                     loadUrl(SolarPortalConfig.HOME_URL)
                     webViewRef = this
@@ -313,12 +317,12 @@ fun SolarMonitorScreen(
         // First-launch VTSOLAR Splash Loading Overlay
         InitialLoadingOverlay(visible = uiState.isInitialLoad && errorMsg == null)
 
-        // Fixed Top-Right 44.dp Neumorphic Settings Button (over "MQ") & Settings Menu
+        // Free-Draggable 44.dp Floating Settings Button & Settings Menu (with 3-Mode Theme Selector)
         if (!uiState.isCapturingShare) {
             QuickControlOverlay(
                 isExpanded = uiState.isMenuExpanded,
                 keepScreenOn = uiState.keepScreenOn,
-                orangeGrayThemeEnabled = uiState.orangeGrayThemeEnabled,
+                themeMode = uiState.themeMode,
                 isCheckingUpdate = uiState.isCheckingUpdate,
                 onToggleMenu = { viewModel.toggleMenu() },
                 onCloseMenu = { viewModel.closeMenu() },
@@ -330,11 +334,13 @@ fun SolarMonitorScreen(
                         inactiveMsg = context.getString(R.string.status_keep_screen_on_inactive),
                     )
                 },
-                onToggleOrangeGrayTheme = {
-                    viewModel.toggleOrangeGrayTheme(
-                        enabledMsg = context.getString(R.string.status_orange_gray_theme_enabled),
-                        disabledMsg = context.getString(R.string.status_orange_gray_theme_disabled),
-                    )
+                onSelectThemeMode = { selectedMode ->
+                    val statusMsg = when (selectedMode) {
+                        SolarThemeMode.DARK_ORANGE_GRAY -> context.getString(R.string.status_theme_dark_orange)
+                        SolarThemeMode.LIGHT_NEUMORPHISM -> context.getString(R.string.status_theme_light_neu)
+                        SolarThemeMode.ORIGINAL_WEB -> context.getString(R.string.status_theme_original_web)
+                    }
+                    viewModel.selectThemeMode(selectedMode, statusMsg)
                 },
                 onCaptureAndShare = { triggerCaptureAndShare() },
                 onCheckUpdate = {
@@ -353,7 +359,7 @@ fun SolarMonitorScreen(
             modifier = Modifier.align(Alignment.BottomCenter),
         )
 
-        // In-App OTA Update Dialog (Live Progress + Auto Android Package Installer)
+        // In-App OTA Update Dialog (Live Progress + Public Downloads Save + Auto Package Installer)
         val updateInfo = uiState.availableUpdate
         if (updateInfo != null) {
             UpdateAvailableDialog(

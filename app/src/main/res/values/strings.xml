@@ -9,7 +9,10 @@
     <string name="action_refresh">Làm mới trang</string>
     <string name="action_home">Trang chủ</string>
     <string name="action_keep_screen_on">Giữ sáng</string>
-    <string name="action_orange_gray_theme">Giao diện Cam-Xám</string>
+    <string name="theme_selector_title">Chủ đề giao diện</string>
+    <string name="theme_mode_dark_orange">Cam-Xám tối</string>
+    <string name="theme_mode_light_neu">Xám sáng nổi</string>
+    <string name="theme_mode_original_web">Web gốc</string>
     <string name="action_capture_share">Chụp &amp; Chia sẻ</string>
     <string name="action_check_update">Kiểm tra cập nhật</string>
     <string name="action_checking_update">Đang kiểm tra cập nhật…</string>
@@ -21,15 +24,16 @@
     <!-- Status Messages -->
     <string name="status_keep_screen_on_active">Đang bật giữ sáng màn hình</string>
     <string name="status_keep_screen_on_inactive">Đã tắt giữ sáng màn hình</string>
-    <string name="status_orange_gray_theme_enabled">Đã bật giao diện Xám xi măng viền cam</string>
-    <string name="status_orange_gray_theme_disabled">Đã chuyển về giao diện gốc của web</string>
+    <string name="status_theme_dark_orange">Đã chuyển sang giao diện Cam-Xám tối</string>
+    <string name="status_theme_light_neu">Đã bật giao diện Xám sáng nổi không viền</string>
+    <string name="status_theme_original_web">Đã chuyển về giao diện Web gốc</string>
     <string name="status_refreshing">Đang làm mới thông số điện mặt trời…</string>
 
     <!-- Update Checker & In-App OTA Dialog -->
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Cải thiện hiệu năng, đồng bộ giao diện Xám xi măng viền cam và tối ưu trải nghiệm giám sát điện mặt trời.</string>
+    <string name="update_default_notes">Cải thiện hiệu năng, đồng bộ giao diện Cam-Xám tối &amp; Xám sáng nổi không viền và tối ưu trải nghiệm giám sát điện mặt trời.</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

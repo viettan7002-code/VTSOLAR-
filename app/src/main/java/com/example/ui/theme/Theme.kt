@@ -4,8 +4,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.dp
+
+val LocalSolarThemeMode = staticCompositionLocalOf { SolarThemeMode.DARK_ORANGE_GRAY }
 
 private val VTSolarDarkColorScheme = darkColorScheme(
     primary = EnergyOrange,
@@ -30,6 +35,29 @@ private val VTSolarDarkColorScheme = darkColorScheme(
     onError = TextPrimary,
 )
 
+private val VTSolarLightNeuColorScheme = lightColorScheme(
+    primary = LightNeuAccentOrange,
+    onPrimary = LightNeuHighlight,
+    primaryContainer = LightNeuBase,
+    onPrimaryContainer = LightNeuAccentOrange,
+    secondary = LightNeuAccentTeal,
+    onSecondary = LightNeuHighlight,
+    secondaryContainer = LightNeuBase,
+    onSecondaryContainer = LightNeuTextPrimary,
+    tertiary = LightNeuAccentBlue,
+    onTertiary = LightNeuHighlight,
+    background = LightNeuBase,
+    onBackground = LightNeuTextPrimary,
+    surface = LightNeuBase,
+    onSurface = LightNeuTextPrimary,
+    surfaceVariant = LightNeuBase,
+    onSurfaceVariant = LightNeuTextSecondary,
+    outline = LightNeuShadow,
+    outlineVariant = LightNeuShadow,
+    error = LightNeuErrorCrimson,
+    onError = LightNeuHighlight,
+)
+
 private val VTSolarShapes = Shapes(
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(18.dp),
@@ -39,12 +67,21 @@ private val VTSolarShapes = Shapes(
 
 @Composable
 fun VTSolarTheme(
+    themeMode: SolarThemeMode = SolarThemeMode.DARK_ORANGE_GRAY,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = VTSolarDarkColorScheme,
-        typography = VTSolarTypography,
-        shapes = VTSolarShapes,
-        content = content,
-    )
+    val colorScheme = if (themeMode.isLightShell) {
+        VTSolarLightNeuColorScheme
+    } else {
+        VTSolarDarkColorScheme
+    }
+
+    CompositionLocalProvider(LocalSolarThemeMode provides themeMode) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = VTSolarTypography,
+            shapes = VTSolarShapes,
+            content = content,
+        )
+    }
 }

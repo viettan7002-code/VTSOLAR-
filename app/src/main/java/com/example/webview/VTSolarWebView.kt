@@ -23,6 +23,7 @@ import android.webkit.WebViewClient
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import com.example.R
+import com.example.ui.theme.SolarThemeMode
 
 object SolarPortalConfig {
     const val HOME_URL = "https://manhquansolar.io.vn/"
@@ -31,7 +32,7 @@ object SolarPortalConfig {
 
 /**
  * Dedicated WebView for Mạnh Quân Solar with native, uninterrupted scrolling for internal
- * overflow-y scroll containers (no gesture swipe-to-refresh interception) and live CSS theme sync.
+ * overflow-y scroll containers (no gesture swipe-to-refresh interception) and live 3-mode CSS sync.
  */
 class VTSolarWebView @JvmOverloads constructor(
     context: Context,
@@ -40,15 +41,17 @@ class VTSolarWebView @JvmOverloads constructor(
 ) : WebView(context, attrs, defStyleAttr) {
 
     @Volatile
-    var isOrangeGrayThemeEnabled: Boolean = true
+    var currentThemeMode: SolarThemeMode = SolarThemeMode.DARK_ORANGE_GRAY
 
-    fun syncInjectedTheme(enabled: Boolean) {
-        isOrangeGrayThemeEnabled = enabled
-        if (enabled) {
-            SolarThemeInjector.applyTheme(this)
-        } else {
-            SolarThemeInjector.removeTheme(this)
-        }
+    fun syncInjectedTheme(mode: SolarThemeMode) {
+        currentThemeMode = mode
+        applyWebViewSurfaceColor(mode)
+        SolarThemeInjector.applyTheme(this, mode)
+    }
+
+    internal fun applyWebViewSurfaceColor(mode: SolarThemeMode) {
+        val hex = if (mode.isLightShell) "#E0E5EC" else "#2A2D32"
+        setBackgroundColor(hex.toColorInt())
     }
 }
 
@@ -69,7 +72,7 @@ interface SolarWebViewCallbacks {
 fun VTSolarWebView.configureForManhQuanSolar(
     callbacks: SolarWebViewCallbacks,
 ) {
-    setBackgroundColor("#2A2D32".toColorInt())
+    applyWebViewSurfaceColor(currentThemeMode)
     overScrollMode = View.OVER_SCROLL_NEVER
     isVerticalScrollBarEnabled = true
     isHorizontalScrollBarEnabled = false
@@ -134,8 +137,8 @@ fun VTSolarWebView.configureForManhQuanSolar(
         override fun onPageCommitVisible(view: WebView, url: String?) {
             super.onPageCommitVisible(view, url)
             SolarThemeInjector.dismissGooglePlayPromoOverlay(view)
-            if (isOrangeGrayThemeEnabled) {
-                SolarThemeInjector.applyTheme(view)
+            if (currentThemeMode != SolarThemeMode.ORIGINAL_WEB) {
+                SolarThemeInjector.applyTheme(view, currentThemeMode)
             }
         }
 
@@ -143,11 +146,7 @@ fun VTSolarWebView.configureForManhQuanSolar(
             super.onPageFinished(view, url)
             CookieManager.getInstance().flush()
             SolarThemeInjector.dismissGooglePlayPromoOverlay(view)
-            if (isOrangeGrayThemeEnabled) {
-                SolarThemeInjector.applyTheme(view)
-            } else {
-                SolarThemeInjector.removeTheme(view)
-            }
+            SolarThemeInjector.applyTheme(view, currentThemeMode)
             callbacks.onPageFinished(
                 url = url ?: SolarPortalConfig.HOME_URL,
                 title = view.title,

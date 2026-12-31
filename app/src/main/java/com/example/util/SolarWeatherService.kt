@@ -34,6 +34,19 @@ data class SolarWeatherInfo(
     val updatedAtMillis: Long,
 )
 
+data class DailyWeatherForecast(
+    val isoDate: String,
+    val solarDayLabel: String,
+    val lunarDateLabel: String,
+    val weatherCode: Int,
+    val condition: SolarWeatherCondition,
+    val description: String,
+    val tempMinCelsius: Int,
+    val tempMaxCelsius: Int,
+    val precipitationProbabilityMax: Int,
+    val shortwaveRadiationMj: Double,
+)
+
 /**
  * Fetches live local weather from the free, keyless Open-Meteo API.
  * Uses coarse GPS/network location when granted and available; seamlessly falls back to
@@ -92,6 +105,107 @@ object SolarWeatherService {
                 )
             } catch (_: Exception) {
                 null
+            } finally {
+                connection?.disconnect()
+            }
+        }
+
+    /**
+     * Fetches the 10-day solar & weather forecast from Open-Meteo (free, no API key),
+     * including daily min/max temperature, precipitation probability, and total daily
+     * shortwave solar radiation (MJ/m²), paired with offline Vietnamese Lunar dates.
+     */
+    suspend fun fetchTenDayForecast(context: Context): Result<List<DailyWeatherForecast>> =
+        withContext(Dispatchers.IO) {
+            val (lat, lon, _) = resolveBestCoordinates(context)
+            val endpoint = String.format(
+                Locale.US,
+                "https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,shortwave_radiation_sum&forecast_days=10&timezone=Asia%%2FBangkok",
+                lat,
+                lon,
+            )
+
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = CONNECT_TIMEOUT_MS
+                    readTimeout = READ_TIMEOUT_MS
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("User-Agent", "VTSOLAR-App")
+                }
+
+                val code = connection.responseCode
+                if (code !in 200..299) {
+                    return@withContext Result.failure(
+                        IllegalStateException("Máy chủ thời tiết phản hồi lỗi (HTTP $code)."),
+                    )
+                }
+
+                val payload = connection.inputStream.bufferedReader().use { it.readText() }
+                val root = JSONObject(payload)
+                val daily = root.optJSONObject("daily")
+                    ?: return@withContext Result.failure(
+                        IllegalStateException("Không có dữ liệu dự báo hàng ngày."),
+                    )
+
+                val times = daily.optJSONArray("time")
+                val codes = daily.optJSONArray("weather_code")
+                val maxTemps = daily.optJSONArray("temperature_2m_max")
+                val minTemps = daily.optJSONArray("temperature_2m_min")
+                val rainProbs = daily.optJSONArray("precipitation_probability_max")
+                val radiations = daily.optJSONArray("shortwave_radiation_sum")
+
+                val count = times?.length() ?: 0
+                if (count == 0) {
+                    return@withContext Result.failure(
+                        IllegalStateException("Danh sách dự báo 10 ngày đang trống."),
+                    )
+                }
+
+                val items = buildList(count) {
+                    for (i in 0 until count) {
+                        val isoDate = times?.optString(i).orEmpty()
+                        if (isoDate.isBlank()) continue
+
+                        val weatherCode = codes?.optInt(i, 0) ?: 0
+                        val (condition, desc) = mapWmoWeatherCode(weatherCode)
+                        val maxTemp = maxTemps?.optDouble(i, Double.NaN)
+                            ?.takeIf { !it.isNaN() }?.roundToInt() ?: 0
+                        val minTemp = minTemps?.optDouble(i, Double.NaN)
+                            ?.takeIf { !it.isNaN() }?.roundToInt() ?: 0
+                        val rainProb = rainProbs?.optInt(i, 0)?.coerceIn(0, 100) ?: 0
+                        val radiation = radiations?.optDouble(i, 0.0)
+                            ?.takeIf { !it.isNaN() && it >= 0.0 } ?: 0.0
+
+                        val (solarLabel, lunarLabel) = VietnameseLunarCalendar
+                            .formatForecastDayLabels(isoDate, i)
+
+                        add(
+                            DailyWeatherForecast(
+                                isoDate = isoDate,
+                                solarDayLabel = solarLabel,
+                                lunarDateLabel = lunarLabel,
+                                weatherCode = weatherCode,
+                                condition = condition,
+                                description = desc,
+                                tempMinCelsius = minTemp,
+                                tempMaxCelsius = maxTemp,
+                                precipitationProbabilityMax = rainProb,
+                                shortwaveRadiationMj = radiation,
+                            ),
+                        )
+                    }
+                }
+
+                Result.success(items)
+            } catch (e: Exception) {
+                Result.failure(
+                    IllegalStateException(
+                        e.localizedMessage?.takeIf { it.isNotBlank() }
+                            ?: "Không thể kết nối máy chủ dự báo thời tiết.",
+                    ),
+                )
             } finally {
                 connection?.disconnect()
             }

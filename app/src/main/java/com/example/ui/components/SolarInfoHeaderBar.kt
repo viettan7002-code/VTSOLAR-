@@ -76,9 +76,9 @@ import com.example.util.VietnameseLunarCalendar
 import kotlinx.coroutines.delay
 
 /**
- * Compact 2-column header bar positioned directly above the WebView:
- * - Left column: Realtime ticking clock (HH:mm:ss) + Vietnamese Solar & Lunar date.
- * - Right column: Live Open-Meteo solar weather icon, temperature, and short sky condition (tap to refresh).
+ * Compact 2-column header bar positioned directly above the WebView (v2.6):
+ * - Left column (weight 1.35f): Realtime ticking clock (HH:mm:ss) + full unclipped Solar & Lunar date ("T5, 31/12 • ÂL: 23/11").
+ * - Right column (weight 0.85f): Live Open-Meteo weather icon, temperature, and sky condition — tap to open the 10-day forecast dialog.
  * Synchronizes 100% with all 4 VTSOLAR themes (Light Neumorphism, Ash Gray 3D, Ice Sky Blue 3D, Original Web).
  */
 @Composable
@@ -86,7 +86,7 @@ fun SolarInfoHeaderBar(
     themeMode: SolarThemeMode,
     weatherInfo: SolarWeatherInfo?,
     isWeatherLoading: Boolean,
-    onRefreshWeather: () -> Unit,
+    onOpenWeatherForecast: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var currentEpochMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -103,7 +103,7 @@ fun SolarInfoHeaderBar(
         VietnameseLunarCalendar.formatTimeWithSeconds(currentEpochMillis)
     }
     val dateLineText = remember(currentEpochMillis / 60_000L) {
-        VietnameseLunarCalendar.formatSolarAndLunarLine(currentEpochMillis)
+        VietnameseLunarCalendar.formatCompactSolarAndLunarLine(currentEpochMillis)
     }
 
     val wrapperBackgroundModifier = when (themeMode) {
@@ -185,7 +185,7 @@ fun SolarInfoHeaderBar(
         SolarThemeMode.ORIGINAL_WEB -> Color(0xFFFBBF24)
     }
 
-    val weatherRefreshCd = stringResource(R.string.cd_refresh_weather)
+    val weatherOpenForecastCd = stringResource(R.string.cd_open_weather_forecast)
 
     Box(
         modifier = modifier
@@ -200,40 +200,44 @@ fun SolarInfoHeaderBar(
                 .fillMaxWidth()
                 .heightIn(min = 54.dp)
                 .then(cardSurfaceModifier)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 11.dp, vertical = 6.dp),
         ) {
-            // Left Column: Realtime Clock (HH:mm:ss) & Vietnamese Solar/Lunar Calendar
+            // Left Column (weight 1.35f): Realtime Clock (HH:mm:ss) & Full Unclipped Solar/Lunar Date
             Column(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 8.dp),
+                    .weight(1.35f)
+                    .padding(end = 6.dp),
             ) {
                 Text(
                     text = timeText,
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 16.5.sp,
-                        lineHeight = 20.sp,
+                        fontSize = 16.sp,
+                        lineHeight = 19.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.4.sp,
+                        letterSpacing = 0.3.sp,
                         fontFeatureSettings = "tnum",
                     ),
                     color = primaryTextColor,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                    overflow = TextOverflow.Visible,
                     modifier = Modifier.testTag("header_realtime_clock"),
                 )
                 Spacer(modifier = Modifier.height(1.dp))
                 Text(
                     text = dateLineText,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         lineHeight = 14.sp,
                         fontWeight = FontWeight.SemiBold,
+                        letterSpacing = (-0.2).sp,
+                        fontFeatureSettings = "tnum",
                     ),
                     color = secondaryTextColor,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                    overflow = TextOverflow.Visible,
                     modifier = Modifier.testTag("header_solar_lunar_date"),
                 )
             }
@@ -246,21 +250,22 @@ fun SolarInfoHeaderBar(
                     .background(dividerColor),
             )
 
-            // Right Column: Live Weather & Solar Sky Status (Tap to refresh immediately)
+            // Right Column (weight 0.85f): Live Weather — Tap to open 10-Day Forecast Dialog
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.End,
                 modifier = Modifier
+                    .weight(0.85f)
                     .clip(RoundedCornerShape(12.dp))
                     .heightIn(min = 48.dp)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = ripple(color = rippleColor),
                         role = Role.Button,
-                        onClick = onRefreshWeather,
+                        onClick = onOpenWeatherForecast,
                     )
-                    .semantics { contentDescription = weatherRefreshCd }
-                    .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)
+                    .semantics { contentDescription = weatherOpenForecastCd }
+                    .padding(start = 8.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)
                     .testTag("header_weather_section"),
             ) {
                 Column(
@@ -269,7 +274,7 @@ fun SolarInfoHeaderBar(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         if (isWeatherLoading && weatherInfo == null) {
                             CircularProgressIndicator(
@@ -280,7 +285,7 @@ fun SolarInfoHeaderBar(
                                     else -> AshGrayShadowLight
                                 },
                                 strokeWidth = 2.dp,
-                                modifier = Modifier.size(15.dp),
+                                modifier = Modifier.size(14.dp),
                             )
                         } else {
                             val iconTint = resolveWeatherIconTint(
@@ -293,15 +298,15 @@ fun SolarInfoHeaderBar(
                                 ),
                                 contentDescription = null,
                                 tint = iconTint,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(17.dp),
                             )
                         }
 
                         Text(
                             text = weatherInfo?.let { "${it.temperatureCelsius}°C" } ?: "--°C",
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 15.5.sp,
-                                lineHeight = 19.sp,
+                                fontSize = 15.sp,
+                                lineHeight = 18.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontFeatureSettings = "tnum",
                             ),
@@ -312,6 +317,7 @@ fun SolarInfoHeaderBar(
                                 SolarThemeMode.ORIGINAL_WEB -> Color(0xFFF8FAFC)
                             },
                             maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.testTag("header_weather_temp"),
                         )
                     }
@@ -323,12 +329,13 @@ fun SolarInfoHeaderBar(
                             isWeatherLoading && weatherInfo == null -> stringResource(R.string.weather_loading)
                             isWeatherLoading -> stringResource(R.string.weather_updating)
                             weatherInfo != null -> weatherInfo.description
-                            else -> stringResource(R.string.weather_tap_refresh)
+                            else -> stringResource(R.string.weather_tap_forecast)
                         },
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 10.5.sp,
                             lineHeight = 13.sp,
                             fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.15).sp,
                         ),
                         color = when {
                             themeMode == SolarThemeMode.ASH_GRAY_3D && weatherInfo != null -> AshGrayAccentEmerald
@@ -336,6 +343,7 @@ fun SolarInfoHeaderBar(
                             else -> secondaryTextColor
                         },
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("header_weather_desc"),
                     )
@@ -345,7 +353,7 @@ fun SolarInfoHeaderBar(
     }
 }
 
-private fun resolveWeatherIcon(condition: SolarWeatherCondition): ImageVector = when (condition) {
+internal fun resolveWeatherIcon(condition: SolarWeatherCondition): ImageVector = when (condition) {
     SolarWeatherCondition.CLEAR_SUNNY -> Icons.Rounded.WbSunny
     SolarWeatherCondition.PARTLY_CLOUDY -> Icons.Rounded.WbCloudy
     SolarWeatherCondition.CLOUDY -> Icons.Rounded.Cloud
@@ -354,7 +362,7 @@ private fun resolveWeatherIcon(condition: SolarWeatherCondition): ImageVector = 
     SolarWeatherCondition.THUNDERSTORM -> Icons.Rounded.Thunderstorm
 }
 
-private fun resolveWeatherIconTint(
+internal fun resolveWeatherIconTint(
     condition: SolarWeatherCondition,
     themeMode: SolarThemeMode,
 ): Color = when (condition) {

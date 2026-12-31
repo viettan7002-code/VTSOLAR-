@@ -44,6 +44,7 @@ import com.example.ui.components.InitialLoadingOverlay
 import com.example.ui.components.NeumorphicStatusToast
 import com.example.ui.components.OfflineErrorOverlay
 import com.example.ui.components.QuickControlOverlay
+import com.example.ui.components.SolarForecastDialog
 import com.example.ui.components.SolarInfoHeaderBar
 import com.example.ui.components.TopEnergyProgressBar
 import com.example.ui.components.UpdateAvailableDialog
@@ -224,6 +225,7 @@ fun SolarMonitorScreen(
 
     BackHandler(enabled = true) {
         when {
+            uiState.showForecastDialog -> viewModel.dismissForecastDialog()
             uiState.isMenuExpanded -> viewModel.closeMenu()
             webViewRef?.canGoBack() == true -> webViewRef?.goBack()
             else -> viewModel.showExitConfirmation()
@@ -325,11 +327,7 @@ fun SolarMonitorScreen(
                     themeMode = uiState.themeMode,
                     weatherInfo = uiState.weatherInfo,
                     isWeatherLoading = uiState.isWeatherLoading,
-                    onRefreshWeather = {
-                        viewModel.refreshWeather(
-                            successToastMsg = context.getString(R.string.status_weather_refreshed),
-                        )
-                    },
+                    onOpenWeatherForecast = { viewModel.openForecastDialog() },
                 )
             }
 
@@ -441,6 +439,20 @@ fun SolarMonitorScreen(
                 onLaunchInstaller = { downloadedApk ->
                     installDownloadedApkWithPermissionCheck(downloadedApk)
                 },
+            )
+        }
+
+        if (uiState.showForecastDialog) {
+            SolarForecastDialog(
+                themeMode = uiState.themeMode,
+                forecasts = uiState.tenDayForecast,
+                isLoading = uiState.isForecastLoading,
+                errorMessage = uiState.forecastError,
+                onRefresh = {
+                    viewModel.refreshWeather(force = true)
+                    viewModel.loadTenDayForecast(force = true)
+                },
+                onDismiss = { viewModel.dismissForecastDialog() },
             )
         }
 

@@ -86,7 +86,7 @@ object VietnameseLunarCalendar {
     }
 
     /**
-     * Formats the current date line in compact Vietnamese Solar + Lunar format, e.g.:
+     * Formats the current date line in full Vietnamese Solar + Lunar format, e.g.:
      * "T5, 31/12/2026 • ÂL: 23/11"
      */
     fun formatSolarAndLunarLine(epochMillis: Long): String {
@@ -96,19 +96,68 @@ object VietnameseLunarCalendar {
         val day = cal.get(Calendar.DAY_OF_MONTH)
         val month = cal.get(Calendar.MONTH) + 1
         val year = cal.get(Calendar.YEAR)
-        val weekday = when (cal.get(Calendar.DAY_OF_WEEK)) {
-            Calendar.SUNDAY -> "CN"
-            Calendar.MONDAY -> "T2"
-            Calendar.TUESDAY -> "T3"
-            Calendar.WEDNESDAY -> "T4"
-            Calendar.THURSDAY -> "T5"
-            Calendar.FRIDAY -> "T6"
-            Calendar.SATURDAY -> "T7"
-            else -> ""
-        }
+        val weekday = formatWeekday(cal.get(Calendar.DAY_OF_WEEK))
         val solarDate = String.format(Locale.US, "%02d/%02d/%04d", day, month, year)
         val lunar = convertSolarToLunar(day, month, year, VIETNAM_TIMEZONE_HOURS)
         return "$weekday, $solarDate • ÂL: ${lunar.formatShort()}"
+    }
+
+    /**
+     * Compact single-line Vietnamese Solar + Lunar format without year so it never truncates
+     * on compact header bars, e.g.: "T5, 31/12 • ÂL: 23/11"
+     */
+    fun formatCompactSolarAndLunarLine(epochMillis: Long): String {
+        val cal = Calendar.getInstance(VIETNAM_TIMEZONE).apply {
+            timeInMillis = epochMillis
+        }
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val month = cal.get(Calendar.MONTH) + 1
+        val year = cal.get(Calendar.YEAR)
+        val weekday = formatWeekday(cal.get(Calendar.DAY_OF_WEEK))
+        val solarDate = String.format(Locale.US, "%02d/%02d", day, month)
+        val lunar = convertSolarToLunar(day, month, year, VIETNAM_TIMEZONE_HOURS)
+        return "$weekday, $solarDate • ÂL: ${lunar.formatShort()}"
+    }
+
+    /**
+     * Converts an ISO date ("YYYY-MM-DD") from Open-Meteo daily forecast into a pair of:
+     * - Solar day label (e.g. "Hôm nay, 31/12", "Ngày mai, 01/01", "T7, 02/01")
+     * - Vietnamese Lunar date label (e.g. "ÂL: 23/11")
+     */
+    fun formatForecastDayLabels(isoDate: String, dayIndex: Int): Pair<String, String> {
+        val parts = isoDate.split("-")
+        if (parts.size != 3) return isoDate to ""
+        val year = parts[0].toIntOrNull() ?: return isoDate to ""
+        val month = parts[1].toIntOrNull() ?: return isoDate to ""
+        val day = parts[2].toIntOrNull() ?: return isoDate to ""
+
+        val cal = Calendar.getInstance(VIETNAM_TIMEZONE).apply {
+            set(Calendar.YEAR, year)
+            set(Calendar.MONTH, month - 1)
+            set(Calendar.DAY_OF_MONTH, day)
+            set(Calendar.HOUR_OF_DAY, 12)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+        }
+        val prefix = when (dayIndex) {
+            0 -> "Hôm nay"
+            1 -> "Ngày mai"
+            else -> formatWeekday(cal.get(Calendar.DAY_OF_WEEK))
+        }
+        val solarShort = String.format(Locale.US, "%02d/%02d", day, month)
+        val lunar = convertSolarToLunar(day, month, year, VIETNAM_TIMEZONE_HOURS)
+        return "$prefix, $solarShort" to "ÂL: ${lunar.formatShort()}"
+    }
+
+    private fun formatWeekday(dayOfWeek: Int): String = when (dayOfWeek) {
+        Calendar.SUNDAY -> "CN"
+        Calendar.MONDAY -> "T2"
+        Calendar.TUESDAY -> "T3"
+        Calendar.WEDNESDAY -> "T4"
+        Calendar.THURSDAY -> "T5"
+        Calendar.FRIDAY -> "T6"
+        Calendar.SATURDAY -> "T7"
+        else -> ""
     }
 
     /**

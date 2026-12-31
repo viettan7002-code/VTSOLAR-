@@ -7,6 +7,7 @@ import com.example.data.SolarPreferencesRepository
 import com.example.ui.theme.SolarThemeMode
 import com.example.util.ApkDownloadResult
 import com.example.util.AppUpdateChecker
+import com.example.util.DailyWeatherForecast
 import com.example.util.DownloadedApk
 import com.example.util.SolarWeatherInfo
 import com.example.util.SolarWeatherService
@@ -44,6 +45,10 @@ data class MonitorUiState(
     val showInfoHeaderBar: Boolean = true,
     val weatherInfo: SolarWeatherInfo? = null,
     val isWeatherLoading: Boolean = false,
+    val showForecastDialog: Boolean = false,
+    val tenDayForecast: List<DailyWeatherForecast> = emptyList(),
+    val isForecastLoading: Boolean = false,
+    val forecastError: String? = null,
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
     val statusBannerMessage: String? = null,
@@ -65,6 +70,7 @@ class MonitorViewModel(
 
     private var downloadJob: Job? = null
     private var weatherJob: Job? = null
+    private var forecastJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -222,6 +228,58 @@ class MonitorViewModel(
                         state.statusBannerMessage
                     },
                 )
+            }
+        }
+    }
+
+    fun openForecastDialog() {
+        _uiState.update {
+            it.copy(
+                showForecastDialog = true,
+                isMenuExpanded = false,
+            )
+        }
+        val shouldFetch = _uiState.value.tenDayForecast.isEmpty() || _uiState.value.forecastError != null
+        if (shouldFetch) {
+            loadTenDayForecast(force = false)
+        }
+        if (_uiState.value.weatherInfo == null) {
+            refreshWeather()
+        }
+    }
+
+    fun dismissForecastDialog() {
+        _uiState.update { it.copy(showForecastDialog = false) }
+    }
+
+    fun loadTenDayForecast(force: Boolean = true) {
+        if (_uiState.value.isForecastLoading && !force) return
+        forecastJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isForecastLoading = true,
+                forecastError = null,
+            )
+        }
+
+        forecastJob = viewModelScope.launch {
+            val result = SolarWeatherService.fetchTenDayForecast(getApplication())
+            result.onSuccess { days ->
+                _uiState.update { state ->
+                    state.copy(
+                        tenDayForecast = days,
+                        isForecastLoading = false,
+                        forecastError = null,
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update { state ->
+                    state.copy(
+                        isForecastLoading = false,
+                        forecastError = err.localizedMessage?.takeIf { it.isNotBlank() }
+                            ?: "Không thể tải dự báo thời tiết 10 ngày.",
+                    )
+                }
             }
         }
     }
@@ -437,6 +495,7 @@ class MonitorViewModel(
         super.onCleared()
         downloadJob?.cancel()
         weatherJob?.cancel()
+        forecastJob?.cancel()
     }
 
     companion object {

@@ -51,7 +51,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Base APK (Auto versionCode & versionName = 2.5.run_number)
+      - name: Build Base APK (Auto versionCode & versionName = 2.6.run_number)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleDebug --no-daemon
@@ -150,7 +150,7 @@ jobs:
           WORK_APK="${RUNNER_TEMP}/vtsolar-unsigned.apk"
           ALIGNED_APK="${RUNNER_TEMP}/vtsolar-aligned.apk"
           OUT_DIR="app/build/outputs/apk/signed"
-          FINAL_APK="${OUT_DIR}/VTSOLAR-v2.5.${{ github.run_number }}.apk"
+          FINAL_APK="${OUT_DIR}/VTSOLAR-v2.6.${{ github.run_number }}.apk"
 
           mkdir -p "$OUT_DIR"
           cp "$APK_SOURCE" "$WORK_APK"
@@ -186,23 +186,22 @@ jobs:
       - name: Upload VTSOLAR APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTSOLAR-APK-v2.5.${{ github.run_number }}
-          path: app/build/outputs/apk/signed/VTSOLAR-v2.5.${{ github.run_number }}.apk
+          name: VTSOLAR-APK-v2.6.${{ github.run_number }}
+          path: app/build/outputs/apk/signed/VTSOLAR-v2.6.${{ github.run_number }}.apk
           retention-days: 30
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.5.${{ github.run_number }}
-          name: VTSOLAR v2.5.${{ github.run_number }}
+          tag_name: v2.6.${{ github.run_number }}
+          name: VTSOLAR v2.6.${{ github.run_number }}
           body: |
-            Bản phát hành tự động **VTSOLAR v2.5.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
-            - Bổ sung **Thanh thông tin Đồng hồ thời gian thực (HH:mm:ss), Lịch Dương - Âm Việt Nam (thuật toán thiên văn Hồ Ngọc Đức offline UTC+7) và Thời tiết thực tế (Open-Meteo miễn phí không cần API key)** nằm gọn phía trên WebView và đồng bộ 100% với cả 4 chủ đề (**Xám sáng nổi**, **Xám tro 3D**, **Xanh băng 3D**, **Web gốc**).
-            - Xin quyền vị trí tương đối (`ACCESS_COARSE_LOCATION`) nhẹ nhàng để cập nhật thời tiết địa phương, tự động dự phòng tọa độ miền Nam Việt Nam (`10.8231, 106.6297`) nếu tắt GPS hoặc từ chối quyền; tự làm mới mỗi 30 phút và hỗ trợ chạm vào vùng thời tiết để làm mới tức thì.
-            - Thêm công tắc gạt **"Hiển thị Đồng hồ & Thời tiết"** ngay trong Menu Cài đặt (mặc định BẬT, lưu vào `SharedPreferences`) giúp ẩn/hiện thanh tiện ích linh hoạt bất cứ lúc nào.
-            - Đồng bộ tiền tố phiên bản `v2.5` cho cập nhật OTA chuẩn Android 14 (`Downloads/VTSOLAR-update.apk`) cài đè trực tiếp không xung đột gói; giữ nguyên 4 chủ đề giao diện, icon SVG biến tần đồng bộ, đổi `MQ` → `VT`, nút Cài đặt nổi kéo thả tự do, tự ẩn hộp thoại Google Play và lưu đăng nhập vĩnh viễn.
+            Bản phát hành tự động **VTSOLAR v2.6.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
+            - **Sửa triệt để lỗi cắt chữ Âm lịch trên thanh Header:** Mở rộng tỷ lệ cột trái (`1.35f` so với cột thời tiết `0.85f`) và rút gọn định dạng ngày thành `T5, 31/12 • ÂL: 23/11` giúp luôn hiển thị đủ 100% cả ngày Dương lịch lẫn Âm lịch Việt Nam, không bao giờ bị cắt dấu ba chấm `...`.
+            - **Hộp thoại Dự báo thời tiết 10 ngày tới:** Chạm vào ô thời tiết trên thanh Header để mở bảng dự báo 10 ngày từ Open-Meteo (miễn phí, không cần API key), hiển thị đầy đủ ngày Dương + Âm lịch tương ứng từng ngày, trạng thái trời, nhiệt độ thấp/cao nhất (`°C`), xác suất mưa (`%`) và **tổng bức xạ nắng trong ngày (`MJ/m²`)** để theo dõi sản lượng điện mặt trời, đồng bộ 100% cả 4 chủ đề giao diện.
+            - Đồng bộ tiền tố phiên bản `v2.6` cho cập nhật OTA chuẩn Android 14 (`Downloads/VTSOLAR-update.apk`) cài đè trực tiếp không xung đột gói; giữ nguyên công tắc Bật/Tắt thanh Đồng hồ & Thời tiết, 4 chủ đề giao diện, icon SVG biến tần đồng bộ, đổi `MQ` → `VT`, nút Cài đặt nổi kéo thả tự do, tự ẩn hộp thoại Google Play và lưu đăng nhập vĩnh viễn.
           files: |
-            app/build/outputs/apk/signed/VTSOLAR-v2.5.${{ github.run_number }}.apk
+            app/build/outputs/apk/signed/VTSOLAR-v2.6.${{ github.run_number }}.apk
           draft: false
           prerelease: false
           make_latest: true

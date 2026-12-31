@@ -6,11 +6,12 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import com.example.ui.theme.SolarThemeMode
 import org.json.JSONObject
+import org.json.JSONTokener
 
 /**
  * Android <-> WebView JavaScript bridge registered as `window.VTSolarBridge`.
  * Enables the injected "AI" button beside "VT" on the Home welcome card to open the native
- * offline AI Assistant dialog and streams real-time DOM solar telemetry every 15 seconds.
+ * AI Assistant dialog and streams live solar telemetry every 5 seconds.
  */
 class VTSolarJsBridge(
     private val onOpenAiAssistant: () -> Unit,
@@ -40,7 +41,8 @@ class VTSolarJsBridge(
  *    Home welcome card (never reparenting React-managed DOM nodes).
  * 2. Live status indicator styling on the "AI" button (emerald/ocean accent when normal; pulsing
  *    red/orange alert ring when battery low, inverter overheating, or offline).
- * 3. Lightweight 15-second real-time DOM telemetry scraper feeding [VTSolarJsBridge.onTelemetryJson].
+ * 3. Direct `document.body.innerText` Regex telemetry extractor running immediately on AI button
+ *    tap, on direct [scanTelemetryNow] invocation, and periodically every 5 seconds.
  */
 object SolarAiBridgeInjector {
 
@@ -147,6 +149,190 @@ object SolarAiBridgeInjector {
 }
 """
 
+    /**
+     * Self-contained JS expression that parses `document.body.innerText` (plus accessible iframes)
+     * using resilient Regular Expressions so randomized CSS classes never break telemetry extraction.
+     * Returns a JSON string directly to `evaluateJavascript` AND pushes it via `VTSolarBridge`.
+     */
+    private const val DIRECT_INNER_TEXT_SCAN_FN = """
+function __vtsolarExtractTelemetryFromText() {
+    function collectVisibleText() {
+        var parts = [];
+        try {
+            if (document.body) {
+                var mainText = document.body.innerText || document.body.textContent || '';
+                if (mainText) parts.push(mainText);
+            }
+            var frames = document.querySelectorAll('iframe');
+            for (var i = 0; i < frames.length; i++) {
+                try {
+                    var doc = frames[i].contentDocument || (frames[i].contentWindow && frames[i].contentWindow.document);
+                    if (doc && doc.body) {
+                        var ft = doc.body.innerText || doc.body.textContent || '';
+                        if (ft) parts.push(ft);
+                    }
+                } catch (eFrame) {}
+            }
+        } catch (eCol) {}
+        return parts.join('\n');
+    }
+
+    function toNum(raw) {
+        if (raw === null || raw === undefined) return null;
+        var v = parseFloat(String(raw).replace(',', '.'));
+        return isNaN(v) || !isFinite(v) ? null : v;
+    }
+
+    function parseWatts(numStr, unitStr) {
+        var n = toNum(numStr);
+        if (n === null) return null;
+        if (unitStr && String(unitStr).toLowerCase() === 'kw') {
+            return Math.round(n * 10000) / 10;
+        }
+        return n;
+    }
+
+    var rawText = collectVisibleText();
+    if (!rawText || rawText.trim().length < 4) return null;
+
+    var flat = rawText.replace(/\u00A0/g, ' ').replace(/\r/g, '\n');
+    var collapsed = flat.replace(/\s+/g, ' ').trim();
+    var upper = collapsed.toUpperCase();
+
+    // 1. THU PV / SOLAR (W or kW, never matching kWh)
+    var pvPowerW = null;
+    var pvMatch = flat.match(/THU\s*PV[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i)
+        || flat.match(/\bSOLAR\b[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i);
+    if (pvMatch) {
+        pvPowerW = parseWatts(pvMatch[1], pvMatch[2]);
+    }
+
+    // 2. HÒA LƯỚI / GRID (W or kW, never matching kWh)
+    var gridPowerW = null;
+    var gridMatch = flat.match(/(?:HÒA\s*LƯỚI|HOA\s*LUOI)[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i)
+        || flat.match(/\bGRID\b[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i);
+    if (gridMatch) {
+        gridPowerW = parseWatts(gridMatch[1], gridMatch[2]);
+    }
+
+    // 3. CÔNG SUẤT / INV (W or kW, never matching kWh)
+    var inverterPowerW = null;
+    var invMatch = flat.match(/(?:CÔNG\s*SUẤT|CONG\s*SUAT|\bINV\b)[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i);
+    if (invMatch) {
+        inverterPowerW = parseWatts(invMatch[1], invMatch[2]);
+    }
+
+    // 4. PIN LƯU TRỮ (Volt & Amp)
+    var batteryVoltageV = null;
+    var batteryAmpA = null;
+    var battSectionMatch = flat.match(/(?:PIN\s*LƯU\s*TRỮ|PIN\s*LUU\s*TRU|BATTERY|ẮC\s*QUY)[\s\S]{0,90}/i);
+    if (battSectionMatch) {
+        var battChunk = battSectionMatch[0];
+        var vMatch = battChunk.match(/(\d+(?:[.,]\d+)?)\s*V\b/i);
+        if (vMatch) batteryVoltageV = toNum(vMatch[1]);
+        var aMatch = battChunk.match(/(-?\d+(?:[.,]\d+)?)\s*A\b/i);
+        if (aMatch) batteryAmpA = toNum(aMatch[1]);
+    }
+    if (batteryVoltageV === null) {
+        // Fallback: detect typical 12V/24V/48V battery voltage (9.0V - 65.0V) when labeled with Volt
+        var voltMatches = flat.match(/Volt\s*(\d+(?:[.,]\d+)?)\s*V\b/gi);
+        if (voltMatches) {
+            for (var vi = 0; vi < voltMatches.length; vi++) {
+                var vm = voltMatches[vi].match(/(\d+(?:[.,]\d+)?)/);
+                var vv = vm ? toNum(vm[1]) : null;
+                if (vv !== null && vv >= 8.0 && vv <= 65.0) {
+                    batteryVoltageV = vv;
+                }
+            }
+        }
+    }
+
+    // 5. Nhiệt độ biến tần (°C / ℃) - pick highest plausible inverter temperature (10..115°C)
+    var inverterTempC = null;
+    var tempRegex = /(\d{1,2}(?:[.,]\d)?)\s*(?:[°º]\s*C|℃)/gi;
+    var tm;
+    while ((tm = tempRegex.exec(flat)) !== null) {
+        var tv = toNum(tm[1]);
+        if (tv !== null && tv >= 10 && tv <= 115) {
+            if (inverterTempC === null || tv > inverterTempC) {
+                inverterTempC = tv;
+            }
+        }
+    }
+
+    // 6. Phần trăm pin / trạng thái (%) - prefer percentage right next to temperature badge
+    var batteryPercent = null;
+    var nearTempPct = flat.match(/\d{1,2}(?:[.,]\d)?\s*(?:[°º]\s*C|℃)[\s\S]{0,40}?(\d{1,3})\s*%/i);
+    if (nearTempPct) {
+        var np = parseInt(nearTempPct[1], 10);
+        if (!isNaN(np) && np >= 0 && np <= 100) batteryPercent = np;
+    }
+    if (batteryPercent === null) {
+        var pctMatch = flat.match(/\b(\d{1,3})\s*%/);
+        if (pctMatch) {
+            var pv = parseInt(pctMatch[1], 10);
+            if (!isNaN(pv) && pv >= 0 && pv <= 100) batteryPercent = pv;
+        }
+    }
+
+    // 7. Sản lượng hôm nay (kWh)
+    var todayYieldKwh = null;
+    var yieldMatch = flat.match(/(?:SẢN\s*LƯỢNG\s*HÔM\s*NAY|SAN\s*LUONG\s*HOM\s*NAY)[\s\S]{0,50}?(\d+(?:[.,]\d+)?)\s*kWh\b/i)
+        || flat.match(/(\d+(?:[.,]\d+)?)\s*kWh\b/i);
+    if (yieldMatch) {
+        todayYieldKwh = toNum(yieldMatch[1]);
+    }
+
+    // 8. Tiền tiết kiệm (đ)
+    var todaySavingsText = null;
+    var savMatch = flat.match(/(?:TIỀN\s*TIẾT\s*KIỆM|TIEN\s*TIET\s*KIEM)[\s\S]{0,45}?([\d.,]+\s*đ)/i)
+        || flat.match(/([\d.,]+\s*đ)/i);
+    if (savMatch) {
+        todaySavingsText = savMatch[1].replace(/\s+/g, ' ').trim();
+    }
+
+    // 9. Tên thiết bị & trạng thái hoạt động
+    var deviceName = null;
+    var devMatch = flat.match(/(HỆ\s*CỎ\s*\d+V|HÒA\s*LƯỚI(?:\s+[A-Z0-9]+)?|INVERTER\s*[A-Z0-9-]*)/i);
+    if (devMatch) {
+        deviceName = devMatch[1].replace(/\s+/g, ' ').trim();
+    }
+
+    var isOffline = upper.indexOf('NGOẠI TUYẾN') !== -1
+        || upper.indexOf('NGOAI TUYEN') !== -1
+        || upper.indexOf('MẤT KẾT NỐI') !== -1
+        || upper.indexOf('MAT KET NOI') !== -1
+        || upper.indexOf('OFFLINE') !== -1;
+
+    var statusLabel = null;
+    var statusCandidates = [
+        'NGOẠI TUYẾN', 'MẤT KẾT NỐI', 'DỪNG SẠC (NẮNG YẾU)',
+        'ĐANG HOẠT ĐỘNG', 'TRỰC TUYẾN', 'ĐANG SẠC', 'CHỜ HOẠT ĐỘNG'
+    ];
+    for (var sc = 0; sc < statusCandidates.length; sc++) {
+        if (upper.indexOf(statusCandidates[sc]) !== -1) {
+            statusLabel = statusCandidates[sc];
+            break;
+        }
+    }
+
+    return {
+        pvPowerW: pvPowerW,
+        gridPowerW: gridPowerW,
+        inverterPowerW: inverterPowerW,
+        batteryVoltageV: batteryVoltageV,
+        batteryAmpA: batteryAmpA,
+        batteryPercent: batteryPercent,
+        inverterTempC: inverterTempC,
+        todayYieldKwh: todayYieldKwh,
+        todaySavingsText: todaySavingsText,
+        deviceName: deviceName,
+        statusLabel: statusLabel,
+        isOffline: isOffline
+    };
+}
+"""
+
     fun installAndSync(
         webView: WebView,
         themeMode: SolarThemeMode,
@@ -164,6 +350,8 @@ object SolarAiBridgeInjector {
                     var AI_CSS = $quotedCss;
                     window.__vtsolarAiThemeKey = $quotedTheme;
                     window.__vtsolarAiHasAlert = '$alertFlag';
+
+                    $DIRECT_INNER_TEXT_SCAN_FN
 
                     function ensureAiStyleTag() {
                         var head = document.head || document.documentElement;
@@ -190,7 +378,6 @@ object SolarAiBridgeInjector {
                                 return el;
                             }
                         }
-                        // Fallback: find exact "VT" or "MQ" compact badge near the top welcome card
                         var nodes = document.querySelectorAll('button, a, div, span');
                         for (var j = 0; j < nodes.length; j++) {
                             var n = nodes[j];
@@ -242,6 +429,20 @@ object SolarAiBridgeInjector {
                         }
                     }
 
+                    function scanSolarTelemetry() {
+                        try {
+                            var payload = __vtsolarExtractTelemetryFromText();
+                            if (!payload) return null;
+                            var jsonStr = JSON.stringify(payload);
+                            if (window.VTSolarBridge && typeof window.VTSolarBridge.onTelemetryJson === 'function') {
+                                window.VTSolarBridge.onTelemetryJson(jsonStr);
+                            }
+                            return jsonStr;
+                        } catch (eScan) {
+                            return null;
+                        }
+                    }
+
                     function ensureAiButtonMounted() {
                         ensureAiStyleTag();
                         if (!document.body) return;
@@ -249,7 +450,6 @@ object SolarAiBridgeInjector {
                         var vtBadge = findWelcomeVtBadge();
                         var existing = document.getElementById(AI_BTN_ID);
                         if (!vtBadge) {
-                            // Keep existing button only if still attached to DOM; otherwise wait for Home welcome card
                             if (existing) {
                                 applyAiBtnVisualState(existing, null);
                             }
@@ -276,9 +476,7 @@ object SolarAiBridgeInjector {
                                     ev.stopPropagation();
                                 } catch (e0) {}
                                 try {
-                                    if (window.__vtsolarScanTelemetry) {
-                                        window.__vtsolarScanTelemetry();
-                                    }
+                                    scanSolarTelemetry();
                                 } catch (e1) {}
                                 try {
                                     if (window.VTSolarBridge && typeof window.VTSolarBridge.openAiAssistant === 'function') {
@@ -288,166 +486,12 @@ object SolarAiBridgeInjector {
                             }, true);
                         }
 
-                        // Mount immediately to the left of VT without reparenting React's VT element
                         if (btn.parentElement !== parent || btn.nextElementSibling !== vtBadge) {
                             try {
                                 parent.insertBefore(btn, vtBadge);
                             } catch (eIns) {}
                         }
                         applyAiBtnVisualState(btn, vtBadge);
-                    }
-
-                    function parsePowerWatts(text) {
-                        if (!text) return null;
-                        var m = text.match(/(-?\d+(?:[.,]\d+)?)\s*(kW|W)\b/i);
-                        if (!m) return null;
-                        var raw = parseFloat(m[1].replace(',', '.'));
-                        if (isNaN(raw)) return null;
-                        return m[2].toLowerCase() === 'kw' ? raw * 1000.0 : raw;
-                    }
-
-                    function parseNumberUnit(text, unitRegex) {
-                        if (!text) return null;
-                        var m = text.match(unitRegex);
-                        if (!m) return null;
-                        var raw = parseFloat(m[1].replace(',', '.'));
-                        return isNaN(raw) ? null : raw;
-                    }
-
-                    function extractMetricNearLabel(labelKeywords, extractorFn) {
-                        var nodes = document.querySelectorAll('div, span, p, section, article, h2, h3, h4, strong');
-                        for (var i = 0; i < nodes.length; i++) {
-                            var el = nodes[i];
-                            if (!el || el.id === AI_BTN_ID) continue;
-                            var direct = (el.textContent || '').trim();
-                            if (direct.length === 0 || direct.length > 90) continue;
-                            var upper = direct.toUpperCase();
-                            var matched = false;
-                            for (var k = 0; k < labelKeywords.length; k++) {
-                                if (upper.indexOf(labelKeywords[k]) !== -1) {
-                                    matched = true;
-                                    break;
-                                }
-                            }
-                            if (!matched) continue;
-
-                            // Check self first, then up to 2 ancestor containers
-                            var cur = el;
-                            for (var d = 0; d < 3 && cur; d++) {
-                                if (cur.tagName === 'BODY' || cur.tagName === 'MAIN') break;
-                                var t = (cur.textContent || '').replace(/\s+/g, ' ').trim();
-                                if (t.length <= 160) {
-                                    var val = extractorFn(t);
-                                    if (val !== null && val !== undefined) return val;
-                                }
-                                cur = cur.parentElement;
-                            }
-                        }
-                        return null;
-                    }
-
-                    function scanSolarTelemetry() {
-                        if (!document.body) return;
-                        var bodyText = (document.body.innerText || document.body.textContent || '').replace(/\s+/g, ' ');
-                        if (!bodyText || bodyText.length < 10) return;
-                        var bodyUpper = bodyText.toUpperCase();
-
-                        // 1. THU PV / SOLAR (W)
-                        var pvPowerW = extractMetricNearLabel(['THU PV', 'SOLAR'], function(t) {
-                            return parsePowerWatts(t);
-                        });
-                        // 2. HÒA LƯỚI (W)
-                        var gridPowerW = extractMetricNearLabel(['HÒA LƯỚI', 'HOA LUOI'], function(t) {
-                            return parsePowerWatts(t);
-                        });
-                        // 3. Inverter / Công suất (W)
-                        var inverterPowerW = extractMetricNearLabel(['CÔNG SUẤT', 'CONG SUAT', 'INV', 'MPPT'], function(t) {
-                            return parsePowerWatts(t);
-                        });
-
-                        // 4. Pin lưu trữ / Battery Volt & Amp
-                        var batteryVoltageV = extractMetricNearLabel(['PIN LƯU TRỮ', 'PIN LUU TRU', 'BATTERY'], function(t) {
-                            return parseNumberUnit(t, /(\d+(?:[.,]\d+)?)\s*V\b/i);
-                        });
-                        var batteryAmpA = extractMetricNearLabel(['PIN LƯU TRỮ', 'PIN LUU TRU', 'BATTERY'], function(t) {
-                            return parseNumberUnit(t, /(-?\d+(?:[.,]\d+)?)\s*A\b/i);
-                        });
-
-                        // 5. Inverter Temperature (°C) - highest plausible device temp on page
-                        var inverterTempC = null;
-                        var tempMatches = bodyText.match(/(\d{1,2}(?:[.,]\d)?)\s*°\s*C/gi);
-                        if (tempMatches) {
-                            for (var tm = 0; tm < tempMatches.length; tm++) {
-                                var tv = parseNumberUnit(tempMatches[tm], /(\d{1,2}(?:[.,]\d)?)/);
-                                if (tv !== null && tv >= 10 && tv <= 110) {
-                                    if (inverterTempC === null || tv > inverterTempC) {
-                                        inverterTempC = tv;
-                                    }
-                                }
-                            }
-                        }
-
-                        // 6. Battery / Status percentage (%)
-                        var batteryPercent = null;
-                        var pctMatches = bodyText.match(/\b(\d{1,3})\s*%/g);
-                        if (pctMatches) {
-                            for (var pm = 0; pm < pctMatches.length; pm++) {
-                                var pv = parseInt(pctMatches[pm], 10);
-                                if (!isNaN(pv) && pv >= 0 && pv <= 100) {
-                                    batteryPercent = pv;
-                                    break;
-                                }
-                            }
-                        }
-
-                        // 7. Sản lượng hôm nay (kWh)
-                        var todayYieldKwh = extractMetricNearLabel(['SẢN LƯỢNG HÔM NAY', 'SAN LUONG HOM NAY', 'HÔM NAY', 'HOM NAY'], function(t) {
-                            return parseNumberUnit(t, /(\d+(?:[.,]\d+)?)\s*kWh\b/i);
-                        });
-
-                        // 8. Tiền tiết kiệm (VND text)
-                        var todaySavingsText = extractMetricNearLabel(['TIỀN TIẾT KIỆM', 'TIEN TIET KIEM', 'TIẾT KIỆM'], function(t) {
-                            var m = t.match(/([\d.,]+\s*đ)/i);
-                            return m ? m[1].trim() : null;
-                        });
-
-                        // 9. Online / Offline status
-                        var isOffline = bodyUpper.indexOf('NGOẠI TUYẾN') !== -1 ||
-                            bodyUpper.indexOf('NGOAI TUYEN') !== -1 ||
-                            bodyUpper.indexOf('MẤT KẾT NỐI') !== -1 ||
-                            bodyUpper.indexOf('MAT KET NOI') !== -1 ||
-                            bodyUpper.indexOf('OFFLINE') !== -1;
-
-                        var statusLabel = null;
-                        var statusCandidates = [
-                            'NGOẠI TUYẾN', 'MẤT KẾT NỐI', 'DỪNG SẠC (NẮNG YẾU)',
-                            'ĐANG HOẠT ĐỘNG', 'TRỰC TUYẾN', 'ĐANG SẠC', 'CHỜ HOẠT ĐỘNG'
-                        ];
-                        for (var sc = 0; sc < statusCandidates.length; sc++) {
-                            if (bodyUpper.indexOf(statusCandidates[sc]) !== -1) {
-                                statusLabel = statusCandidates[sc];
-                                break;
-                            }
-                        }
-
-                        var payload = {
-                            pvPowerW: pvPowerW,
-                            gridPowerW: gridPowerW,
-                            inverterPowerW: inverterPowerW,
-                            batteryVoltageV: batteryVoltageV,
-                            batteryAmpA: batteryAmpA,
-                            batteryPercent: batteryPercent,
-                            inverterTempC: inverterTempC,
-                            todayYieldKwh: todayYieldKwh,
-                            todaySavingsText: todaySavingsText,
-                            deviceName: null,
-                            statusLabel: statusLabel,
-                            isOffline: isOffline
-                        };
-
-                        if (window.VTSolarBridge && typeof window.VTSolarBridge.onTelemetryJson === 'function') {
-                            window.VTSolarBridge.onTelemetryJson(JSON.stringify(payload));
-                        }
                     }
 
                     window.__vtsolarEnsureAiButton = ensureAiButtonMounted;
@@ -479,15 +523,16 @@ object SolarAiBridgeInjector {
                         }, 900);
                     }
 
-                    if (!window.__vtsolarTelemetryInterval) {
-                        window.setTimeout(scanSolarTelemetry, 1200);
-                        window.setTimeout(scanSolarTelemetry, 3500);
-                        window.__vtsolarTelemetryInterval = window.setInterval(function() {
-                            if (window.__vtsolarScanTelemetry) {
-                                window.__vtsolarScanTelemetry();
-                            }
-                        }, 15000);
+                    if (window.__vtsolarTelemetryInterval) {
+                        window.clearInterval(window.__vtsolarTelemetryInterval);
                     }
+                    window.setTimeout(scanSolarTelemetry, 600);
+                    window.setTimeout(scanSolarTelemetry, 2000);
+                    window.__vtsolarTelemetryInterval = window.setInterval(function() {
+                        if (window.__vtsolarScanTelemetry) {
+                            window.__vtsolarScanTelemetry();
+                        }
+                    }, 5000);
                 } catch (e) {}
             })();
         """.trimIndent()
@@ -520,10 +565,55 @@ object SolarAiBridgeInjector {
         webView.evaluateJavascript(script, null)
     }
 
-    fun requestImmediateTelemetryScan(webView: WebView) {
-        webView.evaluateJavascript(
-            "try { if (window.__vtsolarScanTelemetry) window.__vtsolarScanTelemetry(); } catch (e) {}",
-            null,
-        )
+    /**
+     * Immediately evaluates the direct `document.body.innerText` regex extractor inside the WebView
+     * and returns the raw JSON object string directly through [onResult] (independent of JS bridge
+     * timing so the AI Assistant Dialog always shows 100% live numbers right away).
+     */
+    fun scanTelemetryNow(
+        webView: WebView,
+        onResult: (String) -> Unit,
+    ) {
+        val script = """
+            (function() {
+                try {
+                    $DIRECT_INNER_TEXT_SCAN_FN
+                    var payload = __vtsolarExtractTelemetryFromText();
+                    if (!payload) return '';
+                    var jsonStr = JSON.stringify(payload);
+                    if (window.VTSolarBridge && typeof window.VTSolarBridge.onTelemetryJson === 'function') {
+                        window.VTSolarBridge.onTelemetryJson(jsonStr);
+                    }
+                    return jsonStr;
+                } catch (e) {
+                    return '';
+                }
+            })();
+        """.trimIndent()
+
+        webView.evaluateJavascript(script) { rawResult ->
+            val decoded = decodeEvaluateJsJson(rawResult)
+            if (!decoded.isNullOrBlank()) {
+                onResult(decoded)
+            }
+        }
+    }
+
+    private fun decodeEvaluateJsJson(rawResult: String?): String? {
+        if (rawResult.isNullOrBlank() || rawResult == "null" || rawResult == "\"\"") {
+            return null
+        }
+        val trimmed = rawResult.trim()
+        if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+            return trimmed
+        }
+        return runCatching {
+            val parsed = JSONTokener(trimmed).nextValue()
+            when (parsed) {
+                is String -> parsed.trim().takeIf { it.startsWith("{") && it.endsWith("}") }
+                is JSONObject -> parsed.toString()
+                else -> null
+            }
+        }.getOrNull()
     }
 }

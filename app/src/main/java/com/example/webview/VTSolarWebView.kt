@@ -60,8 +60,8 @@ class VTSolarWebView @JvmOverloads constructor(
         SolarAiBridgeInjector.syncAiButtonState(this, mode, hasAlert)
     }
 
-    fun requestTelemetryScan() {
-        SolarAiBridgeInjector.requestImmediateTelemetryScan(this)
+    fun scanTelemetryNow(onResult: (String) -> Unit = {}) {
+        SolarAiBridgeInjector.scanTelemetryNow(this, onResult)
     }
 
     internal fun applyWebViewSurfaceColor(mode: SolarThemeMode) {

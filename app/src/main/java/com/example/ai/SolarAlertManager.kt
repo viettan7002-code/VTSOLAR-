@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -23,7 +24,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Manages high-priority Android notifications (Android 13+ POST_NOTIFICATIONS aware) and
- * offline Vietnamese TextToSpeech alerts/reports for VTSOLAR v2.9.
+ * natural, expressive Vietnamese TextToSpeech alerts/reports for VTSOLAR v3.0.
  */
 class SolarAlertManager(
     private val context: Context,
@@ -74,8 +75,14 @@ class SolarAlertManager(
                     if (langResult == TextToSpeech.LANG_MISSING_DATA || langResult == TextToSpeech.LANG_NOT_SUPPORTED) {
                         engine.setLanguage(Locale.getDefault())
                     }
+
+                    // Prefer Google's natural high-quality online/network Vietnamese female voice
+                    selectBestVietnameseVoice(engine)
+
+                    // Expressive, warm announcer cadence instead of flat robotic speech
                     engine.setSpeechRate(0.96f)
-                    engine.setPitch(1.0f)
+                    engine.setPitch(1.08f)
+
                     engine.setOnUtteranceProgressListener(
                         object : UtteranceProgressListener() {
                             override fun onStart(utteranceId: String?) {
@@ -105,6 +112,54 @@ class SolarAlertManager(
                 }
             }
         }
+    }
+
+    private fun selectBestVietnameseVoice(engine: TextToSpeech) {
+        runCatching {
+            val voices = engine.voices ?: return
+            val viVoices = voices.filter { voice ->
+                voice.locale?.language.equals("vi", ignoreCase = true) ||
+                    voice.name.contains("vi-vn", ignoreCase = true) ||
+                    voice.name.contains("vi_vn", ignoreCase = true)
+            }
+            if (viVoices.isEmpty()) return
+
+            val bestVoice = viVoices.maxByOrNull { scoreVietnameseVoice(it) }
+            if (bestVoice != null) {
+                engine.voice = bestVoice
+            }
+        }
+    }
+
+    private fun scoreVietnameseVoice(voice: Voice): Int {
+        val name = voice.name.lowercase(Locale.ROOT)
+        var score = 0
+
+        if (name.contains("vi-vn") || name.contains("vi_vn")) score += 40
+        // Strongly prefer Google online neural/network voices for lifelike intonation
+        if (voice.isNetworkConnectionRequired || name.contains("network") || name.contains("neural") || name.contains("wavenet")) {
+            score += 55
+        }
+        // Prefer natural Vietnamese female Google voices (e.g. vi-vn-x-gft-network, vi-vn-x-vif-network, vi-vn-x-vic-network)
+        val isPreferredFemale = name.contains("female") ||
+            name.contains("gft") ||
+            name.contains("vif") ||
+            name.contains("vic") ||
+            name.contains("vie") ||
+            name.contains("sfg")
+        val isLikelyMale = name.contains("male") && !name.contains("female") ||
+            name.contains("vid") ||
+            name.contains("vig")
+
+        if (isPreferredFemale) score += 35
+        if (isLikelyMale) score -= 15
+
+        // Voice quality bonus (VERY_HIGH = 500, HIGH = 400, NORMAL = 300)
+        score += (voice.quality / 10)
+        // Lower latency bonus as tie-breaker
+        if (voice.latency <= Voice.LATENCY_NORMAL) score += 5
+
+        return score
     }
 
     fun hasNotificationPermission(): Boolean {
@@ -186,19 +241,21 @@ class SolarAlertManager(
     }
 
     fun speakNow(text: String) {
-        val clean = text.trim()
-        if (clean.isBlank()) return
+        val naturalSpeech = normalizeTextForNaturalVietnameseSpeech(text)
+        if (naturalSpeech.isBlank()) return
         val engine = tts
         if (engine == null || !ttsReady) {
-            pendingUtterance = clean
+            pendingUtterance = naturalSpeech
             if (engine == null) {
                 initTextToSpeech()
             }
             return
         }
         runCatching {
+            engine.setSpeechRate(0.96f)
+            engine.setPitch(1.08f)
             engine.speak(
-                clean,
+                naturalSpeech,
                 TextToSpeech.QUEUE_FLUSH,
                 null,
                 "vtsolar_ai_${System.currentTimeMillis()}",
@@ -227,5 +284,54 @@ class SolarAlertManager(
         private const val CHANNEL_ID = "vtsolar_smart_alerts"
         private const val NOTIFICATION_BASE_ID = 4200
         private const val ALERT_COOLDOWN_MS = 5L * 60L * 1_000L
+
+        /**
+         * Converts technical solar metrics and raw markdown into warm, natural Vietnamese phrasing
+         * with proper pauses so TextToSpeech sounds smooth like a human announcer.
+         */
+        fun normalizeTextForNaturalVietnameseSpeech(raw: String): String {
+            var s = raw.trim()
+            if (s.isBlank()) return ""
+
+            // Strip markdown formatting & emojis that sound unnatural when read aloud
+            s = s.replace(Regex("[*_`~#>]"), " ")
+            s = s.replace("•", ", ")
+            s = s.replace("—", ", ")
+            s = s.replace("–", ", ")
+            s = s.replace("|", ", ")
+            s = s.replace(Regex("[\uD83C-\uDBFF\uDC00-\uDFFF]+"), " ")
+            s = s.replace(Regex("[☀⚡🔋🌡✨✦✅⚠🔄]"), " ")
+
+            // Brand & solar acronyms
+            s = s.replace(Regex("\\bVTSOLAR\\b", RegexOption.IGNORE_CASE), "Vê Tê Sô La")
+            s = s.replace(Regex("\\bOpen-Meteo\\b", RegexOption.IGNORE_CASE), "dự báo thời tiết")
+            s = s.replace(Regex("\\bMPPT\\b", RegexOption.IGNORE_CASE), "sạc năng lượng")
+            s = s.replace(Regex("\\bPV\\b"), "pin mặt trời")
+            s = s.replace(Regex("\\bAC/DC\\b", RegexOption.IGNORE_CASE), "xoay chiều và một chiều")
+            s = s.replace(Regex("\\bDC\\b"), "một chiều")
+            s = s.replace(Regex("\\bAC\\b"), "xoay chiều")
+
+            // Technical units -> smooth spoken Vietnamese
+            s = s.replace(Regex("(?i)MJ/m²"), "mê ga jun trên mét vuông")
+            s = s.replace(Regex("(?i)(\\d+(?:[.,]\\d+)?)\\s*kWh\\b"), "$1 ký điện")
+            s = s.replace(Regex("(?i)(\\d+(?:[.,]\\d+)?)\\s*kW\\b"), "$1 ki lô oát")
+            s = s.replace(Regex("(?i)(\\d+(?:[.,]\\d+)?)\\s*W\\b"), "$1 oát")
+            s = s.replace(Regex("(\\d+(?:[.,]\\d+)?)\\s*(?:[°º]\\s*C|℃)"), "$1 độ C")
+            s = s.replace(Regex("(?i)(\\d+(?:[.,]\\d+)?)\\s*V\\b"), "$1 vôn")
+            s = s.replace(Regex("(?i)(\\d+(?:[.,]\\d+)?)\\s*A\\b"), "$1 am pe")
+            s = s.replace(Regex("(\\d+(?:[.,]\\d+)?)\\s*%"), "$1 phần trăm")
+            s = s.replace(Regex("(\\d[\\d.,]*)\\s*đ\\b"), "$1 đồng")
+
+            // Pronounce decimal numbers naturally in Vietnamese ("12.5" -> "12 phẩy 5")
+            s = s.replace(Regex("(\\d+)\\.(\\d{1,2})(?!\\d)"), "$1 phẩy $2")
+
+            // Turn line breaks into natural breathing pauses
+            s = s.replace(Regex("\\n+"), ". ")
+            s = s.replace(Regex("\\s*,\\s*,+"), ", ")
+            s = s.replace(Regex("\\s*\\.\\s*\\.+"), ". ")
+            s = s.replace(Regex("\\s{2,}"), " ")
+
+            return s.trim()
+        }
     }
 }

@@ -3,7 +3,9 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ai.PollinationsAiService
 import com.example.ai.SolarAiAnalysisReport
+import com.example.ai.SolarAiChatMessage
 import com.example.ai.SolarAiEngine
 import com.example.ai.SolarAlertManager
 import com.example.ai.SolarAlertSettings
@@ -57,6 +59,11 @@ data class MonitorUiState(
     val alertSettings: SolarAlertSettings = SolarAlertSettings(),
     val latestTelemetry: SolarTelemetrySnapshot? = null,
     val aiReport: SolarAiAnalysisReport = SolarAiEngine.analyze(null, null, SolarAlertSettings()),
+    val onlineAiSummary: String? = null,
+    val isOnlineAiLoading: Boolean = false,
+    val isOnlineAiActive: Boolean = false,
+    val aiChatMessages: List<SolarAiChatMessage> = emptyList(),
+    val isAiChatReplying: Boolean = false,
     val showAiAssistantDialog: Boolean = false,
     val isAiSpeaking: Boolean = false,
     val fabVerticalFraction: Float = 0.04f,
@@ -85,6 +92,9 @@ class MonitorViewModel(
     private var downloadJob: Job? = null
     private var weatherJob: Job? = null
     private var forecastJob: Job? = null
+    private var onlineAiSummaryJob: Job? = null
+    private var aiChatJob: Job? = null
+    private var hasFetchedOnlineSummaryForOpenSession: Boolean = false
 
     init {
         viewModelScope.launch {
@@ -268,6 +278,7 @@ class MonitorViewModel(
 
     fun onWebTelemetryReceived(rawJson: String) {
         val snapshot = SolarTelemetrySnapshot.fromJson(rawJson) ?: return
+        val previousHadData = _uiState.value.latestTelemetry?.hasAnyData == true
         val currentState = _uiState.value
         val report = SolarAiEngine.analyze(
             telemetry = snapshot,
@@ -286,9 +297,15 @@ class MonitorViewModel(
                 voiceAlertsEnabled = currentState.alertSettings.voiceAlertsEnabled,
             )
         }
+        // If AI dialog is open and we just obtained fresh telemetry for the first time in this open session,
+        // immediately ask Pollinations AI to summarize using these live readings.
+        if (_uiState.value.showAiAssistantDialog && snapshot.hasAnyData && (!hasFetchedOnlineSummaryForOpenSession || !previousHadData)) {
+            refreshOnlineAiSummary(force = true)
+        }
     }
 
     fun openAiAssistantDialog() {
+        hasFetchedOnlineSummaryForOpenSession = false
         _uiState.update { state ->
             val freshReport = SolarAiEngine.analyze(
                 telemetry = state.latestTelemetry,
@@ -304,19 +321,110 @@ class MonitorViewModel(
         if (_uiState.value.weatherInfo == null) {
             refreshWeather()
         }
+        // Kick off online AI summary slightly delayed (260ms) so immediate evaluateJavascript telemetry lands first
+        onlineAiSummaryJob?.cancel()
+        onlineAiSummaryJob = viewModelScope.launch {
+            delay(260L)
+            if (_uiState.value.showAiAssistantDialog && !hasFetchedOnlineSummaryForOpenSession) {
+                refreshOnlineAiSummary(force = true)
+            }
+        }
+    }
+
+    fun refreshOnlineAiSummary(force: Boolean = true) {
+        if (_uiState.value.isOnlineAiLoading && !force) return
+        hasFetchedOnlineSummaryForOpenSession = true
+        onlineAiSummaryJob?.cancel()
+        _uiState.update { it.copy(isOnlineAiLoading = true) }
+
+        onlineAiSummaryJob = viewModelScope.launch {
+            val stateSnapshot = _uiState.value
+            val response = PollinationsAiService.generateLiveSummary(
+                telemetry = stateSnapshot.latestTelemetry,
+                weather = stateSnapshot.weatherInfo,
+                settings = stateSnapshot.alertSettings,
+                offlineReport = stateSnapshot.aiReport,
+            )
+            _uiState.update { state ->
+                state.copy(
+                    onlineAiSummary = response.text,
+                    isOnlineAiActive = response.isOnline,
+                    isOnlineAiLoading = false,
+                )
+            }
+        }
+    }
+
+    fun sendAiChatQuestion(rawQuestion: String) {
+        val cleanQuestion = rawQuestion.trim()
+        if (cleanQuestion.isBlank() || _uiState.value.isAiChatReplying) return
+
+        val userMessage = SolarAiChatMessage(
+            isUser = true,
+            text = cleanQuestion,
+            isOnlineSource = true,
+        )
+        _uiState.update { state ->
+            state.copy(
+                aiChatMessages = state.aiChatMessages + userMessage,
+                isAiChatReplying = true,
+            )
+        }
+
+        aiChatJob?.cancel()
+        aiChatJob = viewModelScope.launch {
+            val stateSnapshot = _uiState.value
+            val response = PollinationsAiService.askQuestion(
+                question = cleanQuestion,
+                telemetry = stateSnapshot.latestTelemetry,
+                weather = stateSnapshot.weatherInfo,
+                settings = stateSnapshot.alertSettings,
+                offlineReport = stateSnapshot.aiReport,
+                recentMessages = stateSnapshot.aiChatMessages.dropLast(1),
+            )
+            val replyMessage = SolarAiChatMessage(
+                isUser = false,
+                text = response.text,
+                isOnlineSource = response.isOnline,
+            )
+            _uiState.update { state ->
+                state.copy(
+                    aiChatMessages = state.aiChatMessages + replyMessage,
+                    isOnlineAiActive = state.isOnlineAiActive || response.isOnline,
+                    isAiChatReplying = false,
+                )
+            }
+        }
+    }
+
+    fun speakAiText(text: String) {
+        if (text.isBlank()) return
+        alertManager.speakNow(text)
     }
 
     fun dismissAiAssistantDialog() {
         alertManager.stopSpeaking()
-        _uiState.update { it.copy(showAiAssistantDialog = false) }
+        onlineAiSummaryJob?.cancel()
+        _uiState.update {
+            it.copy(
+                showAiAssistantDialog = false,
+                isOnlineAiLoading = false,
+            )
+        }
     }
 
     fun toggleSpeakAiReport() {
         if (_uiState.value.isAiSpeaking) {
             alertManager.stopSpeaking()
         } else {
-            val report = _uiState.value.aiReport
-            alertManager.speakNow(report.spokenFullReport)
+            val state = _uiState.value
+            val onlineSummary = state.onlineAiSummary?.trim()
+            val script = if (!onlineSummary.isNullOrBlank()) {
+                onlineSummary
+            } else {
+                state.aiReport.spokenFullReport
+            }
+            alertManager.speakNow(script)
         }
     }
 
@@ -633,6 +741,8 @@ class MonitorViewModel(
         downloadJob?.cancel()
         weatherJob?.cancel()
         forecastJob?.cancel()
+        onlineAiSummaryJob?.cancel()
+        aiChatJob?.cancel()
         alertManager.release()
     }
 

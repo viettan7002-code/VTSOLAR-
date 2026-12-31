@@ -47,18 +47,30 @@
     <string name="forecast_dialog_subtitle">Lịch Âm Việt Nam • Bức xạ nắng PV (MJ/m²)</string>
     <string name="forecast_loading">Đang tải dự báo thời tiết 10 ngày…</string>
 
-    <!-- Offline AI Energy Monitor & Smart Alert Assistant (v2.9) -->
+    <!-- Online Smart Solar AI Assistant & Smart Alert Monitor (v3.0) -->
     <string name="ai_dialog_title">Trợ lý AI VTSOLAR</string>
-    <string name="ai_dialog_subtitle">Phân tích năng lượng 100% Offline • Không cần API Key</string>
-    <string name="ai_section_overview">Đánh giá tổng quan tức thì</string>
+    <string name="ai_dialog_subtitle_online">Trợ lý Online thông minh • Miễn phí</string>
+    <string name="ai_dialog_subtitle_loading">Đang phân tích dữ liệu trực tuyến…</string>
+    <string name="ai_dialog_subtitle_offline">Chế độ Offline dự phòng • Tự động quét</string>
+    <string name="ai_badge_online">Online AI</string>
+    <string name="ai_badge_offline">Offline</string>
+    <string name="ai_badge_thinking">Đang nghĩ…</string>
+    <string name="ai_section_overview">Nhận xét từ Trợ lý AI</string>
     <string name="ai_section_recommendations">Gợi ý sử dụng tải thông minh</string>
+    <string name="ai_section_chat">Hỏi đáp nhanh với Trợ lý AI</string>
+    <string name="ai_quick_question_battery">Bình hiện tại dùng được bao lâu?</string>
+    <string name="ai_quick_question_load">Trời này nên bật tải gì hợp lý?</string>
+    <string name="ai_chat_input_hint">Hỏi về bình, công suất, tải…</string>
+    <string name="ai_chat_send_cd">Gửi câu hỏi cho Trợ lý AI</string>
+    <string name="ai_chat_replying">Trợ lý đang trả lời…</string>
     <string name="ai_metric_pv">Thu PV</string>
     <string name="ai_metric_grid">Hòa lưới</string>
     <string name="ai_metric_battery">Pin lưu trữ</string>
     <string name="ai_metric_temp">Nhiệt độ</string>
     <string name="ai_weather_footer">Thời tiết đối chiếu (Open-Meteo): %1$d°C • %2$s</string>
-    <string name="ai_action_speak_report">Đọc báo cáo bằng giọng nói</string>
-    <string name="ai_action_stop_speaking">Dừng đọc báo cáo</string>
+    <string name="ai_action_speak_report">Đọc báo cáo</string>
+    <string name="ai_action_stop_speaking">Dừng đọc</string>
+    <string name="ai_action_speak_reply_cd">Đọc câu trả lời này bằng giọng nói</string>
     <string name="ai_action_rescan">Quét lại thông số</string>
     <string name="ai_settings_title">Cảnh báo AI thông minh</string>
     <string name="ai_settings_low_battery_label">Ngưỡng pin yếu</string>
@@ -74,7 +86,7 @@
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Tích hợp Trợ lý AI Giám sát Năng lượng &amp; Cảnh báo Thông minh 100% Offline ngay cạnh vòng tròn VT (hỗ trợ thông báo đẩy, giọng nói Tiếng Việt TTS, gợi ý sử dụng tải và cài đặt ngưỡng pin/nhiệt độ).</string>
+    <string name="update_default_notes">Nâng cấp Trợ lý AI Online (Pollinations AI miễn phí, không cần API Key) kèm khung chat hỏi đáp tự do, sửa triệt để lỗi đọc thông số trang web bằng Regex innerText (quét tức thì + 5 giây/lần), giọng đọc nữ tiếng Việt tự nhiên và tối ưu giao diện hộp thoại không cắt chữ.</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

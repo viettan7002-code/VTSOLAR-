@@ -234,6 +234,19 @@ fun SolarMonitorScreen(
         webViewRef?.syncAiAlertIndicator(uiState.themeMode, uiState.aiReport.hasAlert)
     }
 
+    // Immediate live regex scan on AI dialog open + continuous 5-second live telemetry refresh
+    LaunchedEffect(uiState.showAiAssistantDialog, webViewRef) {
+        val wv = webViewRef ?: return@LaunchedEffect
+        if (uiState.showAiAssistantDialog) {
+            while (true) {
+                wv.scanTelemetryNow { rawJson ->
+                    viewModel.onWebTelemetryReceived(rawJson)
+                }
+                delay(5_000L)
+            }
+        }
+    }
+
     LaunchedEffect(uiState.statusBannerMessage) {
         if (uiState.statusBannerMessage != null) {
             delay(2800L)
@@ -274,6 +287,9 @@ fun SolarMonitorScreen(
             }
 
             override fun onOpenAiAssistant() {
+                webViewRef?.scanTelemetryNow { rawJson ->
+                    viewModel.onWebTelemetryReceived(rawJson)
+                }
                 viewModel.openAiAssistantDialog()
             }
 
@@ -508,11 +524,26 @@ fun SolarMonitorScreen(
                 telemetry = uiState.latestTelemetry,
                 weatherInfo = uiState.weatherInfo,
                 report = uiState.aiReport,
+                onlineSummary = uiState.onlineAiSummary,
+                isOnlineAiLoading = uiState.isOnlineAiLoading,
+                isOnlineAiActive = uiState.isOnlineAiActive,
+                chatMessages = uiState.aiChatMessages,
+                isChatReplying = uiState.isAiChatReplying,
                 isSpeaking = uiState.isAiSpeaking,
                 onRefreshScan = {
-                    webViewRef?.requestTelemetryScan()
+                    val wv = webViewRef
+                    if (wv != null) {
+                        wv.scanTelemetryNow { rawJson ->
+                            viewModel.onWebTelemetryReceived(rawJson)
+                            viewModel.refreshOnlineAiSummary(force = true)
+                        }
+                    } else {
+                        viewModel.refreshOnlineAiSummary(force = true)
+                    }
                     viewModel.refreshWeather(force = true)
                 },
+                onSendQuestion = { question -> viewModel.sendAiChatQuestion(question) },
+                onSpeakMessage = { msg -> viewModel.speakAiText(msg) },
                 onToggleSpeakReport = { viewModel.toggleSpeakAiReport() },
                 onDismiss = { viewModel.dismissAiAssistantDialog() },
             )

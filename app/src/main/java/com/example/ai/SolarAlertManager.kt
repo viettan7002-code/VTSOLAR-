@@ -41,12 +41,42 @@ class SolarAlertManager(
     @Volatile
     private var pendingUtterance: String? = null
 
+    @Volatile
+    private var currentVoiceGender: SolarAiVoiceGender = SolarAiVoiceGender.FEMALE
+
     private val _isSpeaking = MutableStateFlow(false)
     val isSpeaking: StateFlow<Boolean> = _isSpeaking.asStateFlow()
 
     init {
         ensureNotificationChannel()
         initTextToSpeech()
+    }
+
+    fun setVoiceGender(gender: SolarAiVoiceGender) {
+        currentVoiceGender = gender
+        val engine = tts
+        if (engine != null && ttsReady) {
+            selectBestVietnameseVoice(engine, gender)
+            applyVoiceProsody(engine, gender)
+        }
+    }
+
+    private fun applyVoiceProsody(
+        engine: TextToSpeech,
+        gender: SolarAiVoiceGender,
+    ) {
+        runCatching {
+            when (gender) {
+                SolarAiVoiceGender.FEMALE -> {
+                    engine.setSpeechRate(0.96f)
+                    engine.setPitch(FEMALE_VOICE_PITCH)
+                }
+                SolarAiVoiceGender.MALE -> {
+                    engine.setSpeechRate(0.95f)
+                    engine.setPitch(MALE_VOICE_PITCH)
+                }
+            }
+        }
     }
 
     private fun ensureNotificationChannel() {
@@ -76,12 +106,9 @@ class SolarAlertManager(
                         engine.setLanguage(Locale.getDefault())
                     }
 
-                    // Prefer Google's natural high-quality online/network Vietnamese female voice
-                    selectBestVietnameseVoice(engine)
-
-                    // Expressive, warm announcer cadence instead of flat robotic speech
-                    engine.setSpeechRate(0.96f)
-                    engine.setPitch(1.08f)
+                    // Prefer Google's natural high-quality online/network Vietnamese voice matching user's Female/Male choice
+                    selectBestVietnameseVoice(engine, currentVoiceGender)
+                    applyVoiceProsody(engine, currentVoiceGender)
 
                     engine.setOnUtteranceProgressListener(
                         object : UtteranceProgressListener() {
@@ -114,7 +141,10 @@ class SolarAlertManager(
         }
     }
 
-    private fun selectBestVietnameseVoice(engine: TextToSpeech) {
+    private fun selectBestVietnameseVoice(
+        engine: TextToSpeech,
+        gender: SolarAiVoiceGender,
+    ) {
         runCatching {
             val voices = engine.voices ?: return
             val viVoices = voices.filter { voice ->
@@ -124,14 +154,17 @@ class SolarAlertManager(
             }
             if (viVoices.isEmpty()) return
 
-            val bestVoice = viVoices.maxByOrNull { scoreVietnameseVoice(it) }
+            val bestVoice = viVoices.maxByOrNull { scoreVietnameseVoice(it, gender) }
             if (bestVoice != null) {
                 engine.voice = bestVoice
             }
         }
     }
 
-    private fun scoreVietnameseVoice(voice: Voice): Int {
+    private fun scoreVietnameseVoice(
+        voice: Voice,
+        gender: SolarAiVoiceGender,
+    ): Int {
         val name = voice.name.lowercase(Locale.ROOT)
         var score = 0
 
@@ -140,19 +173,28 @@ class SolarAlertManager(
         if (voice.isNetworkConnectionRequired || name.contains("network") || name.contains("neural") || name.contains("wavenet")) {
             score += 55
         }
-        // Prefer natural Vietnamese female Google voices (e.g. vi-vn-x-gft-network, vi-vn-x-vif-network, vi-vn-x-vic-network)
+
         val isPreferredFemale = name.contains("female") ||
             name.contains("gft") ||
             name.contains("vif") ||
             name.contains("vic") ||
             name.contains("vie") ||
             name.contains("sfg")
-        val isLikelyMale = name.contains("male") && !name.contains("female") ||
+        val isLikelyMale = (name.contains("male") && !name.contains("female")) ||
             name.contains("vid") ||
-            name.contains("vig")
+            name.contains("vig") ||
+            name.contains("vnm")
 
-        if (isPreferredFemale) score += 35
-        if (isLikelyMale) score -= 15
+        when (gender) {
+            SolarAiVoiceGender.FEMALE -> {
+                if (isPreferredFemale) score += 45
+                if (isLikelyMale) score -= 25
+            }
+            SolarAiVoiceGender.MALE -> {
+                if (isLikelyMale) score += 45
+                if (isPreferredFemale) score -= 25
+            }
+        }
 
         // Voice quality bonus (VERY_HIGH = 500, HIGH = 400, NORMAL = 300)
         score += (voice.quality / 10)
@@ -252,8 +294,8 @@ class SolarAlertManager(
             return
         }
         runCatching {
-            engine.setSpeechRate(0.96f)
-            engine.setPitch(1.08f)
+            selectBestVietnameseVoice(engine, currentVoiceGender)
+            applyVoiceProsody(engine, currentVoiceGender)
             engine.speak(
                 naturalSpeech,
                 TextToSpeech.QUEUE_FLUSH,
@@ -284,6 +326,8 @@ class SolarAlertManager(
         private const val CHANNEL_ID = "vtsolar_smart_alerts"
         private const val NOTIFICATION_BASE_ID = 4200
         private const val ALERT_COOLDOWN_MS = 5L * 60L * 1_000L
+        private const val FEMALE_VOICE_PITCH = 1.08f
+        private const val MALE_VOICE_PITCH = 0.85f
 
         /**
          * Converts technical solar metrics and raw markdown into warm, natural Vietnamese phrasing

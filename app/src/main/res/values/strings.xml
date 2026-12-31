@@ -6,6 +6,7 @@
     <string name="cd_quick_menu_toggle">Mở bảng cài đặt nhanh VTSOLAR</string>
     <string name="cd_quick_menu_close">Thu gọn bảng cài đặt nhanh</string>
     <string name="quick_menu_title">Menu Cài đặt</string>
+    <string name="action_open_ai_assistant">Mở Trợ lý AI</string>
     <string name="action_refresh">Làm mới trang</string>
     <string name="action_home">Trang chủ</string>
     <string name="action_keep_screen_on">Giữ sáng</string>
@@ -84,8 +85,13 @@
     <string name="ai_settings_high_temp_label">Biến tần quá nhiệt</string>
     <string name="ai_settings_high_temp_sublabel">Cả máy 12V &amp; 24V • Bước 1°C</string>
     <string name="ai_settings_voice_alerts">Giọng nói cảnh báo (Tiếng Việt)</string>
+    <string name="ai_voice_gender_title">Giọng đọc Trợ lý AI</string>
+    <string name="ai_voice_female_label">Nữ (Bả)</string>
+    <string name="ai_voice_male_label">Nam (Ổng)</string>
     <string name="status_ai_voice_enabled">Đã bật giọng nói cảnh báo tiếng Việt</string>
     <string name="status_ai_voice_disabled">Đã tắt giọng nói cảnh báo tiếng Việt</string>
+    <string name="status_ai_voice_female_selected">Đã chuyển sang Giọng Nữ (Bả)</string>
+    <string name="status_ai_voice_male_selected">Đã chuyển sang Giọng Nam (Ổng)</string>
     <string name="status_ai_threshold_saved">Đã lưu ngưỡng bảo vệ</string>
     <string name="cd_decrease_12v_threshold">Giảm ngưỡng pin yếu hệ 12V</string>
     <string name="cd_increase_12v_threshold">Tăng ngưỡng pin yếu hệ 12V</string>
@@ -115,7 +121,7 @@
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Bản v3.5 nâng cấp mô hình Google Gemini sang gemini-3.5-flash-lite và tự động dự phòng qua gemini-3.5-flash / gemini-2.5-flash-lite khi gặp HTTP 404, giúp Trợ lý AI luôn kết nối Online ổn định.</string>
+    <string name="update_default_notes">Bản v3.6 bổ sung nút Mở Trợ lý AI ngay trong Menu Cài đặt nổi để dùng ở mọi màn hình, tự động đọc toàn bộ thông số chi tiết trang HÒA LƯỚI (ENERGY FLOW) / Bộ sạc 12V gửi Gemini phân tích chuyên sâu, và thêm tùy chọn Giọng đọc Nữ (Bả) / Nam (Ổng).</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

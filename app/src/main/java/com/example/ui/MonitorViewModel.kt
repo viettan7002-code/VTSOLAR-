@@ -8,6 +8,7 @@ import com.example.ai.PollinationsAiService
 import com.example.ai.SolarAiAnalysisReport
 import com.example.ai.SolarAiChatMessage
 import com.example.ai.SolarAiEngine
+import com.example.ai.SolarAiVoiceGender
 import com.example.ai.SolarAlertManager
 import com.example.ai.SolarAlertSettings
 import com.example.ai.SolarTelemetrySnapshot
@@ -58,6 +59,7 @@ data class MonitorUiState(
     val isForecastLoading: Boolean = false,
     val forecastError: String? = null,
     val alertSettings: SolarAlertSettings = SolarAlertSettings(),
+    val aiVoiceGender: SolarAiVoiceGender = SolarAiVoiceGender.FEMALE,
     val systemProfile: String = DEFAULT_SOLAR_SYSTEM_PROFILE,
     val geminiApiKey: String = "",
     val latestTelemetry: SolarTelemetrySnapshot? = null,
@@ -84,6 +86,7 @@ class MonitorViewModel(
     private val alertManager = SolarAlertManager(application)
 
     private val initialAlertSettings = preferencesRepository.getAlertSettings()
+    private val initialVoiceGender = preferencesRepository.getAiVoiceGender()
     private val initialSystemProfile = preferencesRepository.getSystemProfile()
     private val initialGeminiApiKey = preferencesRepository.getGeminiApiKey()
     private val _uiState = MutableStateFlow(
@@ -91,6 +94,7 @@ class MonitorViewModel(
             themeMode = preferencesRepository.getSavedThemeMode(),
             showInfoHeaderBar = preferencesRepository.getShowInfoHeaderBar(),
             alertSettings = initialAlertSettings,
+            aiVoiceGender = initialVoiceGender,
             systemProfile = initialSystemProfile,
             geminiApiKey = initialGeminiApiKey,
             aiReport = SolarAiEngine.analyze(null, null, initialAlertSettings),
@@ -106,8 +110,11 @@ class MonitorViewModel(
     private var hasFetchedOnlineSummaryForOpenSession: Boolean = false
 
     init {
+        alertManager.setVoiceGender(initialVoiceGender)
+
         viewModelScope.launch {
             preferencesRepository.preferencesFlow.collect { prefs ->
+                alertManager.setVoiceGender(prefs.aiVoiceGender)
                 _uiState.update { state ->
                     val refreshedReport = SolarAiEngine.analyze(
                         telemetry = state.latestTelemetry,
@@ -119,6 +126,7 @@ class MonitorViewModel(
                         themeMode = prefs.themeMode,
                         showInfoHeaderBar = prefs.showInfoHeaderBar,
                         alertSettings = prefs.alertSettings,
+                        aiVoiceGender = prefs.aiVoiceGender,
                         systemProfile = prefs.systemProfile,
                         geminiApiKey = prefs.geminiApiKey,
                         aiReport = refreshedReport,
@@ -289,7 +297,7 @@ class MonitorViewModel(
 
     fun onWebTelemetryReceived(rawJson: String) {
         val snapshot = SolarTelemetrySnapshot.fromJson(rawJson) ?: return
-        val previousHadData = _uiState.value.latestTelemetry?.hasAnyData == true
+        val previousHadContent = _uiState.value.latestTelemetry?.hasAnyScreenContent == true
         val currentState = _uiState.value
         val report = SolarAiEngine.analyze(
             telemetry = snapshot,
@@ -308,9 +316,9 @@ class MonitorViewModel(
                 voiceAlertsEnabled = currentState.alertSettings.voiceAlertsEnabled,
             )
         }
-        // If AI dialog is open and we just obtained fresh telemetry for the first time in this open session,
-        // immediately ask Pollinations AI to summarize using these live readings.
-        if (_uiState.value.showAiAssistantDialog && snapshot.hasAnyData && (!hasFetchedOnlineSummaryForOpenSession || !previousHadData)) {
+        // If AI dialog is open and we just obtained fresh screen text/telemetry for this open session,
+        // immediately ask Gemini AI to summarize using the exact live screen content.
+        if (_uiState.value.showAiAssistantDialog && snapshot.hasAnyScreenContent && (!hasFetchedOnlineSummaryForOpenSession || !previousHadContent)) {
             refreshOnlineAiSummary(force = true)
         }
     }
@@ -332,7 +340,7 @@ class MonitorViewModel(
         if (_uiState.value.weatherInfo == null) {
             refreshWeather()
         }
-        // Kick off online AI summary slightly delayed (260ms) so immediate evaluateJavascript telemetry lands first
+        // Kick off online AI summary slightly delayed (260ms) so immediate evaluateJavascript screen text lands first
         onlineAiSummaryJob?.cancel()
         onlineAiSummaryJob = viewModelScope.launch {
             delay(260L)
@@ -361,6 +369,7 @@ class MonitorViewModel(
                 settings = stateSnapshot.alertSettings,
                 systemProfile = stateSnapshot.systemProfile,
                 geminiApiKey = stateSnapshot.geminiApiKey,
+                voiceGender = stateSnapshot.aiVoiceGender,
                 offlineReport = stateSnapshot.aiReport,
             )
             _uiState.update { state ->
@@ -402,6 +411,7 @@ class MonitorViewModel(
                 settings = stateSnapshot.alertSettings,
                 systemProfile = stateSnapshot.systemProfile,
                 geminiApiKey = stateSnapshot.geminiApiKey,
+                voiceGender = stateSnapshot.aiVoiceGender,
                 offlineReport = stateSnapshot.aiReport,
                 recentMessages = stateSnapshot.aiChatMessages.dropLast(1),
             )
@@ -516,6 +526,25 @@ class MonitorViewModel(
                 alertSettings = updated,
                 statusBannerMessage = if (next) enabledMsg else disabledMsg,
             )
+        }
+    }
+
+    fun selectAiVoiceGender(
+        gender: SolarAiVoiceGender,
+        statusMsg: String,
+    ) {
+        if (_uiState.value.aiVoiceGender == gender) return
+        preferencesRepository.saveAiVoiceGender(gender)
+        alertManager.stopSpeaking()
+        alertManager.setVoiceGender(gender)
+        _uiState.update { state ->
+            state.copy(
+                aiVoiceGender = gender,
+                statusBannerMessage = statusMsg,
+            )
+        }
+        if (_uiState.value.showAiAssistantDialog) {
+            refreshOnlineAiSummary(force = true)
         }
     }
 

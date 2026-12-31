@@ -43,9 +43,12 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ElectricBolt
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Face
+import androidx.compose.material.icons.rounded.Face3
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Save
@@ -98,6 +101,7 @@ import com.example.R
 import com.example.ai.SolarAiAnalysisReport
 import com.example.ai.SolarAiChatMessage
 import com.example.ai.SolarAiEngine
+import com.example.ai.SolarAiVoiceGender
 import com.example.ai.SolarAlertSettings
 import com.example.ai.SolarAlertSeverity
 import com.example.ai.SolarTelemetrySnapshot
@@ -136,6 +140,7 @@ fun SolarAiAssistantDialog(
     weatherInfo: SolarWeatherInfo?,
     report: SolarAiAnalysisReport,
     alertSettings: SolarAlertSettings,
+    aiVoiceGender: SolarAiVoiceGender,
     systemProfile: String,
     geminiApiKey: String,
     onlineSummary: String?,
@@ -150,6 +155,7 @@ fun SolarAiAssistantDialog(
     onAdjust24vThreshold: (Float) -> Unit,
     onAdjustHighTempThreshold: (Int) -> Unit,
     onToggleVoiceAlerts: () -> Unit,
+    onSelectVoiceGender: (SolarAiVoiceGender) -> Unit,
     onSaveSystemProfile: (String) -> Unit,
     onSaveAndConnectGeminiKey: (String) -> Unit,
     onRefreshScan: () -> Unit,
@@ -461,10 +467,11 @@ fun SolarAiAssistantDialog(
                     )
                 }
 
-                // Collapsible "Cài đặt AI & Ngưỡng bảo vệ" (⚙️): Gemini API Key + Thresholds + System Profile
+                // Collapsible "Cài đặt AI & Ngưỡng bảo vệ" (⚙️): Gemini API Key + Thresholds + Voice + System Profile
                 AiProtectionSettingsCard(
                     expanded = isSettingsExpanded,
                     alertSettings = alertSettings,
+                    aiVoiceGender = aiVoiceGender,
                     systemProfile = systemProfile,
                     geminiApiKey = geminiApiKey,
                     themeMode = themeMode,
@@ -477,6 +484,7 @@ fun SolarAiAssistantDialog(
                     onAdjust24vThreshold = onAdjust24vThreshold,
                     onAdjustHighTempThreshold = onAdjustHighTempThreshold,
                     onToggleVoiceAlerts = onToggleVoiceAlerts,
+                    onSelectVoiceGender = onSelectVoiceGender,
                     onSaveSystemProfile = onSaveSystemProfile,
                     onSaveAndConnectGeminiKey = { key ->
                         isSettingsExpanded = false
@@ -972,6 +980,7 @@ fun SolarAiAssistantDialog(
 private fun AiProtectionSettingsCard(
     expanded: Boolean,
     alertSettings: SolarAlertSettings,
+    aiVoiceGender: SolarAiVoiceGender,
     systemProfile: String,
     geminiApiKey: String,
     themeMode: SolarThemeMode,
@@ -984,6 +993,7 @@ private fun AiProtectionSettingsCard(
     onAdjust24vThreshold: (Float) -> Unit,
     onAdjustHighTempThreshold: (Int) -> Unit,
     onToggleVoiceAlerts: () -> Unit,
+    onSelectVoiceGender: (SolarAiVoiceGender) -> Unit,
     onSaveSystemProfile: (String) -> Unit,
     onSaveAndConnectGeminiKey: (String) -> Unit,
 ) {
@@ -1052,8 +1062,9 @@ private fun AiProtectionSettingsCard(
                     color = primaryText,
                 )
                 val keyStatus = if (geminiApiKey.isNotBlank()) "Gemini ✓" else "Chưa có Key"
+                val voiceTag = if (aiVoiceGender == SolarAiVoiceGender.MALE) "Nam" else "Nữ"
                 AutoFitSingleLineText(
-                    text = "$keyStatus • 12V: ${SolarAiEngine.formatOneDecimal(alertSettings.lowBattery12vThresholdV.toDouble())}V • 24V: ${SolarAiEngine.formatOneDecimal(alertSettings.lowBattery24vThresholdV.toDouble())}V • ${alertSettings.highTempThresholdC}°C",
+                    text = "$keyStatus • $voiceTag • 12V: ${SolarAiEngine.formatOneDecimal(alertSettings.lowBattery12vThresholdV.toDouble())}V • 24V: ${SolarAiEngine.formatOneDecimal(alertSettings.lowBattery24vThresholdV.toDouble())}V",
                     maxFontSize = 10.5.sp,
                     minFontSize = 7.5.sp,
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
@@ -1394,9 +1405,108 @@ private fun AiProtectionSettingsCard(
                     )
                 }
 
+                // 4b. Tùy chọn Giọng đọc Trợ lý AI: Nữ (Bả) / Nam (Ổng)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, end = 6.dp, bottom = 2.dp)
+                        .testTag("ai_voice_gender_selector"),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.RecordVoiceOver,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        AutoFitSingleLineText(
+                            text = stringResource(R.string.ai_voice_gender_title),
+                            maxFontSize = 12.sp,
+                            minFontSize = 10.sp,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = primaryText,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        val voiceOptions = listOf(
+                            Triple(
+                                SolarAiVoiceGender.FEMALE,
+                                stringResource(R.string.ai_voice_female_label),
+                                Icons.Rounded.Face3,
+                            ),
+                            Triple(
+                                SolarAiVoiceGender.MALE,
+                                stringResource(R.string.ai_voice_male_label),
+                                Icons.Rounded.Face,
+                            ),
+                        )
+                        voiceOptions.forEach { (gender, label, iconVector) ->
+                            val isSelected = aiVoiceGender == gender
+                            val optionAccent = if (gender == SolarAiVoiceGender.FEMALE) accentColor else warmAccent
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (isSelected) {
+                                            optionAccent.copy(alpha = if (themeMode.isLightNeu || themeMode.isIceGlass) 0.16f else 0.24f)
+                                        } else {
+                                            secondaryText.copy(alpha = if (themeMode.isLightNeu || themeMode.isIceGlass) 0.08f else 0.12f)
+                                        },
+                                    )
+                                    .border(
+                                        width = if (isSelected) 1.4.dp else 1.dp,
+                                        color = if (isSelected) optionAccent else secondaryText.copy(alpha = 0.28f),
+                                        shape = RoundedCornerShape(12.dp),
+                                    )
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = ripple(color = optionAccent),
+                                        role = Role.RadioButton,
+                                        onClick = { onSelectVoiceGender(gender) },
+                                    )
+                                    .padding(horizontal = 8.dp, vertical = 8.dp)
+                                    .testTag("ai_voice_gender_${gender.storageKey}"),
+                            ) {
+                                Icon(
+                                    imageVector = iconVector,
+                                    contentDescription = null,
+                                    tint = if (isSelected) optionAccent else secondaryText,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                AutoFitSingleLineText(
+                                    text = label,
+                                    maxFontSize = 12.sp,
+                                    minFontSize = 9.5.sp,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    ),
+                                    color = if (isSelected) optionAccent else primaryText,
+                                )
+                            }
+                        }
+                    }
+                }
+
                 HorizontalDivider(
                     color = secondaryText.copy(alpha = 0.22f),
-                    modifier = Modifier.padding(top = 4.dp, bottom = 6.dp, end = 6.dp),
+                    modifier = Modifier.padding(top = 6.dp, bottom = 6.dp, end = 6.dp),
                 )
 
                 // 5. Hồ sơ hệ thống của tôi (lưu vào SharedPreferences, gửi kèm cho AI)

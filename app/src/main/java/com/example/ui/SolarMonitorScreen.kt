@@ -44,6 +44,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.ai.SolarAiVoiceGender
 import com.example.ui.components.ExitConfirmationDialog
 import com.example.ui.components.InitialLoadingOverlay
 import com.example.ui.components.NeumorphicStatusToast
@@ -435,6 +436,12 @@ fun SolarMonitorScreen(
                 isCheckingUpdate = uiState.isCheckingUpdate,
                 onToggleMenu = { viewModel.toggleMenu() },
                 onCloseMenu = { viewModel.closeMenu() },
+                onOpenAiAssistant = {
+                    webViewRef?.scanTelemetryNow { rawJson ->
+                        viewModel.onWebTelemetryReceived(rawJson)
+                    }
+                    viewModel.openAiAssistantDialog()
+                },
                 onRefresh = { triggerRefresh() },
                 onGoHome = { triggerGoHome() },
                 onToggleKeepScreenOn = {
@@ -514,6 +521,7 @@ fun SolarMonitorScreen(
                 weatherInfo = uiState.weatherInfo,
                 report = uiState.aiReport,
                 alertSettings = uiState.alertSettings,
+                aiVoiceGender = uiState.aiVoiceGender,
                 systemProfile = uiState.systemProfile,
                 geminiApiKey = uiState.geminiApiKey,
                 onlineSummary = uiState.onlineAiSummary,
@@ -547,6 +555,13 @@ fun SolarMonitorScreen(
                         enabledMsg = context.getString(R.string.status_ai_voice_enabled),
                         disabledMsg = context.getString(R.string.status_ai_voice_disabled),
                     )
+                },
+                onSelectVoiceGender = { gender ->
+                    val statusMsg = when (gender) {
+                        SolarAiVoiceGender.FEMALE -> context.getString(R.string.status_ai_voice_female_selected)
+                        SolarAiVoiceGender.MALE -> context.getString(R.string.status_ai_voice_male_selected)
+                    }
+                    viewModel.selectAiVoiceGender(gender = gender, statusMsg = statusMsg)
                 },
                 onSaveSystemProfile = { profile ->
                     viewModel.saveSystemProfile(

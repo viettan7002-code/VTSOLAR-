@@ -68,18 +68,27 @@ object PollinationsAiService {
     private const val POLLINATIONS_TIMEOUT_MS = 25_000
     private const val USER_AGENT = "Mozilla/5.0"
 
-    private const val SYSTEM_PROMPT =
-        "Bạn là nữ trợ lý kỹ thuật điện mặt trời thân thiện của ứng dụng VTSOLAR. " +
-            "Hãy nói chuyện tự nhiên, gần gũi, nhẹ nhàng bằng tiếng Việt như một người bạn am hiểu kỹ thuật " +
-            "(xưng 'em' và gọi người dùng là 'anh/chị' hoặc 'bạn'). " +
-            "Trả lời súc tích, rõ ràng trong 3 đến 5 câu, không dùng ký hiệu markdown phức tạp (không dùng dấu ** hay #), " +
-            "kết hợp chính xác Hồ sơ hệ thống thực tế của người dùng cùng thông số trực tiếp từ WebView và thời tiết để " +
-            "nhận xét tình trạng hai hệ 12V/24V và gợi ý bật/giảm thiết bị tải hợp lý."
+    private fun buildSystemPrompt(voiceGender: SolarAiVoiceGender): String {
+        val personaIntro = when (voiceGender) {
+            SolarAiVoiceGender.FEMALE ->
+                "Bạn là nữ trợ lý kỹ thuật điện mặt trời dịu dàng, thân thiện của ứng dụng VTSOLAR. " +
+                    "Hãy nói chuyện tự nhiên, gần gũi, nhẹ nhàng bằng tiếng Việt như một người bạn am hiểu kỹ thuật " +
+                    "(xưng 'em' và gọi người dùng là 'anh/chị' hoặc 'bạn'). "
+            SolarAiVoiceGender.MALE ->
+                "Bạn là nam kỹ sư và trợ lý kỹ thuật điện mặt trời thân thiện, điềm đạm, am hiểu thực tế của ứng dụng VTSOLAR. " +
+                    "Hãy nói chuyện tự nhiên, gần gũi, rõ ràng và chuẩn kỹ thuật bằng tiếng Việt như anh em chơi năng lượng mặt trời " +
+                    "(xưng 'mình' và gọi người dùng là 'bạn' hoặc 'anh'). "
+        }
+        return personaIntro +
+            "Trả lời súc tích, rõ ràng trong 4 đến 6 câu, không dùng ký hiệu markdown phức tạp (không dùng dấu ** hay #), " +
+            "kết hợp chính xác Hồ sơ hệ thống thực tế của người dùng cùng toàn bộ thông số đang hiển thị trên màn hình WebView hiện tại và thời tiết. " +
+            "Tự động nhận diện trang người dùng đang xem (Trang chi tiết HÒA LƯỚI với ENERGY FLOW, Trang chi tiết BỘ SẠC 12V / HỆ CỎ 12V, hay Trang chủ tổng quan 2 hệ) để phân tích đúng trọng tâm và gợi ý bật/giảm tải hợp lý."
+    }
 
     /**
-     * Generates a warm, natural Vietnamese overview & load recommendation based on user's
-     * saved system profile, live telemetry, and Open-Meteo weather. Uses Google Gemini 2.5 Flash
-     * directly when [geminiApiKey] is configured, and falls back cleanly with clear diagnostics.
+     * Generates a natural Vietnamese analysis & load recommendation based on the user's saved system
+     * profile, full live text from the active WebView screen (Home, HÒA LƯỚI detail, or 12V MPPT detail),
+     * Open-Meteo weather, and selected voice persona (Female / Male).
      */
     suspend fun generateLiveSummary(
         telemetry: SolarTelemetrySnapshot?,
@@ -87,11 +96,34 @@ object PollinationsAiService {
         settings: SolarAlertSettings,
         systemProfile: String,
         geminiApiKey: String,
+        voiceGender: SolarAiVoiceGender,
         offlineReport: SolarAiAnalysisReport,
     ): OnlineAiResponse = withContext(Dispatchers.IO) {
-        val contextBlock = buildLiveContextBlock(telemetry, weather, settings, systemProfile)
+        val systemPrompt = buildSystemPrompt(voiceGender)
+        val screenContext = telemetry?.detectScreenContext() ?: SolarScreenContext.HOME_OVERVIEW
+        val contextBlock = buildLiveContextBlock(telemetry, weather, settings, systemProfile, screenContext)
+        val screenTaskInstruction = when (screenContext) {
+            SolarScreenContext.GRID_TIE_24V_DETAIL ->
+                "Người dùng ĐANG XEM TRANG CHI TIẾT HÒA LƯỚI (ENERGY FLOW). " +
+                    "Hãy phân tích trực tiếp các số liệu trên màn hình: luồng năng lượng ENERGY FLOW (SOLAR, INV, GRID, HOME), " +
+                    "tính hiệu suất chuyển đổi thực tế của biến tần (INV so với SOLAR), đánh giá tỷ lệ tự cung cấp điện mặt trời " +
+                    "HÔM NAY và TRONG THÁNG NÀY (Hòa lưới so với Tiêu thụ và Bù lưới), đồng thời đánh giá chất lượng điện áp lưới (GRID Volt) " +
+                    "và nhắc lưu ý vận hành tải phù hợp (như lưới yếu, bơm 2HP hoặc mức xả nền)."
+            SolarScreenContext.MPPT_12V_DETAIL ->
+                "Người dùng ĐANG XEM TRANG CHI TIẾT BỘ SẠC 12V (HỆ CỎ 12V). " +
+                    "Hãy phân tích trực tiếp các số liệu trên màn hình: công suất/áp/dòng đầu vào dàn pin PV, dòng và điện áp sạc vào " +
+                    "cụm 3 bình Yamato 12V 90Ah (đối chiếu ngưỡng an toàn 12V), trạng thái/giai đoạn sạc, nhiệt độ bộ sạc và sản lượng ngày."
+            SolarScreenContext.HOME_OVERVIEW ->
+                "Người dùng ĐANG XEM TRANG CHỦ TỔNG QUAN. " +
+                    "Hãy đưa ra một nhận xét ngắn gọn, tự nhiên bằng tiếng Việt dựa trên hồ sơ hệ thống và số liệu thực tế về " +
+                    "tình hình phát điện song song cả hai hệ 12V và Hòa lưới 24V, nhiệt độ biến tần và gợi ý cụ thể nên bật hay giảm thiết bị tải nào lúc này."
+            SolarScreenContext.OTHER_PAGE ->
+                "Hãy đọc toàn bộ thông số đang hiển thị trên màn hình WebView hiện tại, kết hợp Hồ sơ hệ thống của người dùng và thời tiết " +
+                    "để đưa ra nhận xét kỹ thuật hữu ích, ngắn gọn và gợi ý vận hành phù hợp lúc này."
+        }
+
         val userPrompt = buildString {
-            appendLine("Dưới đây là hồ sơ hệ thống và thông số trực tiếp vừa đọc từ ứng dụng VTSOLAR:")
+            appendLine("Dưới đây là hồ sơ hệ thống và toàn bộ thông số trực tiếp vừa đọc từ màn hình đang mở trong ứng dụng VTSOLAR:")
             appendLine(contextBlock)
             if (offlineReport.activeAlerts.isNotEmpty()) {
                 appendLine("Cảnh báo đang kích hoạt:")
@@ -99,10 +131,7 @@ object PollinationsAiService {
                     appendLine("- ${alert.title}: ${alert.message}")
                 }
             }
-            append(
-                "Hãy đưa ra một nhận xét ngắn gọn, tự nhiên bằng tiếng Việt dựa trên hồ sơ hệ thống và số liệu thực tế về " +
-                    "tình hình phát điện, bình lưu trữ 12V/24V, nhiệt độ biến tần và gợi ý cụ thể nên bật hay giảm thiết bị tải nào lúc này.",
-            )
+            append(screenTaskInstruction)
         }
 
         val fallbackText = buildString {
@@ -118,7 +147,7 @@ object PollinationsAiService {
         if (cleanKey.isNotEmpty()) {
             val geminiResult = callGeminiApi(
                 apiKey = cleanKey,
-                systemPrompt = SYSTEM_PROMPT,
+                systemPrompt = systemPrompt,
                 userPrompt = userPrompt,
                 history = emptyList(),
             )
@@ -142,7 +171,7 @@ object PollinationsAiService {
 
         // No Gemini API key yet: try public Pollinations fallback, otherwise guide user to enter key
         val onlineText = callPollinations(
-            systemPrompt = SYSTEM_PROMPT,
+            systemPrompt = systemPrompt,
             userPrompt = userPrompt,
             history = emptyList(),
         )
@@ -164,8 +193,8 @@ object PollinationsAiService {
     }
 
     /**
-     * Answers a free-form user question about their solar system using Google Gemini 2.5 Flash
-     * (when [geminiApiKey] is provided) with full system profile + live telemetry + weather context.
+     * Answers a free-form user question about their solar system using Google Gemini
+     * with full system profile + live screen text + structured telemetry + weather context.
      */
     suspend fun askQuestion(
         question: String,
@@ -174,13 +203,16 @@ object PollinationsAiService {
         settings: SolarAlertSettings,
         systemProfile: String,
         geminiApiKey: String,
+        voiceGender: SolarAiVoiceGender,
         offlineReport: SolarAiAnalysisReport,
         recentMessages: List<SolarAiChatMessage>,
     ): OnlineAiResponse = withContext(Dispatchers.IO) {
         val cleanQuestion = question.trim()
-        val contextBlock = buildLiveContextBlock(telemetry, weather, settings, systemProfile)
+        val systemPrompt = buildSystemPrompt(voiceGender)
+        val screenContext = telemetry?.detectScreenContext() ?: SolarScreenContext.HOME_OVERVIEW
+        val contextBlock = buildLiveContextBlock(telemetry, weather, settings, systemProfile, screenContext)
         val userPrompt = buildString {
-            appendLine("[Hồ sơ & Thông số hệ thống hiện tại]")
+            appendLine("[Hồ sơ & Thông số màn hình hiện tại]")
             appendLine(contextBlock)
             appendLine()
             append("Câu hỏi của người dùng: ")
@@ -191,7 +223,7 @@ object PollinationsAiService {
         if (cleanKey.isNotEmpty()) {
             val geminiResult = callGeminiApi(
                 apiKey = cleanKey,
-                systemPrompt = SYSTEM_PROMPT,
+                systemPrompt = systemPrompt,
                 userPrompt = userPrompt,
                 history = recentMessages.takeLast(6),
             )
@@ -208,6 +240,7 @@ object PollinationsAiService {
                     telemetry,
                     weather,
                     settings,
+                    voiceGender,
                     offlineReport,
                 )
                 val reason = geminiResult.errorReason
@@ -222,7 +255,7 @@ object PollinationsAiService {
         }
 
         val onlineText = callPollinations(
-            systemPrompt = SYSTEM_PROMPT,
+            systemPrompt = systemPrompt,
             userPrompt = userPrompt,
             history = recentMessages.takeLast(4),
         )
@@ -235,7 +268,7 @@ object PollinationsAiService {
             )
         } else {
             OnlineAiResponse(
-                text = buildOfflineQuestionFallback(cleanQuestion, telemetry, weather, settings, offlineReport),
+                text = buildOfflineQuestionFallback(cleanQuestion, telemetry, weather, settings, voiceGender, offlineReport),
                 isOnline = false,
                 isGeminiSource = false,
                 errorReason = "Chưa nhập Gemini API Key. Mở Cài đặt (⚙️) bên trên để dán Key và kết nối Google Gemini AI.",
@@ -248,24 +281,38 @@ object PollinationsAiService {
         weather: SolarWeatherInfo?,
         settings: SolarAlertSettings,
         systemProfile: String,
+        screenContext: SolarScreenContext,
     ): String {
         val timeFmt = SimpleDateFormat("HH:mm, dd/MM/yyyy", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
         }
         val nowStr = timeFmt.format(Date())
         val trimmedProfile = systemProfile.trim().ifBlank { DEFAULT_SOLAR_SYSTEM_PROFILE }
+        val screenLabel = when (screenContext) {
+            SolarScreenContext.GRID_TIE_24V_DETAIL -> "Trang chi tiết Biến tần HÒA LƯỚI (ENERGY FLOW)"
+            SolarScreenContext.MPPT_12V_DETAIL -> "Trang chi tiết Bộ sạc MPPT 12V (HỆ CỎ 12V)"
+            SolarScreenContext.HOME_OVERVIEW -> "Trang chủ tổng quan 2 hệ 12V & 24V"
+            SolarScreenContext.OTHER_PAGE -> "Trang thiết bị / thông số khác"
+        }
 
         return buildString {
             appendLine("[Hồ sơ hệ thống của tôi]")
             appendLine(trimmedProfile)
             appendLine()
-            appendLine("[Thông số trực tiếp từ WebView & Thời tiết]")
+            appendLine("[Màn hình đang mở & Thông số trực tiếp]")
             appendLine("- Thời gian hiện tại (Việt Nam): $nowStr")
+            appendLine("- Loại màn hình nhận diện: $screenLabel")
+            telemetry?.pageTitle?.takeIf { it.isNotBlank() }?.let {
+                appendLine("- Tiêu đề trang: $it")
+            }
+            telemetry?.pageUrl?.takeIf { it.isNotBlank() }?.let {
+                appendLine("- Đường dẫn trang: $it")
+            }
             if (telemetry != null && telemetry.hasAnyData) {
                 telemetry.deviceName?.let { appendLine("- Thiết bị giám sát: $it") }
                 telemetry.statusLabel?.let { appendLine("- Trạng thái chung: $it") }
-                telemetry.pvPowerW?.let { appendLine("- Thu PV: ${SolarAiEngine.formatCleanNumber(it)} W") }
-                telemetry.gridPowerW?.let { appendLine("- Hòa lưới: ${SolarAiEngine.formatCleanNumber(it)} W") }
+                telemetry.pvPowerW?.let { appendLine("- Thu PV / SOLAR: ${SolarAiEngine.formatCleanNumber(it)} W") }
+                telemetry.gridPowerW?.let { appendLine("- Hòa lưới / INV: ${SolarAiEngine.formatCleanNumber(it)} W") }
                 telemetry.system12vVoltageV?.let { v12 ->
                     val temp12 = telemetry.system12vTempC?.let { ", Nhiệt độ máy ${SolarAiEngine.formatCleanNumber(it)}°C" } ?: ""
                     val amp12 = telemetry.system12vAmpA?.let { ", dòng ${SolarAiEngine.formatOneDecimal(it)}A" } ?: ""
@@ -289,8 +336,6 @@ object PollinationsAiService {
                             !it.equals("undefined", ignoreCase = true)
                     }
                 cleanSavings?.let { appendLine("- Tiền tiết kiệm hôm nay: $it") }
-            } else {
-                appendLine("- Thông số thiết bị: Chưa đọc được trên trang hiện tại.")
             }
             if (weather != null) {
                 appendLine("- Thời tiết: ${weather.temperatureCelsius}°C, ${weather.description}")
@@ -300,6 +345,14 @@ object PollinationsAiService {
                     "Hòa lưới 24V < ${SolarAiEngine.formatOneDecimal(settings.lowBattery24vThresholdV.toDouble())}V, " +
                     "Quá nhiệt ≥ ${settings.highTempThresholdC}°C",
             )
+            val fullText = telemetry?.rawScreenText?.trim().orEmpty()
+            if (fullText.isNotBlank()) {
+                appendLine()
+                appendLine("[Toàn bộ nội dung chữ & số liệu đang hiển thị trên màn hình (tối đa 2500 ký tự)]")
+                appendLine(fullText.take(2500))
+            } else if (telemetry == null || !telemetry.hasAnyData) {
+                appendLine("- Thông số thiết bị: Chưa đọc được trên trang hiện tại.")
+            }
         }.trim()
     }
 
@@ -646,8 +699,11 @@ object PollinationsAiService {
         telemetry: SolarTelemetrySnapshot?,
         weather: SolarWeatherInfo?,
         settings: SolarAlertSettings,
+        voiceGender: SolarAiVoiceGender,
         offlineReport: SolarAiAnalysisReport,
     ): String {
+        val self = if (voiceGender == SolarAiVoiceGender.MALE) "mình" else "em"
+        val selfCap = if (voiceGender == SolarAiVoiceGender.MALE) "Mình" else "Em"
         val q = question.lowercase(Locale.ROOT)
         val v12 = telemetry?.system12vVoltageV
         val v24 = telemetry?.system24vVoltageV
@@ -659,7 +715,7 @@ object PollinationsAiService {
             q.contains("pin") || q.contains("bình") || q.contains("bao lâu") || q.contains("vôn") || q.contains("volt") || q.contains("12v") || q.contains("24v") -> {
                 if (v12 != null || v24 != null) {
                     buildString {
-                        append("Em kiểm tra nhanh tại chỗ cho 2 hệ của mình nhé: ")
+                        append("$selfCap kiểm tra nhanh tại chỗ cho 2 hệ của bạn nhé: ")
                         if (v12 != null) {
                             val t12 = SolarAiEngine.formatOneDecimal(settings.lowBattery12vThresholdV.toDouble())
                             val s12 = SolarAiEngine.formatOneDecimal(v12)
@@ -674,7 +730,7 @@ object PollinationsAiService {
                         }
                     }.trim()
                 } else {
-                    "Hiện em chưa thấy thông số bình 12V hoặc DC 24V trên màn hình đang mở. Bạn quay về Trang chủ rồi bấm làm mới để em đọc chính xác cả hai hệ nhé."
+                    "Hiện $self chưa thấy thông số bình 12V hoặc DC 24V trên màn hình đang mở. Bạn bấm làm mới hoặc mở trang thiết bị để $self đọc chính xác hơn nhé."
                 }
             }
             q.contains("nhiệt") || q.contains("nóng") || q.contains("quạt") -> {
@@ -686,7 +742,7 @@ object PollinationsAiService {
                         "Nhiệt độ biến tần hiện đang là $tempStr°C (dưới ngưỡng cảnh báo ${settings.highTempThresholdC}°C), máy chạy khá mát mẻ và an toàn."
                     }
                 } else {
-                    "Hiện chưa đọc được nhiệt độ biến tần trên màn hình. Bạn bấm nút làm mới ở góc trên để em quét lại nhé."
+                    "Hiện chưa đọc được nhiệt độ biến tần trên màn hình. Bạn bấm nút làm mới ở góc trên để $self quét lại nhé."
                 }
             }
             q.contains("tải") || q.contains("bật") || q.contains("dùng gì") || q.contains("máy giặt") || q.contains("bơm") -> {
@@ -707,7 +763,7 @@ object PollinationsAiService {
                 }
             }
             else -> {
-                "Kết nối AI trực tuyến đang tạm bận nên em tóm tắt nhanh tại chỗ: ${offlineReport.overviewSummary} ${offlineReport.loadRecommendations.firstOrNull().orEmpty()}"
+                "Kết nối AI trực tuyến đang tạm bận nên $self tóm tắt nhanh tại chỗ: ${offlineReport.overviewSummary} ${offlineReport.loadRecommendations.firstOrNull().orEmpty()}"
             }
         }
     }

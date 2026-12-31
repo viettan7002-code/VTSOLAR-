@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
@@ -118,6 +119,7 @@ fun QuickControlOverlay(
     isCheckingUpdate: Boolean,
     onToggleMenu: () -> Unit,
     onCloseMenu: () -> Unit,
+    onOpenAiAssistant: () -> Unit,
     onRefresh: () -> Unit,
     onGoHome: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
@@ -250,6 +252,10 @@ fun QuickControlOverlay(
                 themeMode = themeMode,
                 isCheckingUpdate = isCheckingUpdate,
                 onClose = onCloseMenu,
+                onOpenAiAssistant = {
+                    onCloseMenu()
+                    onOpenAiAssistant()
+                },
                 onRefresh = {
                     onCloseMenu()
                     onRefresh()
@@ -374,6 +380,7 @@ private fun QuickMenuCard(
     themeMode: SolarThemeMode,
     isCheckingUpdate: Boolean,
     onClose: () -> Unit,
+    onOpenAiAssistant: () -> Unit,
     onRefresh: () -> Unit,
     onGoHome: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
@@ -475,6 +482,18 @@ private fun QuickMenuCard(
                 )
             }
         }
+
+        // 0. Mở Trợ lý AI (hoạt động ở mọi màn hình: Trang chủ, Hòa lưới, Bộ sạc 12V)
+        QuickMenuActionButton(
+            label = stringResource(R.string.action_open_ai_assistant),
+            icon = Icons.Rounded.AutoAwesome,
+            isActive = true,
+            showStatusLed = false,
+            isLoading = false,
+            themeMode = themeMode,
+            testTag = "quick_action_open_ai",
+            onClick = onOpenAiAssistant,
+        )
 
         // 1. Làm mới trang
         QuickMenuActionButton(

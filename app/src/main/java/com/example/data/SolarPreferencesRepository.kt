@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.ai.DEFAULT_SOLAR_SYSTEM_PROFILE
+import com.example.ai.SolarAiVoiceGender
 import com.example.ai.SolarAlertSettings
 import com.example.ui.theme.SolarThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -24,6 +25,7 @@ private const val KEY_AI_LOW_BATTERY_12V = "ai_low_battery_12v_threshold_v"
 private const val KEY_AI_LOW_BATTERY_24V = "ai_low_battery_24v_threshold_v"
 private const val KEY_AI_HIGH_TEMP_C = "ai_high_temp_threshold_c"
 private const val KEY_AI_VOICE_ALERTS_ENABLED = "ai_voice_alerts_enabled"
+private const val KEY_AI_VOICE_GENDER = "ai_voice_gender"
 private const val KEY_AI_SYSTEM_PROFILE = "ai_system_profile"
 private const val KEY_GEMINI_API_KEY = "gemini_api_key"
 
@@ -36,6 +38,7 @@ data class SolarUserPreferences(
     val themeMode: SolarThemeMode = SolarThemeMode.LIGHT_NEUMORPHISM,
     val showInfoHeaderBar: Boolean = true,
     val alertSettings: SolarAlertSettings = SolarAlertSettings(),
+    val aiVoiceGender: SolarAiVoiceGender = SolarAiVoiceGender.FEMALE,
     val systemProfile: String = DEFAULT_SOLAR_SYSTEM_PROFILE,
     val geminiApiKey: String = "",
     val fabVerticalFraction: Float = 0.04f,
@@ -114,6 +117,17 @@ class SolarPreferencesRepository(
         return resolved
     }
 
+    fun getAiVoiceGender(): SolarAiVoiceGender {
+        val stored = themePrefs.getString(KEY_AI_VOICE_GENDER, null)
+        return SolarAiVoiceGender.fromStorageKey(stored)
+    }
+
+    fun saveAiVoiceGender(gender: SolarAiVoiceGender) {
+        themePrefs.edit()
+            .putString(KEY_AI_VOICE_GENDER, gender.storageKey)
+            .apply()
+    }
+
     fun getGeminiApiKey(): String {
         return themePrefs.getString(KEY_GEMINI_API_KEY, "")?.trim().orEmpty()
     }
@@ -152,6 +166,7 @@ class SolarPreferencesRepository(
                 themeMode = resolvedTheme,
                 showInfoHeaderBar = getShowInfoHeaderBar(),
                 alertSettings = getAlertSettings(),
+                aiVoiceGender = getAiVoiceGender(),
                 systemProfile = getSystemProfile(),
                 geminiApiKey = getGeminiApiKey(),
                 fabVerticalFraction = (prefs[Keys.FAB_VERTICAL_FRACTION] ?: 0.04f)

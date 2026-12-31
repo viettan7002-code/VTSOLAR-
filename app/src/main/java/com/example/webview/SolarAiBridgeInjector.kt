@@ -225,6 +225,37 @@ function __vtsolarExtractTelemetryFromText() {
     var collapsed = flat.replace(/\s+/g, ' ').trim();
     var upper = collapsed.toUpperCase();
 
+    // Normalized visible screen text (max 2500 chars) sent to Gemini AI on any page
+    var normalizedLines = [];
+    var rawLines = flat.split('\n');
+    for (var li = 0; li < rawLines.length; li++) {
+        var cleanLine = rawLines[li].replace(/[ \t]+/g, ' ').trim();
+        if (cleanLine.length > 0) {
+            normalizedLines.push(cleanLine);
+        }
+    }
+    var rawScreenText = normalizedLines.join('\n').slice(0, 2500);
+
+    var pageUrl = '';
+    try {
+        pageUrl = (window.location && window.location.href) ? String(window.location.href) : '';
+    } catch (eUrl) {}
+
+    var pageTitle = '';
+    try {
+        var docTitle = (document.title || '').trim();
+        var topHeading = '';
+        if (normalizedLines.length > 0) {
+            topHeading = normalizedLines.slice(0, 3).join(' | ');
+        }
+        pageTitle = (docTitle && topHeading && topHeading.toUpperCase().indexOf(docTitle.toUpperCase()) === -1)
+            ? (docTitle + ' — ' + topHeading)
+            : (topHeading || docTitle);
+        pageTitle = pageTitle.slice(0, 180);
+    } catch (eTitle) {}
+
+    var isEnergyFlowDetail = upper.indexOf('ENERGY FLOW') !== -1;
+
     // Global top summary metrics
     var pvPowerW = null;
     var pvMatch = flat.match(/THU\s*PV[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i)
@@ -234,14 +265,17 @@ function __vtsolarExtractTelemetryFromText() {
     }
 
     var gridPowerW = null;
-    var gridMatch = flat.match(/(?:HÒA\s*LƯỚI|HOA\s*LUOI)[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i)
-        || flat.match(/\bGRID\b[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i);
+    var gridMatch = isEnergyFlowDetail
+        ? (flat.match(/\bINV\b[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i)
+            || flat.match(/\bGRID\b[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i))
+        : (flat.match(/(?:HÒA\s*LƯỚI|HOA\s*LUOI)[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i)
+            || flat.match(/\bGRID\b[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i));
     if (gridMatch) {
         gridPowerW = parseWatts(gridMatch[1], gridMatch[2]);
     }
 
     var inverterPowerW = null;
-    var invMatch = flat.match(/(?:CÔNG\s*SUẤT|CONG\s*SUAT|\bINV\b)[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i);
+    var invMatch = flat.match(/(?:\bINV\b|CÔNG\s*SUẤT|CONG\s*SUAT)[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i);
     if (invMatch) {
         inverterPowerW = parseWatts(invMatch[1], invMatch[2]);
     }
@@ -283,9 +317,9 @@ function __vtsolarExtractTelemetryFromText() {
         system12vOffline = isChunkOffline(block12Chunk);
     }
 
-    // Fallback for 12V if viewing detail page or alternate label for PIN LƯU TRỮ
+    // Fallback for 12V if viewing detail page or alternate label for PIN LƯU TRỮ / BÌNH
     if (system12vVoltageV === null) {
-        var anyPinMatch = flat.match(/(?:PIN\s*LƯU\s*TRỮ|PIN\s*LUU\s*TRU)[\s\S]{0,85}/i);
+        var anyPinMatch = flat.match(/(?:PIN\s*LƯU\s*TRỮ|PIN\s*LUU\s*TRU|BATTERY|ẮC\s*QUY|AC\s*QUY)[\s\S]{0,85}/i);
         if (anyPinMatch) {
             var vp = anyPinMatch[0].match(/(\d+(?:[.,]\d+)?)\s*V\b/i);
             var vpVal = vp ? toNum(vp[1]) : null;
@@ -310,8 +344,8 @@ function __vtsolarExtractTelemetryFromText() {
     var system24vOffline = false;
 
     var block24Chunk = null;
-    // Anchor on the device card for HÒA LƯỚI (skipping top summary tile by matching TRỰC TUYẾN / CÔNG SUẤT / ĐẦU VÀO DC)
-    var card24Match = flat.match(/(?:HÒA\s*LƯỚI|HOA\s*LUOI)[\s\S]{0,160}?(?:TRỰC\s*TUYẾN|TRUC\s*TUYEN|NGOẠI\s*TUYẾN|NGOAI\s*TUYEN|CÔNG\s*SUẤT|ĐẦU\s*VÀO\s*DC)[\s\S]{0,360}/i);
+    // Anchor on the device card for HÒA LƯỚI (skipping top summary tile by matching TRỰC TUYẾN / CÔNG SUẤT / ĐẦU VÀO DC / ENERGY FLOW)
+    var card24Match = flat.match(/(?:HÒA\s*LƯỚI|HOA\s*LUOI)[\s\S]{0,160}?(?:TRỰC\s*TUYẾN|TRUC\s*TUYEN|NGOẠI\s*TUYẾN|NGOAI\s*TUYEN|CÔNG\s*SUẤT|ĐẦU\s*VÀO\s*DC|ENERGY\s*FLOW)[\s\S]{0,420}/i);
     if (card24Match) {
         block24Chunk = card24Match[0];
     } else {
@@ -334,19 +368,23 @@ function __vtsolarExtractTelemetryFromText() {
         }
         system24vTempC = extractFirstTemp(block24Chunk);
         system24vPercent = extractFirstPercent(block24Chunk);
-        var p24m = block24Chunk.match(/(?:CÔNG\s*SUẤT|CONG\s*SUAT)[\s\S]{0,35}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i);
+        var p24m = block24Chunk.match(/(?:CÔNG\s*SUẤT|CONG\s*SUAT|\bINV\b)[\s\S]{0,35}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i);
         if (p24m) system24vPowerW = parseWatts(p24m[1], p24m[2]);
         system24vOffline = isChunkOffline(block24Chunk);
     }
 
-    // Fallback for Energy Flow detail page of HÒA LƯỚI (e.g., "SOLAR 900 W  24.5V | 36.7A")
+    // Fallback for Energy Flow detail page of HÒA LƯỚI (e.g., "SOLAR 36 W  24.2 V | 1.5 A")
     if (system24vVoltageV === null) {
-        var anyDcMatch = flat.match(/(?:ĐẦU\s*VÀO\s*DC|DAU\s*VAO\s*DC|ENERGY\s*FLOW[\s\S]{0,90}?SOLAR)[\s\S]{0,85}/i);
+        var anyDcMatch = flat.match(/(?:ĐẦU\s*VÀO\s*DC|DAU\s*VAO\s*DC|ENERGY\s*FLOW[\s\S]{0,90}?SOLAR)[\s\S]{0,95}/i);
         if (anyDcMatch) {
             var vd = anyDcMatch[0].match(/(\d+(?:[.,]\d+)?)\s*V\b/i);
             var vdVal = vd ? toNum(vd[1]) : null;
             if (vdVal !== null && vdVal >= 17.5 && vdVal <= 35.0) {
                 system24vVoltageV = vdVal;
+            }
+            if (system24vAmpA === null) {
+                var ad = anyDcMatch[0].match(/(-?\d+(?:[.,]\d+)?)\s*A\b/i);
+                if (ad) system24vAmpA = toNum(ad[1]);
             }
         }
     }
@@ -363,15 +401,19 @@ function __vtsolarExtractTelemetryFromText() {
             }
         }
     }
+    if (isEnergyFlowDetail && system24vTempC === null && inverterTempC !== null) {
+        system24vTempC = inverterTempC;
+    }
 
     var batteryPercent = system12vPercent !== null ? system12vPercent : system24vPercent;
     if (batteryPercent === null) {
         batteryPercent = extractFirstPercent(flat);
     }
 
-    // Total yield today (sum or primary kWh)
+    // Total yield today (prefer "HÔM NAY -> Hòa lưới X kWh" on detail page, or "SẢN LƯỢNG HÔM NAY")
     var todayYieldKwh = null;
     var yieldMatch = flat.match(/(?:SẢN\s*LƯỢNG\s*HÔM\s*NAY|SAN\s*LUONG\s*HOM\s*NAY)[\s\S]{0,50}?(\d+(?:[.,]\d+)?)\s*kWh\b/i)
+        || flat.match(/HÔM\s*NAY[\s\S]{0,120}?(?:HÒA\s*LƯỚI|HOA\s*LUOI)[\s\S]{0,30}?(\d+(?:[.,]\d+)?)\s*kWh\b/i)
         || flat.match(/(\d+(?:[.,]\d+)?)\s*kWh\b/i);
     if (yieldMatch) {
         todayYieldKwh = toNum(yieldMatch[1]);
@@ -385,7 +427,9 @@ function __vtsolarExtractTelemetryFromText() {
     }
 
     var deviceName = null;
-    if (block12Chunk && block24Chunk) {
+    if (isEnergyFlowDetail) {
+        deviceName = 'HÒA LƯỚI (Chi tiết ENERGY FLOW)';
+    } else if (block12Chunk && block24Chunk) {
         deviceName = 'HỆ CỎ 12V & HÒA LƯỚI 24V';
     } else if (block12Chunk) {
         deviceName = 'HỆ CỎ 12V';
@@ -431,7 +475,10 @@ function __vtsolarExtractTelemetryFromText() {
         system24vTempC: system24vTempC,
         system24vPercent: system24vPercent,
         system24vPowerW: system24vPowerW,
-        system24vOffline: system24vOffline
+        system24vOffline: system24vOffline,
+        pageTitle: pageTitle,
+        pageUrl: pageUrl,
+        rawScreenText: rawScreenText
     };
 }
 """

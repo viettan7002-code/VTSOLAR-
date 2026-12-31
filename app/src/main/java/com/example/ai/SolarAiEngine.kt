@@ -13,6 +13,25 @@ enum class SolarAlertSeverity {
     CRITICAL,
 }
 
+enum class SolarAiVoiceGender(val storageKey: String) {
+    FEMALE("female"),
+    MALE("male"),
+    ;
+
+    companion object {
+        fun fromStorageKey(key: String?): SolarAiVoiceGender {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: FEMALE
+        }
+    }
+}
+
+enum class SolarScreenContext {
+    HOME_OVERVIEW,
+    GRID_TIE_24V_DETAIL,
+    MPPT_12V_DETAIL,
+    OTHER_PAGE,
+}
+
 const val DEFAULT_SOLAR_SYSTEM_PROFILE: String =
     "- Dàn pin: 1.600Wp (4 tấm 415W).\n" +
         "- Hệ 24V & Hòa lưới: Pin LiFePO4 24V (100Ah + 200Ah, BMS JK), biến tần hòa lưới 1200W, đêm xả nền ~500W, ngày dùng ~1.5 kWh, ngưỡng an toàn 24.0V - 24.5V.\n" +
@@ -56,6 +75,10 @@ data class SolarTelemetrySnapshot(
     val system24vPercent: Int? = null,
     val system24vPowerW: Double? = null,
     val system24vOffline: Boolean = false,
+    // Full-page context extracted from any active WebView page (v3.6)
+    val pageTitle: String? = null,
+    val pageUrl: String? = null,
+    val rawScreenText: String? = null,
     val capturedAtMillis: Long = 0L,
 ) {
     val hasAnyData: Boolean
@@ -74,8 +97,48 @@ data class SolarTelemetrySnapshot(
             system24vOffline ||
             !statusLabel.isNullOrBlank()
 
+    val hasAnyScreenContent: Boolean
+        get() = hasAnyData || !rawScreenText.isNullOrBlank()
+
     val peakInverterTempC: Double?
         get() = listOfNotNull(inverterTempC, system12vTempC, system24vTempC).maxOrNull()
+
+    fun detectScreenContext(): SolarScreenContext {
+        val combined = buildString {
+            pageTitle?.let { append(it).append('\n') }
+            pageUrl?.let { append(it).append('\n') }
+            rawScreenText?.let { append(it) }
+        }.uppercase(Locale.ROOT)
+
+        if (combined.isBlank()) return SolarScreenContext.HOME_OVERVIEW
+
+        val hasEnergyFlow = combined.contains("ENERGY FLOW") ||
+            (combined.contains("BÙ LƯỚI") && combined.contains("TIÊU THỤ")) ||
+            (combined.contains("GTIL") && (combined.contains("SOLAR") || combined.contains("GRID") || combined.contains("HOME")))
+        if (hasEnergyFlow) {
+            return SolarScreenContext.GRID_TIE_24V_DETAIL
+        }
+
+        val isHomeDashboard = combined.contains("CHÀO MỪNG TRỞ LẠI") ||
+            combined.contains("THU PV") ||
+            (combined.contains("HỆ CỎ 12V") && combined.contains("HÒA LƯỚI"))
+        if (isHomeDashboard) {
+            return SolarScreenContext.HOME_OVERVIEW
+        }
+
+        val is12vDetail = combined.contains("HỆ CỎ 12V") ||
+            combined.contains("HE CO 12V") ||
+            combined.contains("MPPT") ||
+            combined.contains("BỘ SẠC") ||
+            combined.contains("BO SAC") ||
+            combined.contains("YAMATO") ||
+            (system12vVoltageV != null && system24vVoltageV == null)
+        if (is12vDetail) {
+            return SolarScreenContext.MPPT_12V_DETAIL
+        }
+
+        return SolarScreenContext.OTHER_PAGE
+    }
 
     companion object {
         fun fromJson(rawJson: String): SolarTelemetrySnapshot? {
@@ -117,6 +180,9 @@ data class SolarTelemetrySnapshot(
                     system24vPercent = obj.optNullableInt("system24vPercent"),
                     system24vPowerW = obj.optNullableDouble("system24vPowerW"),
                     system24vOffline = obj.optBoolean("system24vOffline", false),
+                    pageTitle = obj.optNullableString("pageTitle")?.take(180),
+                    pageUrl = obj.optNullableString("pageUrl")?.take(240),
+                    rawScreenText = obj.optNullableString("rawScreenText")?.take(2500),
                     capturedAtMillis = System.currentTimeMillis(),
                 )
             }.getOrNull()

@@ -58,6 +58,29 @@ private val VTSolarLightNeuColorScheme = lightColorScheme(
     onError = LightNeuHighlight,
 )
 
+private val VTSolarIceSkyColorScheme = lightColorScheme(
+    primary = IceSkyAccentOcean,
+    onPrimary = LightNeuHighlight,
+    primaryContainer = IceSkyGlassRecessed,
+    onPrimaryContainer = IceSkyAccentDeepOcean,
+    secondary = IceSkyAccentTeal,
+    onSecondary = LightNeuHighlight,
+    secondaryContainer = IceSkyBgTop,
+    onSecondaryContainer = IceSkyTextPrimary,
+    tertiary = IceSkyAccentDeepOcean,
+    onTertiary = LightNeuHighlight,
+    background = IceSkyBgTop,
+    onBackground = IceSkyTextPrimary,
+    surface = IceSkyGlassSurface,
+    onSurface = IceSkyTextPrimary,
+    surfaceVariant = IceSkyBgMid,
+    onSurfaceVariant = IceSkyTextSecondary,
+    outline = IceSkyGlassActiveBorder,
+    outlineVariant = IceSkyGlassBorder,
+    error = IceSkyErrorRed,
+    onError = LightNeuHighlight,
+)
+
 private val VTSolarShapes = Shapes(
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
@@ -70,10 +93,10 @@ fun VTSolarTheme(
     themeMode: SolarThemeMode = SolarThemeMode.LIGHT_NEUMORPHISM,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = if (themeMode.isLightShell) {
-        VTSolarLightNeuColorScheme
-    } else {
-        VTSolarAshGrayColorScheme
+    val colorScheme = when {
+        themeMode.isIceGlass -> VTSolarIceSkyColorScheme
+        themeMode.isLightNeu -> VTSolarLightNeuColorScheme
+        else -> VTSolarAshGrayColorScheme
     }
 
     CompositionLocalProvider(LocalSolarThemeMode provides themeMode) {

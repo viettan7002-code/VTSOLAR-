@@ -5,7 +5,7 @@ import com.example.ui.theme.SolarThemeMode
 import org.json.JSONObject
 
 /**
- * Multi-theme CSS/JS injector for https://manhquansolar.io.vn/ (v2.3).
+ * Multi-theme CSS/JS injector for https://manhquansolar.io.vn/ (v2.4).
  *
  * Supports:
  * - [SolarThemeMode.LIGHT_NEUMORPHISM]: Borderless High-Elevation Light Gray (#E0E5EC) with deep
@@ -14,6 +14,9 @@ import org.json.JSONObject
  * - [SolarThemeMode.ASH_GRAY_3D]: Borderless Deep 3D Ash Gray (#32363D) with sculpted dual
  *   shadows (#22252A / #424750), luminous silver-white typography (#F1F5F9, #94A3B8), and emerald
  *   (#34D399) / warm amber (#FBBF24) energy highlights
+ * - [SolarThemeMode.ICE_SKY_BLUE_3D]: Ice Sky Blue Glass & Soft 3D with luminous sky-blue light
+ *   waves, frosted milky-white glass cards (`rgba(255, 255, 255, 0.72)` + blur), deep ocean navy
+ *   typography (#0C2D48 / #3B6988), and ocean-blue/teal metrics (#0284C7 / #0D9488)
  * - [SolarThemeMode.ORIGINAL_WEB]: Clean removal of all injected styles, DOM markers, and SVG
  *   inverter overlays so original device photos and website styling appear untouched
  *
@@ -44,6 +47,14 @@ object SolarThemeInjector {
                     webView = webView,
                     modeKey = "ash",
                     cssText = SolarThemeCss.ASH_GRAY_3D_CSS,
+                )
+            }
+            SolarThemeMode.ICE_SKY_BLUE_3D -> {
+                replaceMqBadgeWithVt(webView)
+                injectTheme(
+                    webView = webView,
+                    modeKey = "ice",
+                    cssText = SolarIceThemeCss.ICE_SKY_BLUE_3D_CSS,
                 )
             }
         }
@@ -85,7 +96,9 @@ object SolarThemeInjector {
                             'data-vtsolar-light-text',
                             'data-vtsolar-light-icon',
                             'data-vtsolar-ash-text',
-                            'data-vtsolar-ash-icon'
+                            'data-vtsolar-ash-icon',
+                            'data-vtsolar-ice-text',
+                            'data-vtsolar-ice-icon'
                         ];
                         for (var r = 0; r < resetAttrs.length; r++) {
                             var oldNodes = document.querySelectorAll('[' + resetAttrs[r] + ']');
@@ -170,6 +183,9 @@ object SolarThemeInjector {
                         if (window.__vtsolarThemeMode === 'light') {
                             var dLight = Math.abs(rgb.r - 224) + Math.abs(rgb.g - 229) + Math.abs(rgb.b - 236);
                             return dLight <= 12;
+                        }
+                        if (window.__vtsolarThemeMode === 'ice') {
+                            return rgb.r >= 234 && rgb.g >= 245 && rgb.b >= 252 && rgb.a >= 0.55 && rgb.a <= 0.92;
                         }
                         var dAsh = Math.abs(rgb.r - 50) + Math.abs(rgb.g - 54) + Math.abs(rgb.b - 61);
                         return dAsh <= 12;
@@ -867,6 +883,56 @@ object SolarThemeInjector {
                         }
                     }
 
+                    function applyIceContrastIfNeeded(el, tag, style, textRgb) {
+                        if (window.__vtsolarThemeMode !== 'ice') return;
+                        if (isInverterSvgSubtree(el)) return;
+                        if (el.hasAttribute('data-vtsolar-ice-text') || el.hasAttribute('data-vtsolar-ice-icon')) return;
+                        if (el.hasAttribute('data-vtsolar-stat-label') || el.hasAttribute('data-vtsolar-active') ||
+                            el.hasAttribute('data-vtsolar-green-accent') || el.hasAttribute('data-vtsolar-orange-btn') ||
+                            el.hasAttribute('data-vtsolar-fab-plus') || el.hasAttribute('data-vtsolar-mq-badge') ||
+                            el.hasAttribute('data-vtsolar-vt-brand') || el.hasAttribute('data-vtsolar-status-pill') ||
+                            el.hasAttribute('data-vtsolar-savings-label') || el.hasAttribute('data-vtsolar-savings-value') ||
+                            (el.closest && el.closest('[data-vtsolar-mq-badge="1"], [data-vtsolar-vt-brand="1"], [data-vtsolar-status-pill="1"]'))) return;
+
+                        if (tag === 'SVG' || tag === 'PATH') {
+                            if (isChartSubtree(el)) return;
+                            var strokeRgb = parseSingleRgb(style.stroke);
+                            var targetRgb = strokeRgb || textRgb;
+                            if (targetRgb) {
+                                var iconSat = Math.max(targetRgb.r, targetRgb.g, targetRgb.b) - Math.min(targetRgb.r, targetRgb.g, targetRgb.b);
+                                var iconLum = 0.299 * targetRgb.r + 0.587 * targetRgb.g + 0.114 * targetRgb.b;
+                                if (iconSat < 34 && iconLum >= 175) {
+                                    el.setAttribute('data-vtsolar-ice-icon', '1');
+                                }
+                            }
+                            return;
+                        }
+
+                        if (!textRgb) return;
+                        var maxC = Math.max(textRgb.r, textRgb.g, textRgb.b);
+                        var minC = Math.min(textRgb.r, textRgb.g, textRgb.b);
+                        var sat = maxC - minC;
+                        var lum = 0.299 * textRgb.r + 0.587 * textRgb.g + 0.114 * textRgb.b;
+
+                        if (sat < 36) {
+                            if (lum >= 182) {
+                                el.setAttribute('data-vtsolar-ice-text', 'primary');
+                            } else if (lum >= 115) {
+                                el.setAttribute('data-vtsolar-ice-text', 'secondary');
+                            }
+                        } else if (textRgb.g >= 95 && (textRgb.g - textRgb.r) >= 16 && lum > 78) {
+                            el.setAttribute('data-vtsolar-ice-text', 'teal');
+                        } else if (lum > 112) {
+                            if (textRgb.r >= 170 && textRgb.g >= 85 && textRgb.b < 145) {
+                                el.setAttribute('data-vtsolar-ice-text', 'ocean');
+                            } else if (textRgb.b >= 135 && (textRgb.b - textRgb.r) >= 20) {
+                                el.setAttribute('data-vtsolar-ice-text', 'ocean');
+                            } else if (textRgb.r >= 180 && (textRgb.r - textRgb.g) >= 55) {
+                                el.setAttribute('data-vtsolar-ice-text', 'red');
+                            }
+                        }
+                    }
+
                     function scanDom() {
                         if (!window.__vtsolarThemeEnabled) return;
                         ensureStyleTag();
@@ -900,9 +966,10 @@ object SolarThemeInjector {
                             var upperTxt = txt.toUpperCase();
                             var position = style.position;
 
-                            // Ensure crisp contrast & vivid solar metrics in both Light and Ash Gray 3D modes
+                            // Ensure crisp contrast & vivid solar metrics in Light, Ash Gray 3D, and Ice Sky Blue 3D modes
                             applyLightContrastIfNeeded(el, tag, style, textRgb);
                             applyAshContrastIfNeeded(el, tag, style, textRgb);
+                            applyIceContrastIfNeeded(el, tag, style, textRgb);
 
                             // A. Fixed/Sticky Bottom Navigation Bar (compatible with zoom: 0.92)
                             if ((position === 'fixed' || position === 'sticky') &&
@@ -1090,7 +1157,7 @@ object SolarThemeInjector {
                             // K. Outer Page Backgrounds & Rounded Metric Cards (both Dark & Light source cards)
                             if (bgRgb && !isAlreadyThemedSurface(bgRgb) && !isChartSubtree(el)) {
                                 var isBackdropColor = isDarkOrBlackBg(bgRgb) ||
-                                    (window.__vtsolarThemeMode === 'ash' && isLightOrWhiteBg(bgRgb));
+                                    ((window.__vtsolarThemeMode === 'ash' || window.__vtsolarThemeMode === 'ice') && isLightOrWhiteBg(bgRgb));
                                 if (isBackdropColor) {
                                     var isFullBackdrop = rect.width >= winW * 0.84 && (rect.height >= winH * 0.42 || tag === 'BODY' || tag === 'MAIN');
                                     var isScroller = (style.overflowY === 'auto' || style.overflowY === 'scroll') && rect.height >= winH * 0.42;
@@ -1103,7 +1170,7 @@ object SolarThemeInjector {
                                 var radius = parseFloat(style.borderTopLeftRadius) || 0;
                                 var hasBorder = (parseFloat(style.borderTopWidth) || 0) > 0;
                                 var isCardColor = isDarkOrBlackBg(bgRgb) || isTintedTileBg(bgRgb) ||
-                                    (window.__vtsolarThemeMode === 'ash' && isLightOrWhiteBg(bgRgb));
+                                    ((window.__vtsolarThemeMode === 'ash' || window.__vtsolarThemeMode === 'ice') && isLightOrWhiteBg(bgRgb));
                                 if (!isInteractive && rect.width >= 72 && rect.height >= 40 && rect.width <= winW * 0.96 &&
                                     (radius >= 8 || hasBorder || style.boxShadow !== 'none') &&
                                     isCardColor) {
@@ -1273,7 +1340,9 @@ object SolarThemeInjector {
                         'data-vtsolar-light-text',
                         'data-vtsolar-light-icon',
                         'data-vtsolar-ash-text',
-                        'data-vtsolar-ash-icon'
+                        'data-vtsolar-ash-icon',
+                        'data-vtsolar-ice-text',
+                        'data-vtsolar-ice-icon'
                     ];
                     for (var i = 0; i < attrs.length; i++) {
                         var nodes = document.querySelectorAll('[' + attrs[i] + ']');

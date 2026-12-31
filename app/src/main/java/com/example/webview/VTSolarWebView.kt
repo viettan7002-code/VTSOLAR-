@@ -50,7 +50,11 @@ class VTSolarWebView @JvmOverloads constructor(
     }
 
     internal fun applyWebViewSurfaceColor(mode: SolarThemeMode) {
-        val hex = if (mode.isLightShell) "#E0E5EC" else "#32363D"
+        val hex = when (mode) {
+            SolarThemeMode.ICE_SKY_BLUE_3D -> "#EBF8FF"
+            SolarThemeMode.LIGHT_NEUMORPHISM -> "#E0E5EC"
+            SolarThemeMode.ASH_GRAY_3D, SolarThemeMode.ORIGINAL_WEB -> "#32363D"
+        }
         setBackgroundColor(hex.toColorInt())
     }
 }

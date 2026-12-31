@@ -12,6 +12,7 @@
     <string name="theme_selector_title">Chủ đề giao diện</string>
     <string name="theme_mode_light_neu">Xám sáng nổi</string>
     <string name="theme_mode_ash_gray_3d">Xám tro 3D</string>
+    <string name="theme_mode_ice_sky_blue_3d">Xanh băng 3D</string>
     <string name="theme_mode_original_web">Web gốc</string>
     <string name="action_capture_share">Chụp &amp; Chia sẻ</string>
     <string name="action_check_update">Kiểm tra cập nhật</string>
@@ -26,6 +27,7 @@
     <string name="status_keep_screen_on_inactive">Đã tắt giữ sáng màn hình</string>
     <string name="status_theme_light_neu">Đã bật giao diện Xám sáng nổi không viền</string>
     <string name="status_theme_ash_gray_3d">Đã bật giao diện Xám tro nổi khối 3D</string>
+    <string name="status_theme_ice_sky_blue_3d">Đã bật giao diện Xanh băng 3D kính mờ</string>
     <string name="status_theme_original_web">Đã chuyển về giao diện Web gốc</string>
     <string name="status_refreshing">Đang làm mới thông số điện mặt trời…</string>
 
@@ -33,7 +35,7 @@
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Cải thiện hiệu năng, đồng bộ giao diện Xám sáng nổi &amp; Xám tro nổi khối 3D cùng icon biến tần SVG hiện đại.</string>
+    <string name="update_default_notes">Bổ sung chủ đề Xanh băng 3D kính mờ sóng ánh sáng, đồng bộ cùng Xám sáng nổi, Xám tro 3D và icon biến tần SVG hiện đại.</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

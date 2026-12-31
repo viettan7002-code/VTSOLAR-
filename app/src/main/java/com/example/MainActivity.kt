@@ -14,6 +14,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.SolarPreferencesRepository
 import com.example.ui.MonitorViewModel
 import com.example.ui.SolarMonitorScreen
+import com.example.ui.theme.SolarThemeMode
 import com.example.ui.theme.VTSolarTheme
 import com.example.webview.flushPersistentCookies
 
@@ -23,14 +24,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val initialTheme = SolarPreferencesRepository(this).getSavedThemeMode()
-        applySystemBarAppearance(isLightShell = initialTheme.isLightShell)
+        applySystemBarAppearance(themeMode = initialTheme)
 
         setContent {
             val monitorViewModel: MonitorViewModel = viewModel()
             val uiState by monitorViewModel.uiState.collectAsStateWithLifecycle()
 
             SideEffect {
-                applySystemBarAppearance(isLightShell = uiState.themeMode.isLightShell)
+                applySystemBarAppearance(themeMode = uiState.themeMode)
             }
 
             VTSolarTheme(themeMode = uiState.themeMode) {
@@ -42,26 +43,40 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun applySystemBarAppearance(isLightShell: Boolean) {
-        if (isLightShell) {
-            val lightGrayArgb = Color.parseColor("#E0E5EC")
-            enableEdgeToEdge(
-                statusBarStyle = SystemBarStyle.light(lightGrayArgb, lightGrayArgb),
-                navigationBarStyle = SystemBarStyle.light(lightGrayArgb, lightGrayArgb),
-            )
-            WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = true
-                isAppearanceLightNavigationBars = true
+    private fun applySystemBarAppearance(themeMode: SolarThemeMode) {
+        when (themeMode) {
+            SolarThemeMode.ICE_SKY_BLUE_3D -> {
+                val iceSkyArgb = Color.parseColor("#EBF8FF")
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.light(iceSkyArgb, iceSkyArgb),
+                    navigationBarStyle = SystemBarStyle.light(iceSkyArgb, iceSkyArgb),
+                )
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = true
+                    isAppearanceLightNavigationBars = true
+                }
             }
-        } else {
-            val ashGrayArgb = Color.parseColor("#32363D")
-            enableEdgeToEdge(
-                statusBarStyle = SystemBarStyle.dark(ashGrayArgb),
-                navigationBarStyle = SystemBarStyle.dark(ashGrayArgb),
-            )
-            WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = false
-                isAppearanceLightNavigationBars = false
+            SolarThemeMode.LIGHT_NEUMORPHISM -> {
+                val lightGrayArgb = Color.parseColor("#E0E5EC")
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.light(lightGrayArgb, lightGrayArgb),
+                    navigationBarStyle = SystemBarStyle.light(lightGrayArgb, lightGrayArgb),
+                )
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = true
+                    isAppearanceLightNavigationBars = true
+                }
+            }
+            SolarThemeMode.ASH_GRAY_3D, SolarThemeMode.ORIGINAL_WEB -> {
+                val ashGrayArgb = Color.parseColor("#32363D")
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.dark(ashGrayArgb),
+                    navigationBarStyle = SystemBarStyle.dark(ashGrayArgb),
+                )
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = false
+                    isAppearanceLightNavigationBars = false
+                }
             }
         }
     }

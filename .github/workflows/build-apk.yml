@@ -51,7 +51,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Base APK (Auto versionCode & versionName = 2.3.run_number)
+      - name: Build Base APK (Auto versionCode & versionName = 2.4.run_number)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleDebug --no-daemon
@@ -150,7 +150,7 @@ jobs:
           WORK_APK="${RUNNER_TEMP}/vtsolar-unsigned.apk"
           ALIGNED_APK="${RUNNER_TEMP}/vtsolar-aligned.apk"
           OUT_DIR="app/build/outputs/apk/signed"
-          FINAL_APK="${OUT_DIR}/VTSOLAR-v2.3.${{ github.run_number }}.apk"
+          FINAL_APK="${OUT_DIR}/VTSOLAR-v2.4.${{ github.run_number }}.apk"
 
           mkdir -p "$OUT_DIR"
           cp "$APK_SOURCE" "$WORK_APK"
@@ -186,23 +186,23 @@ jobs:
       - name: Upload VTSOLAR APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTSOLAR-APK-v2.3.${{ github.run_number }}
-          path: app/build/outputs/apk/signed/VTSOLAR-v2.3.${{ github.run_number }}.apk
+          name: VTSOLAR-APK-v2.4.${{ github.run_number }}
+          path: app/build/outputs/apk/signed/VTSOLAR-v2.4.${{ github.run_number }}.apk
           retention-days: 30
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.3.${{ github.run_number }}
-          name: VTSOLAR v2.3.${{ github.run_number }}
+          tag_name: v2.4.${{ github.run_number }}
+          name: VTSOLAR v2.4.${{ github.run_number }}
           body: |
-            Bản phát hành tự động **VTSOLAR v2.3.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
-            - Thay thế hoàn toàn giao diện Cam-Xám tối bằng **Xám tro nổi khối 3D (Ash Gray 3D Neumorphism `#32363D`)** không viền, đổ bóng nổi/lõm sâu dịu mắt cho ban đêm, đồng bộ 100% từ vỏ app, thanh trạng thái đến toàn bộ giao diện web bên trong; đặt **Xám sáng nổi** làm giao diện mặc định.
-            - Tự động thay thế hình ảnh biến tần / MPPT gốc trên danh sách thiết bị trang chủ và sơ đồ dòng năng lượng (`ENERGY FLOW`) bằng biểu tượng **SVG Biến tần Năng lượng Mặt trời tối giản hiện đại** đồng bộ màu theo chủ đề (**Xám sáng nổi** & **Xám tro 3D**), và tự khôi phục ảnh gốc khi chuyển sang **Web gốc**.
-            - Đồng bộ tiền tố phiên bản `v2.3` để tính năng Kiểm tra & Tải cập nhật OTA chuẩn Android 14 (`Downloads/VTSOLAR-update.apk`) nhận diện và cài đè trực tiếp không lỗi xung đột gói.
-            - Giữ nguyên toàn bộ tinh chỉnh bố cục không tràn/đè chữ từ v2.2, đổi `MQ` → `VT`, nút Cài đặt nổi kéo thả tự do, tự bỏ qua hộp thoại Google Play và lưu đăng nhập vĩnh viễn.
+            Bản phát hành tự động **VTSOLAR v2.4.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
+            - Bổ sung chủ đề giao diện thứ 4: **Xanh băng 3D (Ice Sky Blue Glass & Soft 3D)** với nền sóng ánh sáng xanh trời trong trẻo (`linear-gradient` + SVG sóng ánh sáng cố định), thẻ kính mờ nổi khối (`rgba(255,255,255,0.72)` + `backdrop-filter: blur(12px)`), chữ xanh đại dương đậm (`#0C2D48` / `#3B6988`), thông số công suất xanh biển (`#0284C7`) và xanh ngọc (`#0D9488`).
+            - Đồng bộ biểu tượng **SVG Biến tần** khung vuông bo góc kính trắng xanh mờ với nét xanh đại dương `#0284C7`, huy hiệu góc trên **"VT"** vòng tròn kính mờ chữ `#0369A1`, thanh trạng thái điện thoại `#EBF8FF` icon tối và vỏ app đồng bộ 100%.
+            - Nâng cấp bộ chọn giao diện trong Menu Cài đặt lên dạng **lưới 2x2 gọn gàng** gồm 4 chế độ (**Xám sáng nổi**, **Xám tro 3D**, **Xanh băng 3D**, **Web gốc**) lưu tự động vào `SharedPreferences`.
+            - Đồng bộ tiền tố phiên bản `v2.4` cho cập nhật OTA chuẩn Android 14 (`Downloads/VTSOLAR-update.apk`) cài đè trực tiếp không xung đột gói; giữ nguyên bố cục chống tràn chữ, đổi `MQ` → `VT`, nút Cài đặt nổi kéo thả tự do, tự ẩn hộp thoại Google Play và lưu đăng nhập vĩnh viễn.
           files: |
-            app/build/outputs/apk/signed/VTSOLAR-v2.3.${{ github.run_number }}.apk
+            app/build/outputs/apk/signed/VTSOLAR-v2.4.${{ github.run_number }}.apk
           draft: false
           prerelease: false
           make_latest: true

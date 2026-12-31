@@ -13,6 +13,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
@@ -106,9 +107,6 @@ fun Modifier.neumorphicSurface(
 /**
  * Concave / Pressed (Inset) Borderless 3D Neumorphism modifier for recessed inner containers,
  * selected pills, and pressed states.
- *
- * - Light Gray mode: #E0E5EC with #B8BFC9 top-left + #FFFFFF bottom-right inner shadows.
- * - Ash Gray 3D mode: #32363D with #22252A top-left + #424750 bottom-right inner shadows.
  */
 fun Modifier.neumorphicInsetSurface(
     cornerRadius: Dp = 14.dp,
@@ -186,13 +184,160 @@ fun Modifier.neumorphicInsetSurface(
         }
 }
 
-@Composable
-fun glassNeumorphicBrush(isLightNeumorphism: Boolean = false): Brush = if (isLightNeumorphism) {
-    Brush.verticalGradient(
-        colors = listOf(LightNeuBase, LightNeuBase),
+/**
+ * Frosted Ice Glass + Soft 3D elevated surface for "Xanh băng 3D" mode:
+ * Milky translucent white glass, luminous top-edge sheen, crisp 1.dp white border,
+ * and soft sky-blue ambient elevation shadow.
+ */
+fun Modifier.iceGlassSurface(
+    cornerRadius: Dp = 16.dp,
+    surfaceColor: Color = IceSkyGlassSurface,
+    borderColor: Color = IceSkyGlassBorder,
+    shadowOffsetY: Dp = 6.dp,
+    shadowBlur: Dp = 14.dp,
+): Modifier = composed {
+    val shape = RoundedCornerShape(cornerRadius)
+    this
+        .drawBehind {
+            val radiusPx = cornerRadius.toPx()
+            val offsetYPx = shadowOffsetY.toPx()
+            val blurPx = shadowBlur.toPx().coerceAtLeast(1f)
+
+            drawIntoCanvas { canvas ->
+                val frameworkPaint = Paint().asFrameworkPaint().apply {
+                    isAntiAlias = true
+                    color = IceSkyShadowBlue.toArgb()
+                    maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
+                }
+                canvas.nativeCanvas.drawRoundRect(
+                    0f,
+                    offsetYPx,
+                    size.width,
+                    size.height + offsetYPx,
+                    radiusPx,
+                    radiusPx,
+                    frameworkPaint,
+                )
+                frameworkPaint.maskFilter = null
+            }
+        }
+        .clip(shape)
+        .background(
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    surfaceColor,
+                    surfaceColor.copy(alpha = (surfaceColor.alpha - 0.08f).coerceAtLeast(0.66f)),
+                ),
+            ),
+            shape = shape,
+        )
+        .border(width = 1.dp, color = borderColor, shape = shape)
+}
+
+/**
+ * Recessed / Active Ice Glass pill surface for selected options and inset containers in "Xanh băng 3D".
+ */
+fun Modifier.iceGlassInsetSurface(
+    cornerRadius: Dp = 14.dp,
+    isActive: Boolean = false,
+): Modifier = composed {
+    val shape = RoundedCornerShape(cornerRadius)
+    val fillBrush = if (isActive) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xE8E0F2FE),
+                Color(0xDCEBF8FF),
+            ),
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(0xD2F0FAFF),
+                Color(0xCCFFFFFF),
+            ),
+        )
+    }
+    val borderColor = if (isActive) IceSkyGlassActiveBorder else IceSkyGlassBorder
+
+    this
+        .clip(shape)
+        .background(brush = fillBrush, shape = shape)
+        .border(width = 1.dp, color = borderColor, shape = shape)
+}
+
+/**
+ * Unified theme-aware elevated surface for Light Gray Neumorphism, Ash Gray 3D, and Ice Sky Blue 3D.
+ */
+fun Modifier.solarThemeSurface(
+    themeMode: SolarThemeMode,
+    cornerRadius: Dp = 16.dp,
+    shadowOffset: Dp = 6.dp,
+    shadowBlur: Dp = 12.dp,
+    strongIceGlass: Boolean = false,
+): Modifier = if (themeMode.isIceGlass) {
+    iceGlassSurface(
+        cornerRadius = cornerRadius,
+        surfaceColor = if (strongIceGlass) IceSkyGlassStrong else IceSkyGlassSurface,
+        shadowOffsetY = shadowOffset,
+        shadowBlur = shadowBlur + 2.dp,
     )
 } else {
-    Brush.verticalGradient(
+    neumorphicSurface(
+        cornerRadius = cornerRadius,
+        surfaceColor = AshGrayBase,
+        borderWidth = 0.dp,
+        shadowOffset = shadowOffset,
+        shadowBlur = shadowBlur,
+        isLightNeumorphism = themeMode.isLightNeu,
+    )
+}
+
+/**
+ * Unified theme-aware recessed / active surface for Light Gray Neumorphism, Ash Gray 3D, and Ice Sky Blue 3D.
+ */
+fun Modifier.solarThemeInsetSurface(
+    themeMode: SolarThemeMode,
+    cornerRadius: Dp = 14.dp,
+    shadowOffset: Dp = 4.dp,
+    shadowBlur: Dp = 8.dp,
+    isActive: Boolean = false,
+): Modifier = if (themeMode.isIceGlass) {
+    iceGlassInsetSurface(
+        cornerRadius = cornerRadius,
+        isActive = isActive,
+    )
+} else {
+    neumorphicInsetSurface(
+        cornerRadius = cornerRadius,
+        surfaceColor = AshGrayBase,
+        shadowOffset = shadowOffset,
+        shadowBlur = shadowBlur,
+        isLightNeumorphism = themeMode.isLightNeu,
+    )
+}
+
+/**
+ * Luminous Sky-Blue diagonal backdrop brush matching the "Xanh băng 3D" light-wave aesthetic.
+ */
+@Composable
+fun iceSkyWaveBackdropBrush(): Brush = Brush.linearGradient(
+    colors = listOf(IceSkyBgTop, IceSkyBgMid, IceSkyBgBottom),
+    start = Offset(0f, 0f),
+    end = Offset(900f, 1800f),
+)
+
+@Composable
+fun glassNeumorphicBrush(themeMode: SolarThemeMode): Brush = when {
+    themeMode.isIceGlass -> Brush.verticalGradient(
+        colors = listOf(
+            Color(0xE8F6FCFF),
+            Color(0xDDE4F5FF),
+        ),
+    )
+    themeMode.isLightNeu -> Brush.verticalGradient(
+        colors = listOf(LightNeuBase, LightNeuBase),
+    )
+    else -> Brush.verticalGradient(
         colors = listOf(AshGrayBase, AshGrayBase),
     )
 }

@@ -65,6 +65,13 @@ import com.example.ui.theme.AshGrayShadowLight
 import com.example.ui.theme.AshGrayTextMuted
 import com.example.ui.theme.AshGrayTextPrimary
 import com.example.ui.theme.AshGrayTextSecondary
+import com.example.ui.theme.IceSkyAccentOcean
+import com.example.ui.theme.IceSkyAccentTeal
+import com.example.ui.theme.IceSkyBgMid
+import com.example.ui.theme.IceSkyErrorRed
+import com.example.ui.theme.IceSkyTextMuted
+import com.example.ui.theme.IceSkyTextPrimary
+import com.example.ui.theme.IceSkyTextSecondary
 import com.example.ui.theme.LightNeuAccentOrange
 import com.example.ui.theme.LightNeuAccentTeal
 import com.example.ui.theme.LightNeuBase
@@ -74,8 +81,9 @@ import com.example.ui.theme.LightNeuTextMuted
 import com.example.ui.theme.LightNeuTextPrimary
 import com.example.ui.theme.LightNeuTextSecondary
 import com.example.ui.theme.LocalSolarThemeMode
-import com.example.ui.theme.neumorphicInsetSurface
-import com.example.ui.theme.neumorphicSurface
+import com.example.ui.theme.iceSkyWaveBackdropBrush
+import com.example.ui.theme.solarThemeInsetSurface
+import com.example.ui.theme.solarThemeSurface
 import com.example.util.DownloadedApk
 import com.example.util.UpdateDownloadState
 import com.example.util.UpdateInfo
@@ -86,7 +94,7 @@ fun TopEnergyProgressBar(
     progress: Int,
     modifier: Modifier = Modifier,
 ) {
-    val isLightNeu = LocalSolarThemeMode.current.isLightShell
+    val themeMode = LocalSolarThemeMode.current
     val visible = progress in 1..99
     val animatedFraction by animateFloatAsState(
         targetValue = (progress / 100f).coerceIn(0f, 1f),
@@ -104,7 +112,11 @@ fun TopEnergyProgressBar(
                 .fillMaxWidth()
                 .height(3.dp)
                 .background(
-                    if (isLightNeu) LightNeuShadow.copy(alpha = 0.55f) else AshGrayShadowDark,
+                    when {
+                        themeMode.isIceGlass -> IceSkyBgMid
+                        themeMode.isLightNeu -> LightNeuShadow.copy(alpha = 0.55f)
+                        else -> AshGrayShadowDark
+                    },
                 ),
         ) {
             Box(
@@ -113,10 +125,10 @@ fun TopEnergyProgressBar(
                     .height(3.dp)
                     .background(
                         Brush.horizontalGradient(
-                            colors = if (isLightNeu) {
-                                listOf(LightNeuAccentOrange, LightNeuAccentTeal)
-                            } else {
-                                listOf(AshGrayAccentEmerald, AshGrayAccentAmber)
+                            colors = when {
+                                themeMode.isIceGlass -> listOf(IceSkyAccentOcean, IceSkyAccentTeal)
+                                themeMode.isLightNeu -> listOf(LightNeuAccentOrange, LightNeuAccentTeal)
+                                else -> listOf(AshGrayAccentEmerald, AshGrayAccentAmber)
                             },
                         ),
                     ),
@@ -130,10 +142,22 @@ fun InitialLoadingOverlay(
     visible: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val isLightNeu = LocalSolarThemeMode.current.isLightShell
-    val bg = if (isLightNeu) LightNeuBase else AshGrayBase
-    val titleColor = if (isLightNeu) LightNeuAccentOrange else AshGrayAccentEmerald
-    val subtitleColor = if (isLightNeu) LightNeuTextSecondary else AshGrayTextSecondary
+    val themeMode = LocalSolarThemeMode.current
+    val titleColor = when {
+        themeMode.isIceGlass -> IceSkyAccentOcean
+        themeMode.isLightNeu -> LightNeuAccentOrange
+        else -> AshGrayAccentEmerald
+    }
+    val subtitleColor = when {
+        themeMode.isIceGlass -> IceSkyTextSecondary
+        themeMode.isLightNeu -> LightNeuTextSecondary
+        else -> AshGrayTextSecondary
+    }
+    val backdropModifier = if (themeMode.isIceGlass) {
+        Modifier.background(iceSkyWaveBackdropBrush())
+    } else {
+        Modifier.background(if (themeMode.isLightNeu) LightNeuBase else AshGrayBase)
+    }
 
     AnimatedVisibility(
         visible = visible,
@@ -145,7 +169,7 @@ fun InitialLoadingOverlay(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
-                .background(bg)
+                .then(backdropModifier)
                 .padding(24.dp)
                 .testTag("initial_loading_overlay"),
         ) {
@@ -154,13 +178,12 @@ fun InitialLoadingOverlay(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 modifier = Modifier
                     .widthIn(max = 320.dp)
-                    .neumorphicSurface(
+                    .solarThemeSurface(
+                        themeMode = themeMode,
                         cornerRadius = 24.dp,
-                        surfaceColor = AshGrayBase,
-                        borderWidth = 0.dp,
                         shadowOffset = 7.dp,
                         shadowBlur = 14.dp,
-                        isLightNeumorphism = isLightNeu,
+                        strongIceGlass = true,
                     )
                     .padding(horizontal = 28.dp, vertical = 32.dp),
             ) {
@@ -168,12 +191,11 @@ fun InitialLoadingOverlay(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(88.dp)
-                        .neumorphicInsetSurface(
+                        .solarThemeInsetSurface(
+                            themeMode = themeMode,
                             cornerRadius = 22.dp,
-                            surfaceColor = AshGrayBase,
                             shadowOffset = 5.dp,
                             shadowBlur = 10.dp,
-                            isLightNeumorphism = isLightNeu,
                         ),
                 ) {
                     Image(
@@ -201,8 +223,12 @@ fun InitialLoadingOverlay(
                 }
 
                 CircularProgressIndicator(
-                    color = if (isLightNeu) LightNeuAccentOrange else AshGrayAccentEmerald,
-                    trackColor = if (isLightNeu) LightNeuShadow else AshGrayShadowLight,
+                    color = titleColor,
+                    trackColor = when {
+                        themeMode.isIceGlass -> IceSkyBgMid
+                        themeMode.isLightNeu -> LightNeuShadow
+                        else -> AshGrayShadowLight
+                    },
                     strokeWidth = 3.dp,
                     modifier = Modifier.size(30.dp),
                 )
@@ -218,18 +244,38 @@ fun OfflineErrorOverlay(
     onGoHome: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isLightNeu = LocalSolarThemeMode.current.isLightShell
-    val bg = if (isLightNeu) LightNeuBase else AshGrayBase
-    val primaryText = if (isLightNeu) LightNeuTextPrimary else AshGrayTextPrimary
-    val secondaryText = if (isLightNeu) LightNeuTextSecondary else AshGrayTextSecondary
-    val mutedText = if (isLightNeu) LightNeuTextMuted else AshGrayTextMuted
-    val accent = if (isLightNeu) LightNeuAccentOrange else AshGrayAccentAmber
+    val themeMode = LocalSolarThemeMode.current
+    val primaryText = when {
+        themeMode.isIceGlass -> IceSkyTextPrimary
+        themeMode.isLightNeu -> LightNeuTextPrimary
+        else -> AshGrayTextPrimary
+    }
+    val secondaryText = when {
+        themeMode.isIceGlass -> IceSkyTextSecondary
+        themeMode.isLightNeu -> LightNeuTextSecondary
+        else -> AshGrayTextSecondary
+    }
+    val mutedText = when {
+        themeMode.isIceGlass -> IceSkyTextMuted
+        themeMode.isLightNeu -> LightNeuTextMuted
+        else -> AshGrayTextMuted
+    }
+    val accent = when {
+        themeMode.isIceGlass -> IceSkyAccentOcean
+        themeMode.isLightNeu -> LightNeuAccentOrange
+        else -> AshGrayAccentAmber
+    }
+    val backdropModifier = if (themeMode.isIceGlass) {
+        Modifier.background(iceSkyWaveBackdropBrush())
+    } else {
+        Modifier.background(if (themeMode.isLightNeu) LightNeuBase else AshGrayBase)
+    }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
-            .background(bg)
+            .then(backdropModifier)
             .padding(24.dp)
             .testTag("offline_error_overlay"),
     ) {
@@ -239,13 +285,12 @@ fun OfflineErrorOverlay(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 380.dp)
-                .neumorphicSurface(
+                .solarThemeSurface(
+                    themeMode = themeMode,
                     cornerRadius = 24.dp,
-                    surfaceColor = AshGrayBase,
-                    borderWidth = 0.dp,
                     shadowOffset = 7.dp,
                     shadowBlur = 14.dp,
-                    isLightNeumorphism = isLightNeu,
+                    strongIceGlass = true,
                 )
                 .padding(24.dp),
         ) {
@@ -253,12 +298,11 @@ fun OfflineErrorOverlay(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(64.dp)
-                    .neumorphicInsetSurface(
+                    .solarThemeInsetSurface(
+                        themeMode = themeMode,
                         cornerRadius = 18.dp,
-                        surfaceColor = AshGrayBase,
                         shadowOffset = 4.dp,
                         shadowBlur = 8.dp,
-                        isLightNeumorphism = isLightNeu,
                     ),
             ) {
                 Icon(
@@ -292,12 +336,11 @@ fun OfflineErrorOverlay(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .neumorphicInsetSurface(
+                        .solarThemeInsetSurface(
+                            themeMode = themeMode,
                             cornerRadius = 12.dp,
-                            surfaceColor = AshGrayBase,
                             shadowOffset = 3.dp,
                             shadowBlur = 6.dp,
-                            isLightNeumorphism = isLightNeu,
                         )
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                 )
@@ -335,10 +378,22 @@ fun ExitConfirmationDialog(
     onDismiss: () -> Unit,
     onConfirmExit: () -> Unit,
 ) {
-    val isLightNeu = LocalSolarThemeMode.current.isLightShell
-    val primaryText = if (isLightNeu) LightNeuTextPrimary else AshGrayTextPrimary
-    val secondaryText = if (isLightNeu) LightNeuTextSecondary else AshGrayTextSecondary
-    val accent = if (isLightNeu) LightNeuAccentOrange else AshGrayAccentAmber
+    val themeMode = LocalSolarThemeMode.current
+    val primaryText = when {
+        themeMode.isIceGlass -> IceSkyTextPrimary
+        themeMode.isLightNeu -> LightNeuTextPrimary
+        else -> AshGrayTextPrimary
+    }
+    val secondaryText = when {
+        themeMode.isIceGlass -> IceSkyTextSecondary
+        themeMode.isLightNeu -> LightNeuTextSecondary
+        else -> AshGrayTextSecondary
+    }
+    val accent = when {
+        themeMode.isIceGlass -> IceSkyAccentOcean
+        themeMode.isLightNeu -> LightNeuAccentOrange
+        else -> AshGrayAccentAmber
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -347,13 +402,12 @@ fun ExitConfirmationDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 360.dp)
-                .neumorphicSurface(
+                .solarThemeSurface(
+                    themeMode = themeMode,
                     cornerRadius = 24.dp,
-                    surfaceColor = AshGrayBase,
-                    borderWidth = 0.dp,
                     shadowOffset = 7.dp,
                     shadowBlur = 14.dp,
-                    isLightNeumorphism = isLightNeu,
+                    strongIceGlass = true,
                 )
                 .padding(22.dp)
                 .testTag("exit_confirmation_dialog"),
@@ -362,12 +416,11 @@ fun ExitConfirmationDialog(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(52.dp)
-                    .neumorphicInsetSurface(
+                    .solarThemeInsetSurface(
+                        themeMode = themeMode,
                         cornerRadius = 16.dp,
-                        surfaceColor = AshGrayBase,
                         shadowOffset = 4.dp,
                         shadowBlur = 8.dp,
-                        isLightNeumorphism = isLightNeu,
                     ),
             ) {
                 Icon(
@@ -426,12 +479,37 @@ fun UpdateAvailableDialog(
     onCancelDownload: () -> Unit,
     onLaunchInstaller: (DownloadedApk) -> Unit,
 ) {
-    val isLightNeu = LocalSolarThemeMode.current.isLightShell
-    val primaryText = if (isLightNeu) LightNeuTextPrimary else AshGrayTextPrimary
-    val secondaryText = if (isLightNeu) LightNeuTextSecondary else AshGrayTextSecondary
-    val mutedText = if (isLightNeu) LightNeuTextMuted else AshGrayTextMuted
-    val accent = if (isLightNeu) LightNeuAccentOrange else AshGrayAccentEmerald
-    val errorTint = if (isLightNeu) LightNeuErrorCrimson else AshGrayErrorCoral
+    val themeMode = LocalSolarThemeMode.current
+    val primaryText = when {
+        themeMode.isIceGlass -> IceSkyTextPrimary
+        themeMode.isLightNeu -> LightNeuTextPrimary
+        else -> AshGrayTextPrimary
+    }
+    val secondaryText = when {
+        themeMode.isIceGlass -> IceSkyTextSecondary
+        themeMode.isLightNeu -> LightNeuTextSecondary
+        else -> AshGrayTextSecondary
+    }
+    val mutedText = when {
+        themeMode.isIceGlass -> IceSkyTextMuted
+        themeMode.isLightNeu -> LightNeuTextMuted
+        else -> AshGrayTextMuted
+    }
+    val accent = when {
+        themeMode.isIceGlass -> IceSkyAccentOcean
+        themeMode.isLightNeu -> LightNeuAccentOrange
+        else -> AshGrayAccentEmerald
+    }
+    val errorTint = when {
+        themeMode.isIceGlass -> IceSkyErrorRed
+        themeMode.isLightNeu -> LightNeuErrorCrimson
+        else -> AshGrayErrorCoral
+    }
+    val progressTrack = when {
+        themeMode.isIceGlass -> IceSkyBgMid
+        themeMode.isLightNeu -> LightNeuShadow
+        else -> AshGrayShadowLight
+    }
 
     val notesText = updateInfo.releaseNotes
         .ifBlank { stringResource(R.string.update_default_notes) }
@@ -454,13 +532,12 @@ fun UpdateAvailableDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 376.dp)
-                .neumorphicSurface(
+                .solarThemeSurface(
+                    themeMode = themeMode,
                     cornerRadius = 24.dp,
-                    surfaceColor = AshGrayBase,
-                    borderWidth = 0.dp,
                     shadowOffset = 7.dp,
                     shadowBlur = 14.dp,
-                    isLightNeumorphism = isLightNeu,
+                    strongIceGlass = true,
                 )
                 .padding(22.dp)
                 .testTag("update_available_dialog"),
@@ -469,12 +546,12 @@ fun UpdateAvailableDialog(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(54.dp)
-                    .neumorphicInsetSurface(
+                    .solarThemeInsetSurface(
+                        themeMode = themeMode,
                         cornerRadius = 16.dp,
-                        surfaceColor = AshGrayBase,
                         shadowOffset = 4.dp,
                         shadowBlur = 8.dp,
-                        isLightNeumorphism = isLightNeu,
+                        isActive = true,
                     ),
             ) {
                 Icon(
@@ -508,12 +585,11 @@ fun UpdateAvailableDialog(
 
             val recessedBoxModifier = Modifier
                 .fillMaxWidth()
-                .neumorphicInsetSurface(
+                .solarThemeInsetSurface(
+                    themeMode = themeMode,
                     cornerRadius = 14.dp,
-                    surfaceColor = AshGrayBase,
                     shadowOffset = 4.dp,
                     shadowBlur = 8.dp,
-                    isLightNeumorphism = isLightNeu,
                 )
 
             when (downloadState) {
@@ -582,7 +658,7 @@ fun UpdateAvailableDialog(
                             LinearProgressIndicator(
                                 progress = { animatedProgress },
                                 color = accent,
-                                trackColor = if (isLightNeu) LightNeuShadow else AshGrayShadowLight,
+                                trackColor = progressTrack,
                                 strokeCap = StrokeCap.Round,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -597,7 +673,7 @@ fun UpdateAvailableDialog(
                         } else {
                             LinearProgressIndicator(
                                 color = accent,
-                                trackColor = if (isLightNeu) LightNeuShadow else AshGrayShadowLight,
+                                trackColor = progressTrack,
                                 strokeCap = StrokeCap.Round,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -720,9 +796,17 @@ fun UpdateCheckErrorDialog(
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    val isLightNeu = LocalSolarThemeMode.current.isLightShell
-    val primaryText = if (isLightNeu) LightNeuTextPrimary else AshGrayTextPrimary
-    val errorTint = if (isLightNeu) LightNeuErrorCrimson else AshGrayErrorCoral
+    val themeMode = LocalSolarThemeMode.current
+    val primaryText = when {
+        themeMode.isIceGlass -> IceSkyTextPrimary
+        themeMode.isLightNeu -> LightNeuTextPrimary
+        else -> AshGrayTextPrimary
+    }
+    val errorTint = when {
+        themeMode.isIceGlass -> IceSkyErrorRed
+        themeMode.isLightNeu -> LightNeuErrorCrimson
+        else -> AshGrayErrorCoral
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Column(
@@ -731,13 +815,12 @@ fun UpdateCheckErrorDialog(
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 376.dp)
-                .neumorphicSurface(
+                .solarThemeSurface(
+                    themeMode = themeMode,
                     cornerRadius = 24.dp,
-                    surfaceColor = AshGrayBase,
-                    borderWidth = 0.dp,
                     shadowOffset = 7.dp,
                     shadowBlur = 14.dp,
-                    isLightNeumorphism = isLightNeu,
+                    strongIceGlass = true,
                 )
                 .padding(22.dp)
                 .testTag("update_check_error_dialog"),
@@ -746,12 +829,11 @@ fun UpdateCheckErrorDialog(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(52.dp)
-                    .neumorphicInsetSurface(
+                    .solarThemeInsetSurface(
+                        themeMode = themeMode,
                         cornerRadius = 16.dp,
-                        surfaceColor = AshGrayBase,
                         shadowOffset = 4.dp,
                         shadowBlur = 8.dp,
-                        isLightNeumorphism = isLightNeu,
                     ),
             ) {
                 Icon(
@@ -776,12 +858,11 @@ fun UpdateCheckErrorDialog(
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .neumorphicInsetSurface(
+                    .solarThemeInsetSurface(
+                        themeMode = themeMode,
                         cornerRadius = 14.dp,
-                        surfaceColor = AshGrayBase,
                         shadowOffset = 4.dp,
                         shadowBlur = 8.dp,
-                        isLightNeumorphism = isLightNeu,
                     )
                     .padding(horizontal = 12.dp, vertical = 12.dp)
                     .testTag("update_check_error_message"),
@@ -826,12 +907,19 @@ private fun NeumorphicDialogButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isLightNeu = LocalSolarThemeMode.current.isLightShell
+    val themeMode = LocalSolarThemeMode.current
     val contentColor = when {
-        isLightNeu && isPrimary -> LightNeuAccentOrange
-        isLightNeu -> LightNeuTextPrimary
+        themeMode.isIceGlass && isPrimary -> IceSkyAccentOcean
+        themeMode.isIceGlass -> IceSkyTextPrimary
+        themeMode.isLightNeu && isPrimary -> LightNeuAccentOrange
+        themeMode.isLightNeu -> LightNeuTextPrimary
         isPrimary -> AshGrayAccentEmerald
         else -> AshGrayTextPrimary
+    }
+    val rippleColor = when {
+        themeMode.isIceGlass -> IceSkyAccentOcean
+        themeMode.isLightNeu -> LightNeuAccentOrange
+        else -> AshGrayAccentEmerald
     }
 
     Row(
@@ -839,19 +927,16 @@ private fun NeumorphicDialogButton(
         horizontalArrangement = Arrangement.Center,
         modifier = modifier
             .heightIn(min = 48.dp)
-            .neumorphicSurface(
+            .solarThemeSurface(
+                themeMode = themeMode,
                 cornerRadius = 16.dp,
-                surfaceColor = AshGrayBase,
-                borderWidth = 0.dp,
                 shadowOffset = 5.dp,
                 shadowBlur = 10.dp,
-                isLightNeumorphism = isLightNeu,
+                strongIceGlass = true,
             )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(
-                    color = if (isLightNeu) LightNeuAccentOrange else AshGrayAccentEmerald,
-                ),
+                indication = ripple(color = rippleColor),
                 onClick = onClick,
             )
             .padding(horizontal = 12.dp, vertical = 12.dp)
@@ -883,7 +968,7 @@ fun NeumorphicStatusToast(
     message: String?,
     modifier: Modifier = Modifier,
 ) {
-    val isLightNeu = LocalSolarThemeMode.current.isLightShell
+    val themeMode = LocalSolarThemeMode.current
 
     AnimatedVisibility(
         visible = message != null,
@@ -897,13 +982,12 @@ fun NeumorphicStatusToast(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .widthIn(max = 360.dp)
-                .neumorphicSurface(
+                .solarThemeSurface(
+                    themeMode = themeMode,
                     cornerRadius = 18.dp,
-                    surfaceColor = AshGrayBase,
-                    borderWidth = 0.dp,
                     shadowOffset = 6.dp,
                     shadowBlur = 12.dp,
-                    isLightNeumorphism = isLightNeu,
+                    strongIceGlass = true,
                 )
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .testTag("status_toast_banner"),
@@ -913,7 +997,11 @@ fun NeumorphicStatusToast(
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontWeight = FontWeight.SemiBold,
                 ),
-                color = if (isLightNeu) LightNeuTextPrimary else AshGrayTextPrimary,
+                color = when {
+                    themeMode.isIceGlass -> IceSkyTextPrimary
+                    themeMode.isLightNeu -> LightNeuTextPrimary
+                    else -> AshGrayTextPrimary
+                },
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

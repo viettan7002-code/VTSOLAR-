@@ -39,15 +39,27 @@ private data class GeminiCallResult(
     val errorReason: String? = null,
 )
 
+private data class SingleGeminiAttempt(
+    val text: String? = null,
+    val httpCode: Int? = null,
+    val errorReason: String? = null,
+)
+
 /**
- * Online Solar AI Assistant supporting official Google Gemini 2.5 Flash REST API
- * (`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=...`)
+ * Online Solar AI Assistant supporting official Google Gemini REST API
+ * (`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=...`
+ * with automatic HTTP 404 fallback to `gemini-3.5-flash` and `gemini-2.5-flash-lite`)
  * using the user's saved API key, with transparent diagnostics and on-device offline fallback.
  */
 object PollinationsAiService {
 
-    private const val GEMINI_ENDPOINT_BASE =
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+    private const val GEMINI_API_MODELS_BASE =
+        "https://generativelanguage.googleapis.com/v1beta/models"
+    private val GEMINI_MODEL_FALLBACK_CHAIN = listOf(
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-2.5-flash-lite",
+    )
     private const val GEMINI_CONNECT_TIMEOUT_MS = 15_000
     private const val GEMINI_READ_TIMEOUT_MS = 25_000
 
@@ -292,7 +304,8 @@ object PollinationsAiService {
     }
 
     /**
-     * Direct POST JSON call to official Google Gemini 2.5 Flash REST API.
+     * Direct POST JSON call to official Google Gemini REST API (`gemini-3.5-flash-lite` primary),
+     * automatically falling back through [GEMINI_MODEL_FALLBACK_CHAIN] if HTTP 404 occurs.
      */
     private fun callGeminiApi(
         apiKey: String,
@@ -300,37 +313,65 @@ object PollinationsAiService {
         userPrompt: String,
         history: List<SolarAiChatMessage>,
     ): GeminiCallResult {
+        val encodedKey = URLEncoder.encode(apiKey.trim(), "UTF-8")
+
+        val contents = JSONArray().apply {
+            history.forEach { msg ->
+                val role = if (msg.isUser) "user" else "model"
+                val parts = JSONArray().put(JSONObject().put("text", msg.text))
+                put(JSONObject().put("role", role).put("parts", parts))
+            }
+            val userParts = JSONArray().put(JSONObject().put("text", userPrompt))
+            put(JSONObject().put("role", "user").put("parts", userParts))
+        }
+
+        val payloadJson = JSONObject()
+            .put(
+                "systemInstruction",
+                JSONObject().put(
+                    "parts",
+                    JSONArray().put(JSONObject().put("text", systemPrompt)),
+                ),
+            )
+            .put("contents", contents)
+            .put(
+                "generationConfig",
+                JSONObject()
+                    .put("temperature", 0.65)
+                    .put("maxOutputTokens", 2048),
+            )
+            .toString()
+
+        var lastError: String? = null
+        for (modelName in GEMINI_MODEL_FALLBACK_CHAIN) {
+            val endpoint = "$GEMINI_API_MODELS_BASE/$modelName:generateContent?key=$encodedKey"
+            val attempt = callSingleGeminiModel(
+                modelName = modelName,
+                endpoint = endpoint,
+                payloadJson = payloadJson,
+            )
+            if (!attempt.text.isNullOrBlank()) {
+                return GeminiCallResult(text = attempt.text)
+            }
+            lastError = attempt.errorReason
+            if (attempt.httpCode != 404) {
+                return GeminiCallResult(errorReason = lastError)
+            }
+        }
+
+        return GeminiCallResult(
+            errorReason = lastError
+                ?: "Không tìm thấy mô hình Gemini khả dụng (HTTP 404). Vui lòng kiểm tra lại API Key hoặc thử lại sau.",
+        )
+    }
+
+    private fun callSingleGeminiModel(
+        modelName: String,
+        endpoint: String,
+        payloadJson: String,
+    ): SingleGeminiAttempt {
         var conn: HttpURLConnection? = null
         return try {
-            val encodedKey = URLEncoder.encode(apiKey.trim(), "UTF-8")
-            val endpoint = "$GEMINI_ENDPOINT_BASE?key=$encodedKey"
-
-            val contents = JSONArray().apply {
-                history.forEach { msg ->
-                    val role = if (msg.isUser) "user" else "model"
-                    val parts = JSONArray().put(JSONObject().put("text", msg.text))
-                    put(JSONObject().put("role", role).put("parts", parts))
-                }
-                val userParts = JSONArray().put(JSONObject().put("text", userPrompt))
-                put(JSONObject().put("role", "user").put("parts", userParts))
-            }
-
-            val payload = JSONObject()
-                .put(
-                    "systemInstruction",
-                    JSONObject().put(
-                        "parts",
-                        JSONArray().put(JSONObject().put("text", systemPrompt)),
-                    ),
-                )
-                .put("contents", contents)
-                .put(
-                    "generationConfig",
-                    JSONObject()
-                        .put("temperature", 0.65)
-                        .put("maxOutputTokens", 2048),
-                )
-
             conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = GEMINI_CONNECT_TIMEOUT_MS
@@ -343,7 +384,7 @@ object PollinationsAiService {
             }
 
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(payload.toString())
+                writer.write(payloadJson)
                 writer.flush()
             }
 
@@ -352,35 +393,39 @@ object PollinationsAiService {
                 val rawBody = readAllText(conn)
                 val parsed = extractGeminiCandidateText(rawBody)
                 if (!parsed.isNullOrBlank()) {
-                    GeminiCallResult(text = parsed)
+                    SingleGeminiAttempt(text = parsed, httpCode = code)
                 } else {
-                    GeminiCallResult(
-                        errorReason = "Google Gemini trả về nội dung trống (HTTP $code). Vui lòng bấm làm mới để thử lại.",
+                    SingleGeminiAttempt(
+                        httpCode = code,
+                        errorReason = "Google Gemini ($modelName) trả về nội dung trống (HTTP $code). Vui lòng bấm làm mới để thử lại.",
                     )
                 }
             } else {
                 val errBody = readErrorText(conn)
-                GeminiCallResult(errorReason = formatGeminiHttpError(code, errBody))
+                SingleGeminiAttempt(
+                    httpCode = code,
+                    errorReason = formatGeminiHttpError(code, modelName, errBody),
+                )
             }
         } catch (_: SocketTimeoutException) {
-            GeminiCallResult(
+            SingleGeminiAttempt(
                 errorReason = "Kết nối Google Gemini bị quá thời gian chờ (>25s) do mạng yếu. Hãy kiểm tra Wi-Fi/4G và bấm làm mới.",
             )
         } catch (_: UnknownHostException) {
-            GeminiCallResult(
+            SingleGeminiAttempt(
                 errorReason = "Không có kết nối Internet hoặc không tìm thấy máy chủ Google Gemini. Vui lòng kiểm tra mạng Wi-Fi/4G.",
             )
         } catch (_: ConnectException) {
-            GeminiCallResult(
+            SingleGeminiAttempt(
                 errorReason = "Không thể kết nối tới máy chủ Google Gemini (mạng yếu hoặc bị chặn kết nối).",
             )
         } catch (_: SSLException) {
-            GeminiCallResult(
+            SingleGeminiAttempt(
                 errorReason = "Lỗi bảo mật SSL khi kết nối Google Gemini. Kiểm tra lại ngày giờ hệ thống hoặc kết nối mạng.",
             )
         } catch (e: Exception) {
             val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
-            GeminiCallResult(
+            SingleGeminiAttempt(
                 errorReason = "Lỗi kết nối Google Gemini: $detail",
             )
         } finally {
@@ -426,7 +471,11 @@ object PollinationsAiService {
         }.getOrNull()
     }
 
-    private fun formatGeminiHttpError(code: Int, rawErrorBody: String): String {
+    private fun formatGeminiHttpError(
+        code: Int,
+        modelName: String,
+        rawErrorBody: String,
+    ): String {
         val serverMsg = runCatching {
             val errObj = JSONObject(rawErrorBody).optJSONObject("error")
             errObj?.optString("message", "")?.trim().orEmpty()
@@ -440,7 +489,7 @@ object PollinationsAiService {
             code == 401 || code == 403 ->
                 "Gemini API Key sai hoặc không có quyền truy cập (HTTP $code). Hãy kiểm tra lại Key của bạn.$shortDetail"
             code == 404 ->
-                "Không tìm thấy mô hình gemini-2.5-flash trên API (HTTP 404).$shortDetail"
+                "Không tìm thấy mô hình $modelName trên API (HTTP 404).$shortDetail"
             code == 429 ->
                 "API Key đã tạm vượt giới hạn lượt gọi miễn phí (HTTP 429). Vui lòng đợi khoảng 1 phút rồi bấm làm mới."
             code in 500..599 ->

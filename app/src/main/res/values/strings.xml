@@ -47,9 +47,9 @@
     <string name="forecast_dialog_subtitle">Lịch Âm Việt Nam • Bức xạ nắng PV (MJ/m²)</string>
     <string name="forecast_loading">Đang tải dự báo thời tiết 10 ngày…</string>
 
-    <!-- Online Smart Solar AI Assistant & Smart Alert Monitor (v3.4) -->
+    <!-- Online Smart Solar AI Assistant & Smart Alert Monitor (v3.5) -->
     <string name="ai_dialog_title">Trợ lý AI VTSOLAR</string>
-    <string name="ai_dialog_subtitle_gemini">Google Gemini 2.5 Flash • Trực tuyến</string>
+    <string name="ai_dialog_subtitle_gemini">Google Gemini AI • Trực tuyến</string>
     <string name="ai_dialog_subtitle_online">Trợ lý Online thông minh</string>
     <string name="ai_dialog_subtitle_loading">Đang kết nối Google Gemini AI…</string>
     <string name="ai_dialog_subtitle_offline">Chế độ Offline dự phòng</string>
@@ -115,7 +115,7 @@
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Bản v3.4 tích hợp hộp nhập Gemini API Key kèm nút Dán Key &amp; Lưu &amp; Kết nối ngay trong Cài đặt hộp thoại AI, kết nối thẳng Google Gemini 2.5 Flash chính chủ với huy hiệu Online • Gemini AI màu xanh lá và hiển thị rõ nguyên nhân nếu lỗi mạng/Key.</string>
+    <string name="update_default_notes">Bản v3.5 nâng cấp mô hình Google Gemini sang gemini-3.5-flash-lite và tự động dự phòng qua gemini-3.5-flash / gemini-2.5-flash-lite khi gặp HTTP 404, giúp Trợ lý AI luôn kết nối Online ổn định.</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

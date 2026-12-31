@@ -104,11 +104,16 @@ internal object SolarThemeCss {
             text-overflow: clip !important;
         }
 
-        /* Device Card Header: Compact Thumbnail + Single-Line Status Pill + Clean "CÔNG SUẤT" Column */
+        /* Device Card Header: Compact Thumbnail + Wrapped Left Status (<=72%) + 21px Right-Aligned "CÔNG SUẤT" */
         html[data-vtsolar-theme="dark"] [data-vtsolar-device-header="1"] {
             display: flex !important;
-            align-items: center !important;
-            gap: 6px !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            align-items: flex-start !important;
+            justify-content: space-between !important;
+            gap: 12px !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
             overflow: visible !important;
             border: none !important;
             border-bottom: none !important;
@@ -141,28 +146,52 @@ internal object SolarThemeCss {
 
         html[data-vtsolar-theme="dark"] [data-vtsolar-header-left="1"] {
             display: flex !important;
-            align-items: center !important;
+            align-items: flex-start !important;
             min-width: 0 !important;
-            flex: 1 1 auto !important;
+            flex: 1 1 0% !important;
+            max-width: 72% !important;
+            padding-right: 12px !important;
+            box-sizing: border-box !important;
             overflow: visible !important;
             border-bottom: none !important;
         }
 
         html[data-vtsolar-theme="dark"] [data-vtsolar-header-mid="1"] {
             min-width: 0 !important;
-            flex: 1 1 auto !important;
+            flex: 1 1 0% !important;
+            max-width: 100% !important;
+            box-sizing: border-box !important;
             overflow: visible !important;
             border-bottom: none !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-device-header="1"] > [data-vtsolar-header-mid="1"] {
+            max-width: 72% !important;
+            padding-right: 12px !important;
         }
 
         html[data-vtsolar-theme="dark"] [data-vtsolar-status-row="1"] {
             display: flex !important;
             flex-direction: row !important;
-            flex-wrap: nowrap !important;
+            flex-wrap: wrap !important;
             align-items: center !important;
-            gap: 4px !important;
+            gap: 6px !important;
+            row-gap: 4px !important;
+            max-width: 72% !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
             overflow: visible !important;
+            white-space: normal !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-header-left="1"] [data-vtsolar-status-row="1"],
+        html[data-vtsolar-theme="dark"] [data-vtsolar-device-header="1"] > [data-vtsolar-header-mid="1"] [data-vtsolar-status-row="1"] {
+            max-width: 100% !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-status-row="1"] > * {
             white-space: nowrap !important;
+            flex-shrink: 0 !important;
         }
 
         html[data-vtsolar-theme="dark"] [data-vtsolar-device-thumb-wrap="1"] {
@@ -233,8 +262,12 @@ internal object SolarThemeCss {
 
         html[data-vtsolar-theme="dark"] [data-vtsolar-power-col="1"] {
             margin-left: auto !important;
-            padding-left: 6px !important;
-            min-width: 65px !important;
+            padding-left: 12px !important;
+            min-width: 68px !important;
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: flex-end !important;
+            justify-content: flex-start !important;
             text-align: right !important;
             flex-shrink: 0 !important;
             position: relative !important;
@@ -249,8 +282,7 @@ internal object SolarThemeCss {
             text-decoration: none !important;
         }
 
-        html[data-vtsolar-theme="dark"] [data-vtsolar-power-col="1"] *,
-        html[data-vtsolar-theme="dark"] [data-vtsolar-power-val="1"] {
+        html[data-vtsolar-theme="dark"] [data-vtsolar-power-col="1"] * {
             border: none !important;
             border-top: none !important;
             border-bottom: none !important;
@@ -260,6 +292,30 @@ internal object SolarThemeCss {
             text-decoration: none !important;
             white-space: nowrap !important;
             text-align: right !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-power-row="1"] {
+            display: inline-flex !important;
+            align-items: baseline !important;
+            justify-content: flex-end !important;
+            gap: 2px !important;
+            white-space: nowrap !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-power-val="1"] {
+            font-size: 21px !important;
+            line-height: 1.15 !important;
+            font-weight: 800 !important;
+            text-align: right !important;
+            white-space: nowrap !important;
+        }
+
+        html[data-vtsolar-theme="dark"] [data-vtsolar-power-unit="1"] {
+            font-size: 13px !important;
+            line-height: 1.15 !important;
+            font-weight: 700 !important;
+            margin-left: 2px !important;
+            white-space: nowrap !important;
         }
 
         /* 3. Top 3 Summary Cards (THU PV, HÒA LƯỚI, TIỀN TIẾT KIỆM) -> Full Unclipped Titles */
@@ -310,7 +366,7 @@ internal object SolarThemeCss {
 
         /* 4. Volt / Amp Label & Reading Alignment (ĐẦU VÀO PV, PIN LƯU TRỮ, ĐẦU VÀO DC, LƯỚI ĐIỆN) */
         html[data-vtsolar-theme="dark"] [data-vtsolar-va-card="1"] {
-            padding: 10px 12px !important;
+            padding: 10px 10px !important;
             box-sizing: border-box !important;
             overflow: visible !important;
         }
@@ -353,7 +409,7 @@ internal object SolarThemeCss {
             justify-content: space-between !important;
             align-items: baseline !important;
             width: 100% !important;
-            gap: 6px !important;
+            gap: 4px !important;
             box-sizing: border-box !important;
         }
 
@@ -361,9 +417,9 @@ internal object SolarThemeCss {
         html[data-vtsolar-theme="dark"] [data-vtsolar-va-amp="1"],
         html[data-vtsolar-theme="dark"] [data-vtsolar-va-value="1"],
         html[data-vtsolar-theme="dark"] [data-vtsolar-va-combined="1"] {
-            font-size: 16px !important;
+            font-size: 14.5px !important;
             line-height: 1.25 !important;
-            letter-spacing: -0.3px !important;
+            letter-spacing: -0.35px !important;
             white-space: nowrap !important;
             flex-shrink: 0 !important;
         }
@@ -632,11 +688,16 @@ internal object SolarThemeCss {
             text-overflow: clip !important;
         }
 
-        /* Device Card Header: Compact Thumbnail + Single-Line Status Pill + Clean "CÔNG SUẤT" Column */
+        /* Device Card Header: Compact Thumbnail + Wrapped Left Status (<=72%) + 21px Right-Aligned "CÔNG SUẤT" */
         html[data-vtsolar-theme="light"] [data-vtsolar-device-header="1"] {
             display: flex !important;
-            align-items: center !important;
-            gap: 6px !important;
+            flex-direction: row !important;
+            flex-wrap: nowrap !important;
+            align-items: flex-start !important;
+            justify-content: space-between !important;
+            gap: 12px !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
             overflow: visible !important;
             border: none !important;
             border-bottom: none !important;
@@ -669,28 +730,52 @@ internal object SolarThemeCss {
 
         html[data-vtsolar-theme="light"] [data-vtsolar-header-left="1"] {
             display: flex !important;
-            align-items: center !important;
+            align-items: flex-start !important;
             min-width: 0 !important;
-            flex: 1 1 auto !important;
+            flex: 1 1 0% !important;
+            max-width: 72% !important;
+            padding-right: 12px !important;
+            box-sizing: border-box !important;
             overflow: visible !important;
             border-bottom: none !important;
         }
 
         html[data-vtsolar-theme="light"] [data-vtsolar-header-mid="1"] {
             min-width: 0 !important;
-            flex: 1 1 auto !important;
+            flex: 1 1 0% !important;
+            max-width: 100% !important;
+            box-sizing: border-box !important;
             overflow: visible !important;
             border-bottom: none !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-device-header="1"] > [data-vtsolar-header-mid="1"] {
+            max-width: 72% !important;
+            padding-right: 12px !important;
         }
 
         html[data-vtsolar-theme="light"] [data-vtsolar-status-row="1"] {
             display: flex !important;
             flex-direction: row !important;
-            flex-wrap: nowrap !important;
+            flex-wrap: wrap !important;
             align-items: center !important;
-            gap: 4px !important;
+            gap: 6px !important;
+            row-gap: 4px !important;
+            max-width: 72% !important;
+            width: 100% !important;
+            box-sizing: border-box !important;
             overflow: visible !important;
+            white-space: normal !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-header-left="1"] [data-vtsolar-status-row="1"],
+        html[data-vtsolar-theme="light"] [data-vtsolar-device-header="1"] > [data-vtsolar-header-mid="1"] [data-vtsolar-status-row="1"] {
+            max-width: 100% !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-status-row="1"] > * {
             white-space: nowrap !important;
+            flex-shrink: 0 !important;
         }
 
         html[data-vtsolar-theme="light"] [data-vtsolar-device-thumb-wrap="1"] {
@@ -748,7 +833,7 @@ internal object SolarThemeCss {
             gap: 4px !important;
             flex-shrink: 0 !important;
             box-sizing: border-box !important;
-            color: #00796B !important;
+            color: #00695C !important;
             font-weight: 700 !important;
         }
 
@@ -762,13 +847,17 @@ internal object SolarThemeCss {
             box-shadow: none !important;
             border: none !important;
             background: transparent !important;
-            color: #00796B !important;
+            color: #00695C !important;
         }
 
         html[data-vtsolar-theme="light"] [data-vtsolar-power-col="1"] {
             margin-left: auto !important;
-            padding-left: 6px !important;
-            min-width: 65px !important;
+            padding-left: 12px !important;
+            min-width: 68px !important;
+            display: flex !important;
+            flex-direction: column !important;
+            align-items: flex-end !important;
+            justify-content: flex-start !important;
             text-align: right !important;
             flex-shrink: 0 !important;
             position: relative !important;
@@ -783,8 +872,7 @@ internal object SolarThemeCss {
             text-decoration: none !important;
         }
 
-        html[data-vtsolar-theme="light"] [data-vtsolar-power-col="1"] *,
-        html[data-vtsolar-theme="light"] [data-vtsolar-power-val="1"] {
+        html[data-vtsolar-theme="light"] [data-vtsolar-power-col="1"] * {
             border: none !important;
             border-top: none !important;
             border-bottom: none !important;
@@ -794,6 +882,30 @@ internal object SolarThemeCss {
             text-decoration: none !important;
             white-space: nowrap !important;
             text-align: right !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-power-row="1"] {
+            display: inline-flex !important;
+            align-items: baseline !important;
+            justify-content: flex-end !important;
+            gap: 2px !important;
+            white-space: nowrap !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-power-val="1"] {
+            font-size: 21px !important;
+            line-height: 1.15 !important;
+            font-weight: 800 !important;
+            text-align: right !important;
+            white-space: nowrap !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-power-unit="1"] {
+            font-size: 13px !important;
+            line-height: 1.15 !important;
+            font-weight: 700 !important;
+            margin-left: 2px !important;
+            white-space: nowrap !important;
         }
 
         /* 4. Top 3 Summary Cards (THU PV, HÒA LƯỚI, TIỀN TIẾT KIỆM) -> Recessed Concave, Full Unclipped Titles */
@@ -846,7 +958,7 @@ internal object SolarThemeCss {
 
         /* 5. Volt / Amp Label & Reading Alignment (ĐẦU VÀO PV, PIN LƯU TRỮ, ĐẦU VÀO DC, LƯỚI ĐIỆN) */
         html[data-vtsolar-theme="light"] [data-vtsolar-va-card="1"] {
-            padding: 10px 12px !important;
+            padding: 10px 10px !important;
             box-sizing: border-box !important;
             overflow: visible !important;
         }
@@ -889,7 +1001,7 @@ internal object SolarThemeCss {
             justify-content: space-between !important;
             align-items: baseline !important;
             width: 100% !important;
-            gap: 6px !important;
+            gap: 4px !important;
             box-sizing: border-box !important;
         }
 
@@ -897,9 +1009,9 @@ internal object SolarThemeCss {
         html[data-vtsolar-theme="light"] [data-vtsolar-va-amp="1"],
         html[data-vtsolar-theme="light"] [data-vtsolar-va-value="1"],
         html[data-vtsolar-theme="light"] [data-vtsolar-va-combined="1"] {
-            font-size: 16px !important;
+            font-size: 14.5px !important;
             line-height: 1.25 !important;
-            letter-spacing: -0.3px !important;
+            letter-spacing: -0.35px !important;
             white-space: nowrap !important;
             flex-shrink: 0 !important;
         }
@@ -1030,10 +1142,10 @@ internal object SolarThemeCss {
         }
 
         html[data-vtsolar-theme="light"] [data-vtsolar-orange-dot="1"] {
-            background: #00796B !important;
-            background-color: #00796B !important;
+            background: #00695C !important;
+            background-color: #00695C !important;
             border: none !important;
-            box-shadow: 0 0 6px rgba(0, 121, 107, 0.45) !important;
+            box-shadow: 0 0 6px rgba(0, 105, 92, 0.45) !important;
         }
 
         /* 10. Inputs & Selects -> Deep Concave Inset, Borderless, Dark Charcoal Text */
@@ -1101,8 +1213,11 @@ internal object SolarThemeCss {
         html[data-vtsolar-theme="light"] [class*="text-emerald"],
         html[data-vtsolar-theme="light"] [class*="text-green"],
         html[data-vtsolar-theme="light"] [class*="text-teal"],
+        html[data-vtsolar-theme="light"] [class*="text-lime"],
+        html[data-vtsolar-theme="light"] [class*="text-mint"],
         html[data-vtsolar-theme="light"] [data-vtsolar-light-text="teal"] {
-            color: #00796B !important;
+            color: #00695C !important;
+            opacity: 1 !important;
         }
 
         html[data-vtsolar-theme="light"] [class*="text-blue"],
@@ -1139,6 +1254,21 @@ internal object SolarThemeCss {
         html[data-vtsolar-theme="light"] svg,
         html[data-vtsolar-theme="light"] svg * {
             box-shadow: none !important;
+        }
+
+        /* High-Contrast Savings ("Tiền tiết kiệm" & "144 đ") on Light Gray #E0E5EC */
+        html[data-vtsolar-theme="light"] [data-vtsolar-savings-label="1"],
+        html[data-vtsolar-theme="light"] [data-vtsolar-savings-label="1"] * {
+            color: #00695C !important;
+            font-weight: 700 !important;
+            opacity: 1 !important;
+        }
+
+        html[data-vtsolar-theme="light"] [data-vtsolar-savings-value="1"],
+        html[data-vtsolar-theme="light"] [data-vtsolar-savings-value="1"] * {
+            color: #00695C !important;
+            font-weight: 800 !important;
+            opacity: 1 !important;
         }
 
         /* Reinforce VT badge accent color over generic light-text contrast rules */

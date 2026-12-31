@@ -5,19 +5,19 @@ import com.example.ui.theme.SolarThemeMode
 import org.json.JSONObject
 
 /**
- * Multi-theme CSS/JS injector for https://manhquansolar.io.vn/ (v2.1).
+ * Multi-theme CSS/JS injector for https://manhquansolar.io.vn/ (v2.2).
  *
  * Supports:
  * - [SolarThemeMode.DARK_ORANGE_GRAY]: Cement Gray (#2A2D32 / #2E3238) + 1px #FF6B00 borders
  * - [SolarThemeMode.LIGHT_NEUMORPHISM]: Borderless High-Elevation Light Gray (#E0E5EC) with deep
  *   convex (#B8BFC9 / #FFFFFF) and concave inset shadows + high-contrast dark charcoal & vivid
- *   solar metric typography (#1E242B, #4A5568, #E65100, #00796B, #1565C0)
+ *   solar metric typography (#1E242B, #4A5568, #E65100, #00695C, #1565C0)
  * - [SolarThemeMode.ORIGINAL_WEB]: Clean removal of all injected styles and DOM markers
  *
- * Includes v2.1 responsive fixes (0.92 zoom scale, single-line ĐANG HOẠT ĐỘNG / TRỰC TUYẾN pills,
- * clean CÔNG SUẤT column without overlapping dividers, compact 16px Volt/Amp values with horizontal
- * labels, unclipped TIỀN TIẾT KIỆM / Sản lượng hôm nay labels, MQ -> VT branding, and Google Play
- * promo dismissal).
+ * Includes v2.2 responsive & contrast fixes (21px right-aligned power readout separated >=12px
+ * from wrapped <=72% status row, deep #00695C savings typography on Light Neumorphism, 0.92 zoom
+ * scale, unclipped TIỀN TIẾT KIỆM / Sản lượng hôm nay, MQ -> VT branding, and Google Play promo
+ * dismissal).
  */
 object SolarThemeInjector {
 
@@ -276,18 +276,35 @@ object SolarThemeInjector {
                         }
                     }
 
+                    function markFooterTileLeaves(tile) {
+                        if (!tile) return;
+                        var tileUpper = (tile.textContent || '').trim().toUpperCase();
+                        var isSavingsTile = tileUpper.indexOf('TIỀN TIẾT KIỆM') !== -1 ||
+                            tileUpper.indexOf('TIEN TIET KIEM') !== -1;
+                        if (isSavingsTile) {
+                            tile.setAttribute('data-vtsolar-savings-card', '1');
+                        }
+                        var leaves = tile.querySelectorAll('span, div, p, strong, b, small, label');
+                        for (var l = 0; l < leaves.length; l++) {
+                            var leaf = leaves[l];
+                            if (!leaf || leaf.children.length > 0) continue;
+                            var rawTxt = (leaf.textContent || '').trim();
+                            var lt = rawTxt.toUpperCase();
+                            if (isDeviceFooterStatLabel(lt)) {
+                                leaf.setAttribute('data-vtsolar-footer-label', '1');
+                                if (lt.indexOf('TIỀN TIẾT KIỆM') !== -1 || lt.indexOf('TIEN TIET KIEM') !== -1) {
+                                    leaf.setAttribute('data-vtsolar-savings-label', '1');
+                                }
+                            } else if (isSavingsTile && rawTxt.length > 0 && (/\d/.test(rawTxt) || /đ$/i.test(rawTxt))) {
+                                leaf.setAttribute('data-vtsolar-savings-value', '1');
+                            }
+                        }
+                    }
+
                     function markFooterStatAndSiblings(tile, winW) {
                         if (!tile) return;
                         tile.setAttribute('data-vtsolar-footer-stat', '1');
-                        var labelLeaves = tile.querySelectorAll('span, div, p, small, label');
-                        for (var l = 0; l < labelLeaves.length; l++) {
-                            var leaf = labelLeaves[l];
-                            if (!leaf || leaf.children.length > 0) continue;
-                            var lt = (leaf.textContent || '').trim().toUpperCase();
-                            if (isDeviceFooterStatLabel(lt)) {
-                                leaf.setAttribute('data-vtsolar-footer-label', '1');
-                            }
-                        }
+                        markFooterTileLeaves(tile);
                         var parent = tile.parentElement;
                         if (!parent) return;
                         var pStyle = window.getComputedStyle(parent);
@@ -305,15 +322,7 @@ object SolarThemeInjector {
                                     var r = sib.getBoundingClientRect();
                                     if (r.width >= 60 && r.width <= winW * 0.72 && r.height >= 28 && r.height <= 170) {
                                         sib.setAttribute('data-vtsolar-footer-stat', '1');
-                                        var sibLeaves = sib.querySelectorAll('span, div, p, small, label');
-                                        for (var sl = 0; sl < sibLeaves.length; sl++) {
-                                            var slNode = sibLeaves[sl];
-                                            if (!slNode || slNode.children.length > 0) continue;
-                                            var slt = (slNode.textContent || '').trim().toUpperCase();
-                                            if (isDeviceFooterStatLabel(slt)) {
-                                                slNode.setAttribute('data-vtsolar-footer-label', '1');
-                                            }
-                                        }
+                                        markFooterTileLeaves(sib);
                                     }
                                 }
                             }
@@ -335,8 +344,8 @@ object SolarThemeInjector {
                                     (pStyle.display === 'flex' && pStyle.flexDirection.indexOf('row') === 0) ||
                                     pStyle.display === 'grid'
                                 );
-                                if (r.width <= winW * 0.44 && r.height <= 110 &&
-                                    pr.width >= winW * 0.52 && pr.height <= 150 &&
+                                if (r.width <= winW * 0.44 && r.height <= 120 &&
+                                    pr.width >= winW * 0.52 && pr.height <= 170 &&
                                     p.children.length >= 2 && isRow) {
                                     powerCol = cur;
                                     headerRow = p;
@@ -354,7 +363,9 @@ object SolarThemeInjector {
                         powerCol.removeAttribute('data-vtsolar-subcard');
                         powerCol.removeAttribute('data-vtsolar-orange-btn');
 
-                        // Tag wattage readout inside powerCol & hide any overlapping thin horizontal dividers
+                        // Tag wattage readout (combined "80 W" OR split "80" + "W") & hide overlapping dividers
+                        var powerColText = (powerCol.textContent || '').trim();
+                        var hasWattUnit = /(?:^|\s|\d)(?:W|kW)\b/i.test(powerColText);
                         var powerNodes = powerCol.querySelectorAll('*');
                         for (var pn = 0; pn < powerNodes.length; pn++) {
                             var pNode = powerNodes[pn];
@@ -365,6 +376,16 @@ object SolarThemeInjector {
                                 pNode.setAttribute('data-vtsolar-header-divider', '1');
                             } else if (pNode.children.length === 0 && /^-?\d+(?:[.,]\d+)?\s*(?:W|kW)$/i.test(pTxt)) {
                                 pNode.setAttribute('data-vtsolar-power-val', '1');
+                            } else if (pNode.children.length === 0 && hasWattUnit && /^-?\d+(?:[.,]\d+)?$/.test(pTxt)) {
+                                pNode.setAttribute('data-vtsolar-power-val', '1');
+                                if (pNode.parentElement && pNode.parentElement !== powerCol) {
+                                    pNode.parentElement.setAttribute('data-vtsolar-power-row', '1');
+                                }
+                            } else if (pNode.children.length === 0 && /^(?:W|kW)$/i.test(pTxt)) {
+                                pNode.setAttribute('data-vtsolar-power-unit', '1');
+                                if (pNode.parentElement && pNode.parentElement !== powerCol) {
+                                    pNode.parentElement.setAttribute('data-vtsolar-power-row', '1');
+                                }
                             }
                         }
 
@@ -452,19 +473,32 @@ object SolarThemeInjector {
                         pill.removeAttribute('data-vtsolar-subcard');
                         pill.removeAttribute('data-vtsolar-active');
 
-                        var rowParent = pill.parentElement;
-                        if (rowParent && rowParent.tagName !== 'BODY' && rowParent.tagName !== 'HTML') {
-                            var rpRect = rowParent.getBoundingClientRect();
-                            var rpTxt = (rowParent.textContent || '').trim();
-                            if (rpRect.height <= 44 && rowParent.children.length >= 2 &&
+                        // Walk up 1-2 levels to find the metadata row holding status pill + °C + % chips
+                        var rowCandidate = pill.parentElement;
+                        var matchedRow = null;
+                        for (var d = 0; d < 2 && rowCandidate; d++) {
+                            if (rowCandidate.tagName === 'BODY' || rowCandidate.tagName === 'HTML' ||
+                                rowCandidate.hasAttribute('data-vtsolar-device-header')) break;
+                            var rpRect = rowCandidate.getBoundingClientRect();
+                            var rpTxt = (rowCandidate.textContent || '').trim();
+                            if (rpRect.height <= 96 && rowCandidate.children.length >= 2 &&
+                                rpTxt.toUpperCase().indexOf('CÔNG SUẤT') === -1 &&
                                 (rpTxt.indexOf('°C') !== -1 || rpTxt.indexOf('%') !== -1 || rpTxt.indexOf('•') !== -1)) {
-                                rowParent.setAttribute('data-vtsolar-status-row', '1');
-                                if (rowParent.parentElement && rowParent.parentElement.tagName !== 'BODY') {
-                                    rowParent.parentElement.setAttribute('data-vtsolar-header-mid', '1');
-                                }
-                            } else {
-                                rowParent.setAttribute('data-vtsolar-header-mid', '1');
+                                matchedRow = rowCandidate;
+                                break;
                             }
+                            rowCandidate = rowCandidate.parentElement;
+                        }
+
+                        if (matchedRow) {
+                            matchedRow.setAttribute('data-vtsolar-status-row', '1');
+                            if (matchedRow.parentElement && matchedRow.parentElement.tagName !== 'BODY' &&
+                                !matchedRow.parentElement.hasAttribute('data-vtsolar-device-header')) {
+                                matchedRow.parentElement.setAttribute('data-vtsolar-header-mid', '1');
+                            }
+                        } else if (pill.parentElement && pill.parentElement.tagName !== 'BODY' &&
+                            !pill.parentElement.hasAttribute('data-vtsolar-device-header')) {
+                            pill.parentElement.setAttribute('data-vtsolar-header-mid', '1');
                         }
                     }
 
@@ -565,6 +599,7 @@ object SolarThemeInjector {
                             el.hasAttribute('data-vtsolar-green-accent') || el.hasAttribute('data-vtsolar-orange-btn') ||
                             el.hasAttribute('data-vtsolar-fab-plus') || el.hasAttribute('data-vtsolar-mq-badge') ||
                             el.hasAttribute('data-vtsolar-vt-brand') || el.hasAttribute('data-vtsolar-status-pill') ||
+                            el.hasAttribute('data-vtsolar-savings-label') || el.hasAttribute('data-vtsolar-savings-value') ||
                             (el.closest && el.closest('[data-vtsolar-mq-badge="1"], [data-vtsolar-vt-brand="1"], [data-vtsolar-status-pill="1"]'))) return;
 
                         if (tag === 'SVG' || tag === 'PATH') {
@@ -594,12 +629,13 @@ object SolarThemeInjector {
                             } else if (lum >= 115) {
                                 el.setAttribute('data-vtsolar-light-text', 'secondary');
                             }
+                        } else if (textRgb.g >= 95 && (textRgb.g - textRgb.r) >= 16 && lum > 78) {
+                            // All light/medium green & mint/teal text (e.g. "144 đ", "Tiền tiết kiệm") -> Deep Teal #00695C
+                            el.setAttribute('data-vtsolar-light-text', 'teal');
                         } else if (lum > 112) {
                             // Bright neon electrical readings -> Rich high-contrast accents on #E0E5EC
                             if (textRgb.r >= 170 && textRgb.g >= 85 && textRgb.b < 145) {
                                 el.setAttribute('data-vtsolar-light-text', 'orange');
-                            } else if (textRgb.g >= 120 && (textRgb.g - textRgb.r) >= 20) {
-                                el.setAttribute('data-vtsolar-light-text', 'teal');
                             } else if (textRgb.b >= 135 && (textRgb.b - textRgb.r) >= 20) {
                                 el.setAttribute('data-vtsolar-light-text', 'blue');
                             } else if (textRgb.r >= 180 && (textRgb.r - textRgb.g) >= 55) {
@@ -761,6 +797,9 @@ object SolarThemeInjector {
                                 el.setAttribute('data-vtsolar-va-combined', '1');
                                 el.setAttribute('data-vtsolar-va-value', '1');
                                 fixVoltAmpSpacing(el);
+                            } else if (el.children.length === 0 && /^-?[\d.,]+\s*đ$/i.test(txt) &&
+                                (!el.closest || !el.closest('[data-vtsolar-top-stat="1"]'))) {
+                                el.setAttribute('data-vtsolar-savings-value', '1');
                             }
 
                             // G. "+ Thêm thiết bị" and Green Action Buttons
@@ -951,6 +990,9 @@ object SolarThemeInjector {
                         'data-vtsolar-footer-row',
                         'data-vtsolar-footer-stat',
                         'data-vtsolar-footer-label',
+                        'data-vtsolar-savings-card',
+                        'data-vtsolar-savings-label',
+                        'data-vtsolar-savings-value',
                         'data-vtsolar-device-header',
                         'data-vtsolar-header-left',
                         'data-vtsolar-header-mid',
@@ -960,7 +1002,9 @@ object SolarThemeInjector {
                         'data-vtsolar-device-thumb-wrap',
                         'data-vtsolar-status-pill',
                         'data-vtsolar-power-col',
+                        'data-vtsolar-power-row',
                         'data-vtsolar-power-val',
+                        'data-vtsolar-power-unit',
                         'data-vtsolar-hero',
                         'data-vtsolar-top-stat',
                         'data-vtsolar-top-stat-grid',

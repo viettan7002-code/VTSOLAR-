@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -36,17 +38,21 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ElectricBolt
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +78,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -79,6 +86,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -115,10 +124,10 @@ import com.example.ui.theme.solarThemeSurface
 import com.example.util.SolarWeatherInfo
 
 /**
- * VTSOLAR v3.3 Online Smart Solar AI Assistant Dialog synchronized with all 4 themes.
- * Houses independent 12V & 24V telemetry, collapsible "Cài đặt ngưỡng bảo vệ AI" (⚙️) with
- * editable "Hồ sơ hệ thống của tôi", Pollinations AI Online analysis (with offline fallback),
- * interactive Q&A chat, and natural Vietnamese TTS readout.
+ * VTSOLAR v3.4 Online Smart Solar AI Assistant Dialog synchronized with all 4 themes.
+ * Houses official Google Gemini 2.5 Flash API Key entry (Paste & Save+Connect),
+ * independent 12V & 24V telemetry, collapsible "Cài đặt ngưỡng bảo vệ AI" (⚙️) with
+ * editable "Hồ sơ hệ thống của tôi", interactive Q&A chat, and natural Vietnamese TTS readout.
  */
 @Composable
 fun SolarAiAssistantDialog(
@@ -128,9 +137,12 @@ fun SolarAiAssistantDialog(
     report: SolarAiAnalysisReport,
     alertSettings: SolarAlertSettings,
     systemProfile: String,
+    geminiApiKey: String,
     onlineSummary: String?,
     isOnlineAiLoading: Boolean,
     isOnlineAiActive: Boolean,
+    isGeminiOnline: Boolean,
+    onlineAiError: String?,
     chatMessages: List<SolarAiChatMessage>,
     isChatReplying: Boolean,
     isSpeaking: Boolean,
@@ -139,6 +151,7 @@ fun SolarAiAssistantDialog(
     onAdjustHighTempThreshold: (Int) -> Unit,
     onToggleVoiceAlerts: () -> Unit,
     onSaveSystemProfile: (String) -> Unit,
+    onSaveAndConnectGeminiKey: (String) -> Unit,
     onRefreshScan: () -> Unit,
     onSendQuestion: (String) -> Unit,
     onSpeakMessage: (String) -> Unit,
@@ -265,6 +278,7 @@ fun SolarAiAssistantDialog(
                     AutoFitSingleLineText(
                         text = when {
                             isOnlineAiLoading -> stringResource(R.string.ai_dialog_subtitle_loading)
+                            isOnlineAiActive && isGeminiOnline -> stringResource(R.string.ai_dialog_subtitle_gemini)
                             isOnlineAiActive -> stringResource(R.string.ai_dialog_subtitle_online)
                             else -> stringResource(R.string.ai_dialog_subtitle_offline)
                         },
@@ -447,11 +461,12 @@ fun SolarAiAssistantDialog(
                     )
                 }
 
-                // Collapsible "Cài đặt ngưỡng bảo vệ AI" & "Hồ sơ hệ thống của tôi" Card (⚙️)
+                // Collapsible "Cài đặt AI & Ngưỡng bảo vệ" (⚙️): Gemini API Key + Thresholds + System Profile
                 AiProtectionSettingsCard(
                     expanded = isSettingsExpanded,
                     alertSettings = alertSettings,
                     systemProfile = systemProfile,
+                    geminiApiKey = geminiApiKey,
                     themeMode = themeMode,
                     primaryText = primaryText,
                     secondaryText = secondaryText,
@@ -463,9 +478,13 @@ fun SolarAiAssistantDialog(
                     onAdjustHighTempThreshold = onAdjustHighTempThreshold,
                     onToggleVoiceAlerts = onToggleVoiceAlerts,
                     onSaveSystemProfile = onSaveSystemProfile,
+                    onSaveAndConnectGeminiKey = { key ->
+                        isSettingsExpanded = false
+                        onSaveAndConnectGeminiKey(key)
+                    },
                 )
 
-                // Online AI Commentary Card (with instant Offline fallback)
+                // Online AI Commentary Card (Google Gemini 2.5 Flash primary + clear diagnostics + Offline fallback)
                 Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
@@ -481,12 +500,12 @@ fun SolarAiAssistantDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             modifier = Modifier.weight(1f),
                         ) {
                             Icon(
@@ -498,7 +517,7 @@ fun SolarAiAssistantDialog(
                             AutoFitSingleLineText(
                                 text = stringResource(R.string.ai_section_overview),
                                 maxFontSize = 12.5.sp,
-                                minFontSize = 10.5.sp,
+                                minFontSize = 9.5.sp,
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.Bold,
                                 ),
@@ -506,18 +525,14 @@ fun SolarAiAssistantDialog(
                             )
                         }
 
-                        val onlineGreen = if (themeMode.isLightNeu || themeMode.isIceGlass) {
-                            Color(0xFF16A34A)
-                        } else {
-                            Color(0xFF34D399)
-                        }
+                        val geminiEmerald = Color(0xFF10B981)
                         val badgeColor = when {
                             isOnlineAiLoading -> accentColor
-                            isOnlineAiActive -> onlineGreen
+                            isOnlineAiActive -> geminiEmerald
                             else -> secondaryText
                         }
                         val badgeBgAlpha = when {
-                            isOnlineAiActive && !isOnlineAiLoading -> if (themeMode.isLightNeu || themeMode.isIceGlass) 0.14f else 0.20f
+                            isOnlineAiActive && !isOnlineAiLoading -> if (themeMode.isLightNeu || themeMode.isIceGlass) 0.15f else 0.22f
                             else -> 0.14f
                         }
 
@@ -529,7 +544,7 @@ fun SolarAiAssistantDialog(
                                 .background(badgeColor.copy(alpha = badgeBgAlpha))
                                 .border(
                                     width = 1.dp,
-                                    color = if (isOnlineAiActive && !isOnlineAiLoading) onlineGreen.copy(alpha = 0.45f) else Color.Transparent,
+                                    color = if (isOnlineAiActive && !isOnlineAiLoading) geminiEmerald.copy(alpha = 0.55f) else Color.Transparent,
                                     shape = RoundedCornerShape(10.dp),
                                 )
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
@@ -552,6 +567,7 @@ fun SolarAiAssistantDialog(
                             Text(
                                 text = when {
                                     isOnlineAiLoading -> stringResource(R.string.ai_badge_thinking)
+                                    isOnlineAiActive && isGeminiOnline -> stringResource(R.string.ai_badge_online_gemini)
                                     isOnlineAiActive -> stringResource(R.string.ai_badge_online)
                                     else -> stringResource(R.string.ai_badge_offline)
                                 },
@@ -561,6 +577,47 @@ fun SolarAiAssistantDialog(
                                 ),
                                 color = badgeColor,
                                 maxLines = 1,
+                            )
+                        }
+                    }
+
+                    if (!isOnlineAiLoading && !onlineAiError.isNullOrBlank()) {
+                        val isMissingKeyHint = geminiApiKey.isBlank()
+                        val diagColor = if (isMissingKeyHint) warmAccent else alertRed
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(diagColor.copy(alpha = if (themeMode.isLightNeu || themeMode.isIceGlass) 0.10f else 0.18f))
+                                .border(1.dp, diagColor.copy(alpha = 0.42f), RoundedCornerShape(10.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(color = diagColor),
+                                    role = Role.Button,
+                                    onClick = { isSettingsExpanded = true },
+                                )
+                                .padding(horizontal = 9.dp, vertical = 7.dp)
+                                .testTag("ai_error_diagnostic_banner"),
+                        ) {
+                            Icon(
+                                imageVector = if (isMissingKeyHint) Icons.Rounded.Key else Icons.Rounded.Warning,
+                                contentDescription = null,
+                                tint = diagColor,
+                                modifier = Modifier
+                                    .padding(top = 1.dp)
+                                    .size(14.dp),
+                            )
+                            Text(
+                                text = onlineAiError,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 16.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = diagColor,
+                                modifier = Modifier.weight(1f),
                             )
                         }
                     }
@@ -916,6 +973,7 @@ private fun AiProtectionSettingsCard(
     expanded: Boolean,
     alertSettings: SolarAlertSettings,
     systemProfile: String,
+    geminiApiKey: String,
     themeMode: SolarThemeMode,
     primaryText: Color,
     secondaryText: Color,
@@ -927,10 +985,16 @@ private fun AiProtectionSettingsCard(
     onAdjustHighTempThreshold: (Int) -> Unit,
     onToggleVoiceAlerts: () -> Unit,
     onSaveSystemProfile: (String) -> Unit,
+    onSaveAndConnectGeminiKey: (String) -> Unit,
 ) {
+    val context = LocalContext.current
+    var apiKeyDraft by remember(geminiApiKey) { mutableStateOf(geminiApiKey) }
+    var showApiKey by remember { mutableStateOf(false) }
+    var pasteFeedback by remember { mutableStateOf<String?>(null) }
     var profileDraft by remember(systemProfile) { mutableStateOf(systemProfile) }
     var justSavedProfile by remember { mutableStateOf(false) }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val geminiEmerald = Color(0xFF10B981)
 
     LaunchedEffect(justSavedProfile) {
         if (justSavedProfile) {
@@ -938,6 +1002,14 @@ private fun AiProtectionSettingsCard(
             justSavedProfile = false
         }
     }
+
+    LaunchedEffect(pasteFeedback) {
+        if (pasteFeedback != null) {
+            kotlinx.coroutines.delay(2200L)
+            pasteFeedback = null
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -975,14 +1047,15 @@ private fun AiProtectionSettingsCard(
                 AutoFitSingleLineText(
                     text = stringResource(R.string.ai_protection_settings_title),
                     maxFontSize = 13.sp,
-                    minFontSize = 11.sp,
+                    minFontSize = 10.5.sp,
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                     color = primaryText,
                 )
+                val keyStatus = if (geminiApiKey.isNotBlank()) "Gemini ✓" else "Chưa có Key"
                 AutoFitSingleLineText(
-                    text = "12V: ${SolarAiEngine.formatOneDecimal(alertSettings.lowBattery12vThresholdV.toDouble())}V • 24V: ${SolarAiEngine.formatOneDecimal(alertSettings.lowBattery24vThresholdV.toDouble())}V • ${alertSettings.highTempThresholdC}°C",
+                    text = "$keyStatus • 12V: ${SolarAiEngine.formatOneDecimal(alertSettings.lowBattery12vThresholdV.toDouble())}V • 24V: ${SolarAiEngine.formatOneDecimal(alertSettings.lowBattery24vThresholdV.toDouble())}V • ${alertSettings.highTempThresholdC}°C",
                     maxFontSize = 10.5.sp,
-                    minFontSize = 9.sp,
+                    minFontSize = 7.5.sp,
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                     color = secondaryText,
                 )
@@ -1006,6 +1079,228 @@ private fun AiProtectionSettingsCard(
                     .fillMaxWidth()
                     .padding(start = 12.dp, end = 6.dp, bottom = 8.dp),
             ) {
+                // 0. Hộp nhập "Gemini API Key" ở vị trí trên cùng bên trong mục Cài đặt
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 6.dp, bottom = 4.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Key,
+                            contentDescription = null,
+                            tint = geminiEmerald,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        AutoFitSingleLineText(
+                            text = stringResource(R.string.ai_gemini_key_title),
+                            maxFontSize = 12.5.sp,
+                            minFontSize = 10.sp,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = primaryText,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = stringResource(
+                                if (geminiApiKey.isNotBlank()) R.string.ai_gemini_key_saved_tag else R.string.ai_gemini_key_missing_tag,
+                            ),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = if (geminiApiKey.isNotBlank()) geminiEmerald else warmAccent,
+                            maxLines = 1,
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = apiKeyDraft,
+                        onValueChange = {
+                            apiKeyDraft = it
+                            pasteFeedback = null
+                        },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.ai_gemini_key_placeholder),
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                                color = secondaryText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            color = primaryText,
+                        ),
+                        singleLine = true,
+                        visualTransformation = if (showApiKey) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { showApiKey = !showApiKey },
+                                modifier = Modifier.testTag("ai_gemini_key_visibility_toggle"),
+                            ) {
+                                Icon(
+                                    imageVector = if (showApiKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = stringResource(
+                                        if (showApiKey) R.string.cd_hide_api_key else R.string.cd_show_api_key,
+                                    ),
+                                    tint = secondaryText,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                keyboardController?.hide()
+                                onSaveAndConnectGeminiKey(apiKeyDraft)
+                            },
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = geminiEmerald,
+                            unfocusedBorderColor = secondaryText.copy(alpha = 0.35f),
+                            cursorColor = geminiEmerald,
+                            focusedTextColor = primaryText,
+                            unfocusedTextColor = primaryText,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("ai_gemini_api_key_input"),
+                    )
+
+                    if (!pasteFeedback.isNullOrBlank()) {
+                        Text(
+                            text = pasteFeedback!!,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = geminiEmerald,
+                        )
+                    }
+
+                    // 2 nút bấm gọn gàng ngay bên dưới ô nhập: "Dán Key" & "Lưu & Kết nối"
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        val pastedSuccessMsg = stringResource(R.string.ai_gemini_key_pasted)
+                        val clipboardEmptyMsg = stringResource(R.string.ai_gemini_clipboard_empty)
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .weight(0.95f)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    accentColor.copy(alpha = if (themeMode.isLightNeu || themeMode.isIceGlass) 0.12f else 0.18f),
+                                )
+                                .border(1.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(color = accentColor),
+                                    role = Role.Button,
+                                    onClick = {
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                        val clipText = clipboard?.primaryClip
+                                            ?.takeIf { it.itemCount > 0 }
+                                            ?.getItemAt(0)
+                                            ?.coerceToText(context)
+                                            ?.toString()
+                                            ?.trim()
+                                            .orEmpty()
+                                        if (clipText.isNotBlank()) {
+                                            apiKeyDraft = clipText
+                                            pasteFeedback = pastedSuccessMsg
+                                        } else {
+                                            pasteFeedback = clipboardEmptyMsg
+                                        }
+                                    },
+                                )
+                                .padding(horizontal = 10.dp, vertical = 10.dp)
+                                .testTag("ai_paste_key_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentPaste,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            AutoFitSingleLineText(
+                                text = stringResource(R.string.ai_action_paste_key),
+                                maxFontSize = 12.5.sp,
+                                minFontSize = 10.sp,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = accentColor,
+                            )
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(geminiEmerald, Color(0xFF059669)),
+                                    ),
+                                )
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(color = Color.White),
+                                    role = Role.Button,
+                                    onClick = {
+                                        keyboardController?.hide()
+                                        onSaveAndConnectGeminiKey(apiKeyDraft)
+                                    },
+                                )
+                                .padding(horizontal = 10.dp, vertical = 10.dp)
+                                .testTag("ai_save_connect_key_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            AutoFitSingleLineText(
+                                text = stringResource(R.string.ai_action_save_connect_key),
+                                maxFontSize = 12.5.sp,
+                                minFontSize = 10.sp,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = Color.White,
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(
+                    color = secondaryText.copy(alpha = 0.22f),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 4.dp, end = 6.dp),
+                )
+
                 // 1. Ngưỡng pin yếu Hệ 12V (HỆ CỎ 12V) — default 11.7V, step 0.1V
                 ThresholdStepperRow(
                     title = stringResource(R.string.ai_settings_12v_label),

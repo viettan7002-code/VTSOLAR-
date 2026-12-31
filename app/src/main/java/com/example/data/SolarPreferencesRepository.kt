@@ -25,6 +25,7 @@ private const val KEY_AI_LOW_BATTERY_24V = "ai_low_battery_24v_threshold_v"
 private const val KEY_AI_HIGH_TEMP_C = "ai_high_temp_threshold_c"
 private const val KEY_AI_VOICE_ALERTS_ENABLED = "ai_voice_alerts_enabled"
 private const val KEY_AI_SYSTEM_PROFILE = "ai_system_profile"
+private const val KEY_GEMINI_API_KEY = "gemini_api_key"
 
 private val Context.solarDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "vtsolar_preferences",
@@ -36,6 +37,7 @@ data class SolarUserPreferences(
     val showInfoHeaderBar: Boolean = true,
     val alertSettings: SolarAlertSettings = SolarAlertSettings(),
     val systemProfile: String = DEFAULT_SOLAR_SYSTEM_PROFILE,
+    val geminiApiKey: String = "",
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
 )
@@ -112,6 +114,18 @@ class SolarPreferencesRepository(
         return resolved
     }
 
+    fun getGeminiApiKey(): String {
+        return themePrefs.getString(KEY_GEMINI_API_KEY, "")?.trim().orEmpty()
+    }
+
+    fun saveGeminiApiKey(apiKey: String): String {
+        val cleaned = apiKey.trim()
+        themePrefs.edit()
+            .putString(KEY_GEMINI_API_KEY, cleaned)
+            .apply()
+        return cleaned
+    }
+
     val preferencesFlow: Flow<SolarUserPreferences> = context.solarDataStore.data
         .catch { exception ->
             if (exception is IOException) {
@@ -139,6 +153,7 @@ class SolarPreferencesRepository(
                 showInfoHeaderBar = getShowInfoHeaderBar(),
                 alertSettings = getAlertSettings(),
                 systemProfile = getSystemProfile(),
+                geminiApiKey = getGeminiApiKey(),
                 fabVerticalFraction = (prefs[Keys.FAB_VERTICAL_FRACTION] ?: 0.04f)
                     .coerceIn(0.02f, 0.88f),
                 fabAnchoredRight = prefs[Keys.FAB_ANCHORED_RIGHT] ?: true,

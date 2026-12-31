@@ -47,11 +47,13 @@
     <string name="forecast_dialog_subtitle">Lịch Âm Việt Nam • Bức xạ nắng PV (MJ/m²)</string>
     <string name="forecast_loading">Đang tải dự báo thời tiết 10 ngày…</string>
 
-    <!-- Online Smart Solar AI Assistant & Smart Alert Monitor (v3.3) -->
+    <!-- Online Smart Solar AI Assistant & Smart Alert Monitor (v3.4) -->
     <string name="ai_dialog_title">Trợ lý AI VTSOLAR</string>
+    <string name="ai_dialog_subtitle_gemini">Google Gemini 2.5 Flash • Trực tuyến</string>
     <string name="ai_dialog_subtitle_online">Trợ lý Online thông minh</string>
-    <string name="ai_dialog_subtitle_loading">Đang phân tích dữ liệu trực tuyến…</string>
+    <string name="ai_dialog_subtitle_loading">Đang kết nối Google Gemini AI…</string>
     <string name="ai_dialog_subtitle_offline">Chế độ Offline dự phòng</string>
+    <string name="ai_badge_online_gemini">Online • Gemini AI</string>
     <string name="ai_badge_online">Online</string>
     <string name="ai_badge_offline">Offline</string>
     <string name="ai_badge_thinking">Đang nghĩ…</string>
@@ -96,12 +98,24 @@
     <string name="ai_system_profile_placeholder">Nhập thông số dàn pin, bình 12V/24V, biến tần và tải của bạn…</string>
     <string name="ai_action_save_profile">Lưu hồ sơ</string>
     <string name="status_ai_profile_saved">Đã lưu hồ sơ hệ thống</string>
+    <string name="ai_gemini_key_title">Gemini API Key</string>
+    <string name="ai_gemini_key_saved_tag">Đã lưu Key</string>
+    <string name="ai_gemini_key_missing_tag">Chưa có Key</string>
+    <string name="ai_gemini_key_placeholder">Dán Gemini API Key (AIza…) tại đây</string>
+    <string name="ai_action_paste_key">Dán Key</string>
+    <string name="ai_action_save_connect_key">Lưu &amp; Kết nối</string>
+    <string name="ai_gemini_key_pasted">Đã dán Key từ bộ nhớ tạm</string>
+    <string name="ai_gemini_clipboard_empty">Bộ nhớ tạm đang trống</string>
+    <string name="cd_show_api_key">Hiện ký tự API Key</string>
+    <string name="cd_hide_api_key">Ẩn ký tự API Key</string>
+    <string name="status_gemini_key_saved">Đã lưu Gemini API Key &amp; đang kết nối…</string>
+    <string name="status_gemini_key_cleared">Đã xóa Gemini API Key</string>
 
     <!-- Update Checker & In-App OTA Dialog -->
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Bản v3.3 nâng cấp kết nối AI Online qua https://text.pollinations.ai/openai kèm huy hiệu Online màu xanh, bổ sung ô chỉnh sửa Hồ sơ hệ thống của tôi lưu vào SharedPreferences, ẩn dòng tiết kiệm null và sửa cắt chữ tiêu đề hộp thoại AI.</string>
+    <string name="update_default_notes">Bản v3.4 tích hợp hộp nhập Gemini API Key kèm nút Dán Key &amp; Lưu &amp; Kết nối ngay trong Cài đặt hộp thoại AI, kết nối thẳng Google Gemini 2.5 Flash chính chủ với huy hiệu Online • Gemini AI màu xanh lá và hiển thị rõ nguyên nhân nếu lỗi mạng/Key.</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

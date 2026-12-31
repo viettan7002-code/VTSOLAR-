@@ -8,13 +8,17 @@ import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import javax.net.ssl.SSLException
 
 data class SolarAiChatMessage(
     val id: Long = System.nanoTime(),
@@ -26,18 +30,30 @@ data class SolarAiChatMessage(
 data class OnlineAiResponse(
     val text: String,
     val isOnline: Boolean,
+    val isGeminiSource: Boolean = false,
+    val errorReason: String? = null,
+)
+
+private data class GeminiCallResult(
+    val text: String? = null,
+    val errorReason: String? = null,
 )
 
 /**
- * Free, zero-API-key Online Solar AI Assistant powered by public Pollinations AI
- * (`https://text.pollinations.ai/openai` — OpenAI-compatible POST JSON primary with
- * GET URL-encoded fallback) and seamless on-device offline fallback whenever offline.
+ * Online Solar AI Assistant supporting official Google Gemini 2.5 Flash REST API
+ * (`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=...`)
+ * using the user's saved API key, with transparent diagnostics and on-device offline fallback.
  */
 object PollinationsAiService {
 
+    private const val GEMINI_ENDPOINT_BASE =
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+    private const val GEMINI_CONNECT_TIMEOUT_MS = 15_000
+    private const val GEMINI_READ_TIMEOUT_MS = 25_000
+
     private const val ENDPOINT_OPENAI = "https://text.pollinations.ai/openai"
     private const val ENDPOINT_GET_FALLBACK = "https://text.pollinations.ai/"
-    private const val TIMEOUT_MS = 25_000
+    private const val POLLINATIONS_TIMEOUT_MS = 25_000
     private const val USER_AGENT = "Mozilla/5.0"
 
     private const val SYSTEM_PROMPT =
@@ -50,14 +66,15 @@ object PollinationsAiService {
 
     /**
      * Generates a warm, natural Vietnamese overview & load recommendation based on user's
-     * saved system profile, live telemetry, and Open-Meteo weather. Falls back cleanly to
-     * [offlineReport] if offline or timed out.
+     * saved system profile, live telemetry, and Open-Meteo weather. Uses Google Gemini 2.5 Flash
+     * directly when [geminiApiKey] is configured, and falls back cleanly with clear diagnostics.
      */
     suspend fun generateLiveSummary(
         telemetry: SolarTelemetrySnapshot?,
         weather: SolarWeatherInfo?,
         settings: SolarAlertSettings,
         systemProfile: String,
+        geminiApiKey: String,
         offlineReport: SolarAiAnalysisReport,
     ): OnlineAiResponse = withContext(Dispatchers.IO) {
         val contextBlock = buildLiveContextBlock(telemetry, weather, settings, systemProfile)
@@ -76,30 +93,67 @@ object PollinationsAiService {
             )
         }
 
+        val fallbackText = buildString {
+            append(offlineReport.overviewSummary)
+            val firstTip = offlineReport.loadRecommendations.firstOrNull()
+            if (!firstTip.isNullOrBlank()) {
+                append(" ")
+                append(firstTip)
+            }
+        }
+
+        val cleanKey = geminiApiKey.trim()
+        if (cleanKey.isNotEmpty()) {
+            val geminiResult = callGeminiApi(
+                apiKey = cleanKey,
+                systemPrompt = SYSTEM_PROMPT,
+                userPrompt = userPrompt,
+                history = emptyList(),
+            )
+            return@withContext if (!geminiResult.text.isNullOrBlank()) {
+                OnlineAiResponse(
+                    text = cleanReplyText(geminiResult.text),
+                    isOnline = true,
+                    isGeminiSource = true,
+                    errorReason = null,
+                )
+            } else {
+                OnlineAiResponse(
+                    text = fallbackText,
+                    isOnline = false,
+                    isGeminiSource = false,
+                    errorReason = geminiResult.errorReason
+                        ?: "Không nhận được phản hồi từ Google Gemini. Vui lòng kiểm tra mạng hoặc API Key.",
+                )
+            }
+        }
+
+        // No Gemini API key yet: try public Pollinations fallback, otherwise guide user to enter key
         val onlineText = callPollinations(
             systemPrompt = SYSTEM_PROMPT,
             userPrompt = userPrompt,
             history = emptyList(),
         )
-
         if (!onlineText.isNullOrBlank()) {
-            OnlineAiResponse(text = cleanReplyText(onlineText), isOnline = true)
+            OnlineAiResponse(
+                text = cleanReplyText(onlineText),
+                isOnline = true,
+                isGeminiSource = false,
+                errorReason = null,
+            )
         } else {
-            val fallback = buildString {
-                append(offlineReport.overviewSummary)
-                val firstTip = offlineReport.loadRecommendations.firstOrNull()
-                if (!firstTip.isNullOrBlank()) {
-                    append(" ")
-                    append(firstTip)
-                }
-            }
-            OnlineAiResponse(text = fallback, isOnline = false)
+            OnlineAiResponse(
+                text = fallbackText,
+                isOnline = false,
+                isGeminiSource = false,
+                errorReason = "Chưa nhập Gemini API Key. Mở mục Cài đặt (⚙️) bên trên để dán Key và kết nối Google Gemini AI chính chủ.",
+            )
         }
     }
 
     /**
-     * Answers a free-form user question about their solar system using Pollinations AI with full
-     * user system profile + live telemetry + weather context, falling back offline if unreachable.
+     * Answers a free-form user question about their solar system using Google Gemini 2.5 Flash
+     * (when [geminiApiKey] is provided) with full system profile + live telemetry + weather context.
      */
     suspend fun askQuestion(
         question: String,
@@ -107,6 +161,7 @@ object PollinationsAiService {
         weather: SolarWeatherInfo?,
         settings: SolarAlertSettings,
         systemProfile: String,
+        geminiApiKey: String,
         offlineReport: SolarAiAnalysisReport,
         recentMessages: List<SolarAiChatMessage>,
     ): OnlineAiResponse = withContext(Dispatchers.IO) {
@@ -120,18 +175,58 @@ object PollinationsAiService {
             append(cleanQuestion)
         }
 
+        val cleanKey = geminiApiKey.trim()
+        if (cleanKey.isNotEmpty()) {
+            val geminiResult = callGeminiApi(
+                apiKey = cleanKey,
+                systemPrompt = SYSTEM_PROMPT,
+                userPrompt = userPrompt,
+                history = recentMessages.takeLast(6),
+            )
+            return@withContext if (!geminiResult.text.isNullOrBlank()) {
+                OnlineAiResponse(
+                    text = cleanReplyText(geminiResult.text),
+                    isOnline = true,
+                    isGeminiSource = true,
+                    errorReason = null,
+                )
+            } else {
+                val offlineAnswer = buildOfflineQuestionFallback(
+                    cleanQuestion,
+                    telemetry,
+                    weather,
+                    settings,
+                    offlineReport,
+                )
+                val reason = geminiResult.errorReason
+                    ?: "Không thể kết nối Google Gemini lúc này."
+                OnlineAiResponse(
+                    text = "$reason\n\n[Phân tích dự phòng] $offlineAnswer",
+                    isOnline = false,
+                    isGeminiSource = false,
+                    errorReason = reason,
+                )
+            }
+        }
+
         val onlineText = callPollinations(
             systemPrompt = SYSTEM_PROMPT,
             userPrompt = userPrompt,
             history = recentMessages.takeLast(4),
         )
-
         if (!onlineText.isNullOrBlank()) {
-            OnlineAiResponse(text = cleanReplyText(onlineText), isOnline = true)
+            OnlineAiResponse(
+                text = cleanReplyText(onlineText),
+                isOnline = true,
+                isGeminiSource = false,
+                errorReason = null,
+            )
         } else {
             OnlineAiResponse(
                 text = buildOfflineQuestionFallback(cleanQuestion, telemetry, weather, settings, offlineReport),
                 isOnline = false,
+                isGeminiSource = false,
+                errorReason = "Chưa nhập Gemini API Key. Mở Cài đặt (⚙️) bên trên để dán Key và kết nối Google Gemini AI.",
             )
         }
     }
@@ -149,7 +244,7 @@ object PollinationsAiService {
         val trimmedProfile = systemProfile.trim().ifBlank { DEFAULT_SOLAR_SYSTEM_PROFILE }
 
         return buildString {
-            appendLine("[Hồ sơ hệ thống của người dùng]")
+            appendLine("[Hồ sơ hệ thống của tôi]")
             appendLine(trimmedProfile)
             appendLine()
             appendLine("[Thông số trực tiếp từ WebView & Thời tiết]")
@@ -157,18 +252,18 @@ object PollinationsAiService {
             if (telemetry != null && telemetry.hasAnyData) {
                 telemetry.deviceName?.let { appendLine("- Thiết bị giám sát: $it") }
                 telemetry.statusLabel?.let { appendLine("- Trạng thái chung: $it") }
-                telemetry.pvPowerW?.let { appendLine("- Công suất Thu PV tổng: ${SolarAiEngine.formatCleanNumber(it)} W") }
-                telemetry.gridPowerW?.let { appendLine("- Công suất Hòa lưới tổng: ${SolarAiEngine.formatCleanNumber(it)} W") }
+                telemetry.pvPowerW?.let { appendLine("- Thu PV: ${SolarAiEngine.formatCleanNumber(it)} W") }
+                telemetry.gridPowerW?.let { appendLine("- Hòa lưới: ${SolarAiEngine.formatCleanNumber(it)} W") }
                 telemetry.system12vVoltageV?.let { v12 ->
-                    val temp12 = telemetry.system12vTempC?.let { ", nhiệt độ máy ${SolarAiEngine.formatCleanNumber(it)}°C" } ?: ""
+                    val temp12 = telemetry.system12vTempC?.let { ", Nhiệt độ máy ${SolarAiEngine.formatCleanNumber(it)}°C" } ?: ""
                     val amp12 = telemetry.system12vAmpA?.let { ", dòng ${SolarAiEngine.formatOneDecimal(it)}A" } ?: ""
-                    appendLine("- Hệ sạc 12V (HỆ CỎ 12V): Pin lưu trữ ${SolarAiEngine.formatOneDecimal(v12)} V$amp12$temp12")
+                    appendLine("- Pin Hệ 12V (HỆ CỎ 12V): ${SolarAiEngine.formatOneDecimal(v12)} V$amp12$temp12")
                 }
                 telemetry.system24vVoltageV?.let { v24 ->
-                    val temp24 = telemetry.system24vTempC?.let { ", nhiệt độ máy ${SolarAiEngine.formatCleanNumber(it)}°C" } ?: ""
+                    val temp24 = telemetry.system24vTempC?.let { ", Nhiệt độ máy ${SolarAiEngine.formatCleanNumber(it)}°C" } ?: ""
                     val amp24 = telemetry.system24vAmpA?.let { ", dòng ${SolarAiEngine.formatOneDecimal(it)}A" } ?: ""
                     val p24 = telemetry.system24vPowerW?.let { ", công suất ${SolarAiEngine.formatCleanNumber(it)} W" } ?: ""
-                    appendLine("- Máy Hòa lưới 24V (HÒA LƯỚI): Đầu vào DC ${SolarAiEngine.formatOneDecimal(v24)} V$amp24$p24$temp24")
+                    appendLine("- DC Hệ 24V (HÒA LƯỚI): ${SolarAiEngine.formatOneDecimal(v24)} V$amp24$p24$temp24")
                 }
                 if (telemetry.system12vTempC == null && telemetry.system24vTempC == null) {
                     telemetry.inverterTempC?.let { appendLine("- Nhiệt độ biến tần: ${SolarAiEngine.formatCleanNumber(it)}°C") }
@@ -186,7 +281,7 @@ object PollinationsAiService {
                 appendLine("- Thông số thiết bị: Chưa đọc được trên trang hiện tại.")
             }
             if (weather != null) {
-                appendLine("- Thời tiết khu vực: ${weather.temperatureCelsius}°C, ${weather.description}")
+                appendLine("- Thời tiết: ${weather.temperatureCelsius}°C, ${weather.description}")
             }
             appendLine(
                 "- Ngưỡng bảo vệ người dùng cài: Hệ 12V < ${SolarAiEngine.formatOneDecimal(settings.lowBattery12vThresholdV.toDouble())}V, " +
@@ -194,6 +289,165 @@ object PollinationsAiService {
                     "Quá nhiệt ≥ ${settings.highTempThresholdC}°C",
             )
         }.trim()
+    }
+
+    /**
+     * Direct POST JSON call to official Google Gemini 2.5 Flash REST API.
+     */
+    private fun callGeminiApi(
+        apiKey: String,
+        systemPrompt: String,
+        userPrompt: String,
+        history: List<SolarAiChatMessage>,
+    ): GeminiCallResult {
+        var conn: HttpURLConnection? = null
+        return try {
+            val encodedKey = URLEncoder.encode(apiKey.trim(), "UTF-8")
+            val endpoint = "$GEMINI_ENDPOINT_BASE?key=$encodedKey"
+
+            val contents = JSONArray().apply {
+                history.forEach { msg ->
+                    val role = if (msg.isUser) "user" else "model"
+                    val parts = JSONArray().put(JSONObject().put("text", msg.text))
+                    put(JSONObject().put("role", role).put("parts", parts))
+                }
+                val userParts = JSONArray().put(JSONObject().put("text", userPrompt))
+                put(JSONObject().put("role", "user").put("parts", userParts))
+            }
+
+            val payload = JSONObject()
+                .put(
+                    "systemInstruction",
+                    JSONObject().put(
+                        "parts",
+                        JSONArray().put(JSONObject().put("text", systemPrompt)),
+                    ),
+                )
+                .put("contents", contents)
+                .put(
+                    "generationConfig",
+                    JSONObject()
+                        .put("temperature", 0.65)
+                        .put("maxOutputTokens", 2048),
+                )
+
+            conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = GEMINI_CONNECT_TIMEOUT_MS
+                readTimeout = GEMINI_READ_TIMEOUT_MS
+                doOutput = true
+                doInput = true
+                useCaches = false
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Accept", "application/json")
+            }
+
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(payload.toString())
+                writer.flush()
+            }
+
+            val code = conn.responseCode
+            if (code in 200..299) {
+                val rawBody = readAllText(conn)
+                val parsed = extractGeminiCandidateText(rawBody)
+                if (!parsed.isNullOrBlank()) {
+                    GeminiCallResult(text = parsed)
+                } else {
+                    GeminiCallResult(
+                        errorReason = "Google Gemini trả về nội dung trống (HTTP $code). Vui lòng bấm làm mới để thử lại.",
+                    )
+                }
+            } else {
+                val errBody = readErrorText(conn)
+                GeminiCallResult(errorReason = formatGeminiHttpError(code, errBody))
+            }
+        } catch (_: SocketTimeoutException) {
+            GeminiCallResult(
+                errorReason = "Kết nối Google Gemini bị quá thời gian chờ (>25s) do mạng yếu. Hãy kiểm tra Wi-Fi/4G và bấm làm mới.",
+            )
+        } catch (_: UnknownHostException) {
+            GeminiCallResult(
+                errorReason = "Không có kết nối Internet hoặc không tìm thấy máy chủ Google Gemini. Vui lòng kiểm tra mạng Wi-Fi/4G.",
+            )
+        } catch (_: ConnectException) {
+            GeminiCallResult(
+                errorReason = "Không thể kết nối tới máy chủ Google Gemini (mạng yếu hoặc bị chặn kết nối).",
+            )
+        } catch (_: SSLException) {
+            GeminiCallResult(
+                errorReason = "Lỗi bảo mật SSL khi kết nối Google Gemini. Kiểm tra lại ngày giờ hệ thống hoặc kết nối mạng.",
+            )
+        } catch (e: Exception) {
+            val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            GeminiCallResult(
+                errorReason = "Lỗi kết nối Google Gemini: $detail",
+            )
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun extractGeminiCandidateText(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        return runCatching {
+            val root = JSONObject(trimmed)
+            val candidates = root.optJSONArray("candidates") ?: return@runCatching null
+            if (candidates.length() == 0) return@runCatching null
+            val firstCandidate = candidates.optJSONObject(0) ?: return@runCatching null
+            val contentObj = firstCandidate.optJSONObject("content") ?: return@runCatching null
+            val parts = contentObj.optJSONArray("parts") ?: return@runCatching null
+            if (parts.length() == 0) return@runCatching null
+
+            val collected = buildString {
+                for (i in 0 until parts.length()) {
+                    val part = parts.optJSONObject(i) ?: continue
+                    if (part.optBoolean("thought", false)) continue
+                    if (!part.isNull("text")) {
+                        val segment = part.optString("text", "")
+                        if (segment.isNotBlank() && !segment.equals("null", ignoreCase = true)) {
+                            if (isNotEmpty()) append("\n")
+                            append(segment.trim())
+                        }
+                    }
+                }
+            }.trim()
+
+            if (collected.isNotBlank()) {
+                collected
+            } else {
+                val firstText = parts.optJSONObject(0)
+                    ?.takeIf { !it.isNull("text") }
+                    ?.optString("text", "")
+                    ?.trim()
+                firstText?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            }
+        }.getOrNull()
+    }
+
+    private fun formatGeminiHttpError(code: Int, rawErrorBody: String): String {
+        val serverMsg = runCatching {
+            val errObj = JSONObject(rawErrorBody).optJSONObject("error")
+            errObj?.optString("message", "")?.trim().orEmpty()
+        }.getOrDefault("")
+        val lowerMsg = serverMsg.lowercase(Locale.ROOT)
+        val shortDetail = serverMsg.take(140).takeIf { it.isNotBlank() }?.let { " ($it)" } ?: ""
+
+        return when {
+            code == 400 && (lowerMsg.contains("api key") || lowerMsg.contains("api_key") || lowerMsg.contains("invalid")) ->
+                "Gemini API Key không hợp lệ (HTTP 400). Hãy kiểm tra lại Key đã dán từ Google AI Studio."
+            code == 401 || code == 403 ->
+                "Gemini API Key sai hoặc không có quyền truy cập (HTTP $code). Hãy kiểm tra lại Key của bạn.$shortDetail"
+            code == 404 ->
+                "Không tìm thấy mô hình gemini-2.5-flash trên API (HTTP 404).$shortDetail"
+            code == 429 ->
+                "API Key đã tạm vượt giới hạn lượt gọi miễn phí (HTTP 429). Vui lòng đợi khoảng 1 phút rồi bấm làm mới."
+            code in 500..599 ->
+                "Máy chủ Google Gemini đang bận tạm thời (HTTP $code). Vui lòng thử lại sau giây lát."
+            else ->
+                "Lỗi Google Gemini (HTTP $code)$shortDetail"
+        }
     }
 
     private fun callPollinations(
@@ -220,8 +474,8 @@ object PollinationsAiService {
 
             val conn = (URL(ENDPOINT_OPENAI).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = TIMEOUT_MS
-                readTimeout = TIMEOUT_MS
+                connectTimeout = POLLINATIONS_TIMEOUT_MS
+                readTimeout = POLLINATIONS_TIMEOUT_MS
                 doOutput = true
                 doInput = true
                 useCaches = false
@@ -257,8 +511,8 @@ object PollinationsAiService {
             val getUrl = "${ENDPOINT_GET_FALLBACK}${encoded}?model=openai"
             val conn = (URL(getUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = TIMEOUT_MS
-                readTimeout = TIMEOUT_MS
+                connectTimeout = POLLINATIONS_TIMEOUT_MS
+                readTimeout = POLLINATIONS_TIMEOUT_MS
                 useCaches = false
                 setRequestProperty("Accept", "text/plain, application/json")
                 setRequestProperty("User-Agent", USER_AGENT)
@@ -283,6 +537,15 @@ object PollinationsAiService {
         return BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
             reader.readText()
         }.trim()
+    }
+
+    private fun readErrorText(conn: HttpURLConnection): String {
+        val stream = conn.errorStream ?: return ""
+        return runCatching {
+            BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
+                reader.readText()
+            }.trim()
+        }.getOrDefault("")
     }
 
     private fun extractOpenAiChoiceContent(raw: String): String? {

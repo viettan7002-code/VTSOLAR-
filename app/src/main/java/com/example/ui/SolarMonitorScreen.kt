@@ -515,9 +515,12 @@ fun SolarMonitorScreen(
                 report = uiState.aiReport,
                 alertSettings = uiState.alertSettings,
                 systemProfile = uiState.systemProfile,
+                geminiApiKey = uiState.geminiApiKey,
                 onlineSummary = uiState.onlineAiSummary,
                 isOnlineAiLoading = uiState.isOnlineAiLoading,
                 isOnlineAiActive = uiState.isOnlineAiActive,
+                isGeminiOnline = uiState.isGeminiOnline,
+                onlineAiError = uiState.onlineAiError,
                 chatMessages = uiState.aiChatMessages,
                 isChatReplying = uiState.isAiChatReplying,
                 isSpeaking = uiState.isAiSpeaking,
@@ -549,6 +552,13 @@ fun SolarMonitorScreen(
                     viewModel.saveSystemProfile(
                         profile = profile,
                         savedMsg = context.getString(R.string.status_ai_profile_saved),
+                    )
+                },
+                onSaveAndConnectGeminiKey = { apiKey ->
+                    viewModel.saveGeminiApiKeyAndConnect(
+                        apiKey = apiKey,
+                        savedMsg = context.getString(R.string.status_gemini_key_saved),
+                        clearedMsg = context.getString(R.string.status_gemini_key_cleared),
                     )
                 },
                 onRefreshScan = {

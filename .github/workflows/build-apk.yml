@@ -51,7 +51,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Base APK (Auto versionCode & versionName = 3.3.run_number)
+      - name: Build Base APK (Auto versionCode & versionName = 3.4.run_number)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleDebug --no-daemon
@@ -150,7 +150,7 @@ jobs:
           WORK_APK="${RUNNER_TEMP}/vtsolar-unsigned.apk"
           ALIGNED_APK="${RUNNER_TEMP}/vtsolar-aligned.apk"
           OUT_DIR="app/build/outputs/apk/signed"
-          FINAL_APK="${OUT_DIR}/VTSOLAR-v3.3.${{ github.run_number }}.apk"
+          FINAL_APK="${OUT_DIR}/VTSOLAR-v3.4.${{ github.run_number }}.apk"
 
           mkdir -p "$OUT_DIR"
           cp "$APK_SOURCE" "$WORK_APK"
@@ -186,28 +186,27 @@ jobs:
       - name: Upload VTSOLAR APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTSOLAR-APK-v3.3.${{ github.run_number }}
-          path: app/build/outputs/apk/signed/VTSOLAR-v3.3.${{ github.run_number }}.apk
+          name: VTSOLAR-APK-v3.4.${{ github.run_number }}
+          path: app/build/outputs/apk/signed/VTSOLAR-v3.4.${{ github.run_number }}.apk
           retention-days: 30
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.3.${{ github.run_number }}
-          name: VTSOLAR v3.3.${{ github.run_number }}
+          tag_name: v3.4.${{ github.run_number }}
+          name: VTSOLAR v3.4.${{ github.run_number }}
           body: |
-            Bản phát hành tự động **VTSOLAR v3.3.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
-            - **Sửa lỗi AI báo "Offline" & Kết nối Online ổn định:**
-              + Chuyển sang gọi POST JSON chuẩn OpenAI tới `https://text.pollinations.ai/openai` (`Content-Type: application/json`, `User-Agent: Mozilla/5.0`, timeout 25 giây, đọc `choices[0].message.content`) kèm huy hiệu **`Online`** màu xanh lá nổi bật.
-            - **Bổ sung "Hồ sơ hệ thống của tôi" trong cài đặt (⚙️) của hộp thoại nút `✦ AI`:**
-              + Điền sẵn hồ sơ mặc định (dàn pin 1.600Wp, hệ 24V LiFePO4 100Ah+200Ah BMS JK & hòa lưới 1200W, hệ 12V 3 bình Yamato 30Ah tổng 90Ah, tải điện lưới yếu & bơm 2HP 1.200W), lưu trực tiếp vào `SharedPreferences` với nút **`Lưu hồ sơ`**.
-              + Tự động gửi nội dung hồ sơ hệ thống kèm thông số WebView trực tiếp và thời tiết Open-Meteo cho AI tư vấn sát thực tế.
-            - **Hoàn thiện giao diện hộp thoại AI:**
-              + Loại bỏ hoàn toàn chữ `(tiết kiệm null)` khi giá trị tiết kiệm rỗng hoặc `null`.
-              + Chỉnh tự động co chữ tiêu đề **`Trợ lý AI VTSOLAR`** hiển thị trọn vẹn, không bao giờ bị cắt chữ `R` kể cả khi tăng cỡ chữ hệ thống.
-            - **Giữ nguyên toàn bộ tính năng v3.2:** Thanh điều hướng đáy kéo sát màn hình 20:9, cài đặt ngưỡng bảo vệ AI độc lập Hệ 12V (`11.7V`) & Hòa lưới 24V (`24.0V`), giọng đọc nữ Google Tiếng Việt tự nhiên, kiểm tra cập nhật không lỗi 403, thanh Đồng hồ • Dương/Âm lịch • Thời tiết 10 ngày kèm bức xạ nắng (`MJ/m²`), 4 chủ đề giao diện (`Xám sáng`, `Xám tro 3D`, `Xanh băng`, `Web gốc`), đổi `MQ` → `VT`, nút Cài đặt nổi kéo thả tự do và tải OTA qua `MediaStore.Downloads`.
+            Bản phát hành tự động **VTSOLAR v3.4.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
+            - **Hộp nhập "Gemini API Key" tiện lợi ngay trong Cài đặt (⚙️) của hộp thoại nút `✦ AI`:**
+              + Đặt ở vị trí trên cùng trong mục Cài đặt của hộp thoại AI, hỗ trợ ẩn/hiện ký tự và lưu vĩnh viễn vào `SharedPreferences`.
+              + Kèm 2 nút thao tác nhanh trên điện thoại: **`Dán Key`** (đọc thẳng từ `ClipboardManager`) và **`Lưu & Kết nối`** (lưu Key, tự thu gọn bảng cài đặt và gọi Gemini phân tích ngay dữ liệu hiện tại).
+            - **Kết nối trực tiếp Google Gemini API chính chủ (`gemini-2.5-flash`):**
+              + Gửi `POST` JSON tới `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=API_KEY` (`connectTimeout = 15s`, `readTimeout = 25s`), tự động truyền kèm toàn bộ **Hồ sơ hệ thống của tôi**, thông số WebView thời gian thực (`Thu PV`, `Hòa lưới`, `Pin Hệ 12V`, `DC Hệ 24V`, `Nhiệt độ`) và **Thời tiết**.
+              + Trích xuất phản hồi từ `candidates[0].content.parts[0].text` kèm huy hiệu **`Online • Gemini AI`** màu xanh lá tươi sáng (`#10B981`).
+              + Hiển thị rõ nguyên nhân nếu API Key sai, vượt giới hạn hoặc mạng yếu/quá giờ để dễ kiểm tra, đồng thời giữ phân tích dự phòng offline.
+            - **Giữ nguyên toàn bộ tính năng v3.3:** Hồ sơ hệ thống mặc định (1.600Wp, LiFePO4 24V + hòa lưới 1200W, 3 bình Yamato 12V 90Ah, tải bơm 2HP), ngưỡng bảo vệ độc lập 12V (`11.7V`) / 24V (`24.0V`) / quá nhiệt (`55°C`), ẩn `(tiết kiệm null)`, tiêu đề không cắt chữ `R`, thanh điều hướng sát đáy màn hình 20:9, giọng đọc nữ Google Tiếng Việt tự nhiên, thanh Đồng hồ • Dương/Âm lịch • Thời tiết 10 ngày (`MJ/m²`), 4 chủ đề giao diện, đổi `MQ` → `VT`, nút Cài đặt nổi kéo thả tự do và cập nhật OTA qua `MediaStore.Downloads`.
           files: |
-            app/build/outputs/apk/signed/VTSOLAR-v3.3.${{ github.run_number }}.apk
+            app/build/outputs/apk/signed/VTSOLAR-v3.4.${{ github.run_number }}.apk
           draft: false
           prerelease: false
           make_latest: true

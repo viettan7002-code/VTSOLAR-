@@ -59,11 +59,14 @@ data class MonitorUiState(
     val forecastError: String? = null,
     val alertSettings: SolarAlertSettings = SolarAlertSettings(),
     val systemProfile: String = DEFAULT_SOLAR_SYSTEM_PROFILE,
+    val geminiApiKey: String = "",
     val latestTelemetry: SolarTelemetrySnapshot? = null,
     val aiReport: SolarAiAnalysisReport = SolarAiEngine.analyze(null, null, SolarAlertSettings()),
     val onlineAiSummary: String? = null,
     val isOnlineAiLoading: Boolean = false,
     val isOnlineAiActive: Boolean = false,
+    val isGeminiOnline: Boolean = false,
+    val onlineAiError: String? = null,
     val aiChatMessages: List<SolarAiChatMessage> = emptyList(),
     val isAiChatReplying: Boolean = false,
     val showAiAssistantDialog: Boolean = false,
@@ -82,12 +85,14 @@ class MonitorViewModel(
 
     private val initialAlertSettings = preferencesRepository.getAlertSettings()
     private val initialSystemProfile = preferencesRepository.getSystemProfile()
+    private val initialGeminiApiKey = preferencesRepository.getGeminiApiKey()
     private val _uiState = MutableStateFlow(
         MonitorUiState(
             themeMode = preferencesRepository.getSavedThemeMode(),
             showInfoHeaderBar = preferencesRepository.getShowInfoHeaderBar(),
             alertSettings = initialAlertSettings,
             systemProfile = initialSystemProfile,
+            geminiApiKey = initialGeminiApiKey,
             aiReport = SolarAiEngine.analyze(null, null, initialAlertSettings),
         ),
     )
@@ -115,6 +120,7 @@ class MonitorViewModel(
                         showInfoHeaderBar = prefs.showInfoHeaderBar,
                         alertSettings = prefs.alertSettings,
                         systemProfile = prefs.systemProfile,
+                        geminiApiKey = prefs.geminiApiKey,
                         aiReport = refreshedReport,
                         fabVerticalFraction = prefs.fabVerticalFraction,
                         fabAnchoredRight = prefs.fabAnchoredRight,
@@ -340,7 +346,12 @@ class MonitorViewModel(
         if (_uiState.value.isOnlineAiLoading && !force) return
         hasFetchedOnlineSummaryForOpenSession = true
         onlineAiSummaryJob?.cancel()
-        _uiState.update { it.copy(isOnlineAiLoading = true) }
+        _uiState.update {
+            it.copy(
+                isOnlineAiLoading = true,
+                onlineAiError = null,
+            )
+        }
 
         onlineAiSummaryJob = viewModelScope.launch {
             val stateSnapshot = _uiState.value
@@ -349,12 +360,15 @@ class MonitorViewModel(
                 weather = stateSnapshot.weatherInfo,
                 settings = stateSnapshot.alertSettings,
                 systemProfile = stateSnapshot.systemProfile,
+                geminiApiKey = stateSnapshot.geminiApiKey,
                 offlineReport = stateSnapshot.aiReport,
             )
             _uiState.update { state ->
                 state.copy(
                     onlineAiSummary = response.text,
                     isOnlineAiActive = response.isOnline,
+                    isGeminiOnline = response.isOnline && response.isGeminiSource,
+                    onlineAiError = response.errorReason,
                     isOnlineAiLoading = false,
                 )
             }
@@ -374,6 +388,7 @@ class MonitorViewModel(
             state.copy(
                 aiChatMessages = state.aiChatMessages + userMessage,
                 isAiChatReplying = true,
+                onlineAiError = null,
             )
         }
 
@@ -386,6 +401,7 @@ class MonitorViewModel(
                 weather = stateSnapshot.weatherInfo,
                 settings = stateSnapshot.alertSettings,
                 systemProfile = stateSnapshot.systemProfile,
+                geminiApiKey = stateSnapshot.geminiApiKey,
                 offlineReport = stateSnapshot.aiReport,
                 recentMessages = stateSnapshot.aiChatMessages.dropLast(1),
             )
@@ -397,7 +413,9 @@ class MonitorViewModel(
             _uiState.update { state ->
                 state.copy(
                     aiChatMessages = state.aiChatMessages + replyMessage,
-                    isOnlineAiActive = state.isOnlineAiActive || response.isOnline,
+                    isOnlineAiActive = if (response.isOnline) true else state.isOnlineAiActive,
+                    isGeminiOnline = if (response.isOnline && response.isGeminiSource) true else state.isGeminiOnline,
+                    onlineAiError = response.errorReason,
                     isAiChatReplying = false,
                 )
             }
@@ -510,6 +528,24 @@ class MonitorViewModel(
             state.copy(
                 systemProfile = saved,
                 statusBannerMessage = savedMsg,
+            )
+        }
+        if (_uiState.value.showAiAssistantDialog) {
+            refreshOnlineAiSummary(force = true)
+        }
+    }
+
+    fun saveGeminiApiKeyAndConnect(
+        apiKey: String,
+        savedMsg: String,
+        clearedMsg: String,
+    ) {
+        val saved = preferencesRepository.saveGeminiApiKey(apiKey)
+        _uiState.update { state ->
+            state.copy(
+                geminiApiKey = saved,
+                onlineAiError = null,
+                statusBannerMessage = if (saved.isNotEmpty()) savedMsg else clearedMsg,
             )
         }
         if (_uiState.value.showAiAssistantDialog) {

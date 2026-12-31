@@ -32,11 +32,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -45,8 +47,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -76,8 +83,10 @@ import com.example.util.VietnameseLunarCalendar
 import kotlinx.coroutines.delay
 
 /**
- * Compact 2-column header bar positioned directly above the WebView (v2.6):
- * - Left column (weight 1.35f): Realtime ticking clock (HH:mm:ss) + full unclipped Solar & Lunar date ("T5, 31/12 • ÂL: 23/11").
+ * Compact 2-column header bar positioned directly above the WebView (v2.7):
+ * - Left column (weight 1.35f): Realtime ticking clock (HH:mm:ss) + interactive tap-to-toggle Solar / Vietnamese Lunar date
+ *   ("DL: T5, 31/12/2026 ⇄" <-> "ÂL: 23/11/2026 (Bính Ngọ) ⇄") with auto-fit sizing so it never collides with weather text.
+ * - Middle separation: explicit Spacer(12.dp) guaranteeing airy visual clearance between calendar and weather columns.
  * - Right column (weight 0.85f): Live Open-Meteo weather icon, temperature, and sky condition — tap to open the 10-day forecast dialog.
  * Synchronizes 100% with all 4 VTSOLAR themes (Light Neumorphism, Ash Gray 3D, Ice Sky Blue 3D, Original Web).
  */
@@ -90,6 +99,7 @@ fun SolarInfoHeaderBar(
     modifier: Modifier = Modifier,
 ) {
     var currentEpochMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var isLunarMode by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -102,8 +112,11 @@ fun SolarInfoHeaderBar(
     val timeText = remember(currentEpochMillis / 1_000L) {
         VietnameseLunarCalendar.formatTimeWithSeconds(currentEpochMillis)
     }
-    val dateLineText = remember(currentEpochMillis / 60_000L) {
-        VietnameseLunarCalendar.formatCompactSolarAndLunarLine(currentEpochMillis)
+    val solarDateText = remember(currentEpochMillis / 60_000L) {
+        VietnameseLunarCalendar.formatSolarToggleLine(currentEpochMillis)
+    }
+    val lunarDateText = remember(currentEpochMillis / 60_000L) {
+        VietnameseLunarCalendar.formatLunarToggleLine(currentEpochMillis)
     }
 
     val wrapperBackgroundModifier = when (themeMode) {
@@ -164,13 +177,6 @@ fun SolarInfoHeaderBar(
         SolarThemeMode.ORIGINAL_WEB -> Color(0xFF94A3B8)
     }
 
-    val dividerColor = when (themeMode) {
-        SolarThemeMode.LIGHT_NEUMORPHISM -> LightNeuShadow.copy(alpha = 0.7f)
-        SolarThemeMode.ASH_GRAY_3D -> AshGrayShadowLight.copy(alpha = 0.85f)
-        SolarThemeMode.ICE_SKY_BLUE_3D -> IceSkyAccentOcean.copy(alpha = 0.18f)
-        SolarThemeMode.ORIGINAL_WEB -> Color(0xFF2E3B4E)
-    }
-
     val rippleColor = when (themeMode) {
         SolarThemeMode.LIGHT_NEUMORPHISM -> LightNeuAccentOrange
         SolarThemeMode.ASH_GRAY_3D -> AshGrayAccentAmber
@@ -185,6 +191,35 @@ fun SolarInfoHeaderBar(
         SolarThemeMode.ORIGINAL_WEB -> Color(0xFFFBBF24)
     }
 
+    val lunarHighlightColor = when (themeMode) {
+        SolarThemeMode.LIGHT_NEUMORPHISM -> LightNeuAccentOrange
+        SolarThemeMode.ASH_GRAY_3D -> AshGrayAccentAmber
+        SolarThemeMode.ICE_SKY_BLUE_3D -> IceSkyAccentOcean
+        SolarThemeMode.ORIGINAL_WEB -> Color(0xFF34D399)
+    }
+
+    val activeDateAnnotated = remember(isLunarMode, solarDateText, lunarDateText, secondaryTextColor, lunarHighlightColor) {
+        val rawDate = if (isLunarMode) lunarDateText else solarDateText
+        buildAnnotatedString {
+            withStyle(
+                SpanStyle(
+                    color = if (isLunarMode) lunarHighlightColor else secondaryTextColor,
+                ),
+            ) {
+                append(rawDate)
+            }
+            withStyle(
+                SpanStyle(
+                    color = lunarHighlightColor,
+                    fontWeight = FontWeight.Bold,
+                ),
+            ) {
+                append(" ⇄")
+            }
+        }
+    }
+
+    val toggleCalendarCd = stringResource(R.string.cd_toggle_calendar_mode)
     val weatherOpenForecastCd = stringResource(R.string.cd_open_weather_forecast)
 
     Box(
@@ -200,14 +235,24 @@ fun SolarInfoHeaderBar(
                 .fillMaxWidth()
                 .heightIn(min = 54.dp)
                 .then(cardSurfaceModifier)
-                .padding(horizontal = 11.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 5.dp),
         ) {
-            // Left Column (weight 1.35f): Realtime Clock (HH:mm:ss) & Full Unclipped Solar/Lunar Date
+            // Left Column (weight 1.35f): Realtime Clock (HH:mm:ss) & Interactive Tap-to-Toggle Solar <-> Lunar Date
             Column(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .weight(1.35f)
-                    .padding(end = 6.dp),
+                    .clip(RoundedCornerShape(12.dp))
+                    .heightIn(min = 48.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(color = rippleColor),
+                        role = Role.Button,
+                        onClick = { isLunarMode = !isLunarMode },
+                    )
+                    .semantics { contentDescription = toggleCalendarCd }
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                    .testTag("header_calendar_toggle_section"),
             ) {
                 Text(
                     text = timeText,
@@ -221,34 +266,21 @@ fun SolarInfoHeaderBar(
                     color = primaryTextColor,
                     maxLines = 1,
                     softWrap = false,
-                    overflow = TextOverflow.Visible,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("header_realtime_clock"),
                 )
                 Spacer(modifier = Modifier.height(1.dp))
-                Text(
-                    text = dateLineText,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.5.sp,
-                        lineHeight = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.2).sp,
-                        fontFeatureSettings = "tnum",
-                    ),
+                AutoResizeCalendarText(
+                    text = activeDateAnnotated,
+                    defaultFontSize = 11.5.sp,
+                    minFontSize = 8.5.sp,
                     color = secondaryTextColor,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Visible,
                     modifier = Modifier.testTag("header_solar_lunar_date"),
                 )
             }
 
-            // Subtle Vertical Divider separating Clock/Calendar & Weather
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(30.dp)
-                    .background(dividerColor),
-            )
+            // Explicit 12.dp breathing gap between Clock/Calendar and Weather so text never collides
+            Spacer(modifier = Modifier.width(12.dp))
 
             // Right Column (weight 0.85f): Live Weather — Tap to open 10-Day Forecast Dialog
             Row(
@@ -265,7 +297,7 @@ fun SolarInfoHeaderBar(
                         onClick = onOpenWeatherForecast,
                     )
                     .semantics { contentDescription = weatherOpenForecastCd }
-                    .padding(start = 8.dp, end = 2.dp, top = 2.dp, bottom = 2.dp)
+                    .padding(horizontal = 4.dp, vertical = 2.dp)
                     .testTag("header_weather_section"),
             ) {
                 Column(
@@ -351,6 +383,43 @@ fun SolarInfoHeaderBar(
             }
         }
     }
+}
+
+@Composable
+private fun AutoResizeCalendarText(
+    text: AnnotatedString,
+    defaultFontSize: TextUnit,
+    minFontSize: TextUnit,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    var fontSize by remember(text) { mutableStateOf(defaultFontSize) }
+    var readyToDraw by remember(text) { mutableStateOf(false) }
+
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = fontSize,
+            lineHeight = (fontSize.value + 2.5f).sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.2).sp,
+            fontFeatureSettings = "tnum",
+        ),
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { result ->
+            if (result.hasVisualOverflow && fontSize.value > minFontSize.value) {
+                fontSize = (fontSize.value - 0.5f).coerceAtLeast(minFontSize.value).sp
+            } else {
+                readyToDraw = true
+            }
+        },
+        modifier = modifier.drawWithContent {
+            if (readyToDraw) drawContent()
+        },
+    )
 }
 
 internal fun resolveWeatherIcon(condition: SolarWeatherCondition): ImageVector = when (condition) {

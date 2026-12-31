@@ -17,11 +17,16 @@ import com.example.ui.SolarMonitorScreen
 import com.example.ui.theme.SolarThemeMode
 import com.example.ui.theme.VTSolarTheme
 import com.example.webview.flushPersistentCookies
+import java.io.File
 
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Remove stale/unsigned Chromium variations seed files before WebView initializes
+        // (strictly preserves Default/Cookies & Local Storage for persistent portal login).
+        clearInvalidWebViewVariationsSeed()
 
         val initialTheme = SolarPreferencesRepository(this).getSavedThemeMode()
         applySystemBarAppearance(themeMode = initialTheme)
@@ -84,5 +89,17 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         flushPersistentCookies()
+    }
+
+    private fun clearInvalidWebViewVariationsSeed() {
+        runCatching {
+            val webViewDir = getDir("webview", MODE_PRIVATE)
+            listOf("variations_seed", "variations_seed_new").forEach { fileName ->
+                val seedFile = File(webViewDir, fileName)
+                if (seedFile.exists() && seedFile.isFile) {
+                    seedFile.delete()
+                }
+            }
+        }
     }
 }

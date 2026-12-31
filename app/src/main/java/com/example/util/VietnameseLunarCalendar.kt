@@ -18,6 +18,12 @@ data class VietnameseLunarDate(
         val monthStr = String.format(Locale.US, "%02d", month)
         return if (isLeapMonth) "$dayStr/${monthStr}N" else "$dayStr/$monthStr"
     }
+
+    fun formatFull(): String {
+        val dayStr = String.format(Locale.US, "%02d", day)
+        val monthStr = String.format(Locale.US, "%02d", month)
+        return if (isLeapMonth) "$dayStr/${monthStr}N/$year" else "$dayStr/$monthStr/$year"
+    }
 }
 
 /**
@@ -103,8 +109,8 @@ object VietnameseLunarCalendar {
     }
 
     /**
-     * Compact single-line Vietnamese Solar + Lunar format without year so it never truncates
-     * on compact header bars, e.g.: "T5, 31/12 • ÂL: 23/11"
+     * Compact single-line Vietnamese Solar + Lunar format without year, e.g.:
+     * "T5, 31/12 • ÂL: 23/11"
      */
     fun formatCompactSolarAndLunarLine(epochMillis: Long): String {
         val cal = Calendar.getInstance(VIETNAM_TIMEZONE).apply {
@@ -117,6 +123,49 @@ object VietnameseLunarCalendar {
         val solarDate = String.format(Locale.US, "%02d/%02d", day, month)
         val lunar = convertSolarToLunar(day, month, year, VIETNAM_TIMEZONE_HOURS)
         return "$weekday, $solarDate • ÂL: ${lunar.formatShort()}"
+    }
+
+    /**
+     * Full Solar date string for the v2.7 interactive Header toggle, e.g.:
+     * "DL: T5, 31/12/2026"
+     */
+    fun formatSolarToggleLine(epochMillis: Long): String {
+        val cal = Calendar.getInstance(VIETNAM_TIMEZONE).apply {
+            timeInMillis = epochMillis
+        }
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val month = cal.get(Calendar.MONTH) + 1
+        val year = cal.get(Calendar.YEAR)
+        val weekday = formatWeekday(cal.get(Calendar.DAY_OF_WEEK))
+        val solarDate = String.format(Locale.US, "%02d/%02d/%04d", day, month, year)
+        return "DL: $weekday, $solarDate"
+    }
+
+    /**
+     * Full Vietnamese Lunar date string with traditional Can Chi year for the v2.7 Header toggle,
+     * e.g.: "ÂL: 23/11/2026 (Bính Ngọ)"
+     */
+    fun formatLunarToggleLine(epochMillis: Long): String {
+        val cal = Calendar.getInstance(VIETNAM_TIMEZONE).apply {
+            timeInMillis = epochMillis
+        }
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val month = cal.get(Calendar.MONTH) + 1
+        val year = cal.get(Calendar.YEAR)
+        val lunar = convertSolarToLunar(day, month, year, VIETNAM_TIMEZONE_HOURS)
+        val canChi = formatCanChiYear(lunar.year)
+        return "ÂL: ${lunar.formatFull()} ($canChi)"
+    }
+
+    /**
+     * Returns the traditional Vietnamese Sexagenary Cycle (Can Chi) year name, e.g. 2026 -> "Bính Ngọ".
+     */
+    fun formatCanChiYear(lunarYear: Int): String {
+        val can = arrayOf("Canh", "Tân", "Nhâm", "Quý", "Giáp", "Ất", "Bính", "Đinh", "Mậu", "Kỷ")
+        val chi = arrayOf("Thân", "Dậu", "Tuất", "Hợi", "Tý", "Sửu", "Dần", "Mão", "Thìn", "Tỵ", "Ngọ", "Mùi")
+        val canIdx = ((lunarYear % 10) + 10) % 10
+        val chiIdx = ((lunarYear % 12) + 12) % 12
+        return "${can[canIdx]} ${chi[chiIdx]}"
     }
 
     /**

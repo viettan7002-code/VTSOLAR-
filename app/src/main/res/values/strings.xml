@@ -36,6 +36,7 @@
     <string name="status_refreshing">Đang làm mới thông số điện mặt trời…</string>
 
     <!-- Compact Clock, Lunar Calendar & Weather Bar -->
+    <string name="cd_toggle_calendar_mode">Chạm để chuyển đổi giữa Dương lịch và Âm lịch Việt Nam</string>
     <string name="cd_refresh_weather">Chạm để làm mới thông tin thời tiết</string>
     <string name="cd_open_weather_forecast">Chạm để xem dự báo thời tiết 10 ngày tới</string>
     <string name="weather_loading">Đang tải…</string>
@@ -50,7 +51,7 @@
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Sửa hiển thị đầy đủ Lịch Dương - Âm không bị cắt chữ trên thanh Header và bổ sung Hộp thoại Dự báo thời tiết 10 ngày kèm bức xạ nắng (MJ/m²).</string>
+    <string name="update_default_notes">Bổ sung cơ chế chạm để chuyển đổi mượt mà Dương lịch ⇄ Âm lịch (kèm năm Can Chi) trên thanh Header, tách bạch thoáng rộng hoàn toàn khỏi phần Thời tiết.</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

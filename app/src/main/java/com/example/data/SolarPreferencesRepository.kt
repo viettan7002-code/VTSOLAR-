@@ -16,6 +16,7 @@ import java.io.IOException
 
 private const val THEME_SHARED_PREFS_NAME = "vtsolar_theme_prefs"
 private const val KEY_SELECTED_THEME_MODE = "selected_theme_mode"
+private const val KEY_SHOW_INFO_HEADER_BAR = "show_info_header_bar"
 
 private val Context.solarDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "vtsolar_preferences",
@@ -24,6 +25,7 @@ private val Context.solarDataStore: DataStore<Preferences> by preferencesDataSto
 data class SolarUserPreferences(
     val keepScreenOn: Boolean = false,
     val themeMode: SolarThemeMode = SolarThemeMode.LIGHT_NEUMORPHISM,
+    val showInfoHeaderBar: Boolean = true,
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
 )
@@ -62,6 +64,23 @@ class SolarPreferencesRepository(
             .apply()
     }
 
+    /**
+     * Reads whether the compact Clock / Solar-Lunar Calendar / Weather header bar is shown.
+     * Defaults to true (enabled).
+     */
+    fun getShowInfoHeaderBar(): Boolean {
+        return themePrefs.getBoolean(KEY_SHOW_INFO_HEADER_BAR, true)
+    }
+
+    /**
+     * Persists visibility of the compact Clock / Calendar / Weather header bar into SharedPreferences.
+     */
+    fun saveShowInfoHeaderBar(enabled: Boolean) {
+        themePrefs.edit()
+            .putBoolean(KEY_SHOW_INFO_HEADER_BAR, enabled)
+            .apply()
+    }
+
     val preferencesFlow: Flow<SolarUserPreferences> = context.solarDataStore.data
         .catch { exception ->
             if (exception is IOException) {
@@ -87,6 +106,7 @@ class SolarPreferencesRepository(
             SolarUserPreferences(
                 keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
                 themeMode = resolvedTheme,
+                showInfoHeaderBar = getShowInfoHeaderBar(),
                 fabVerticalFraction = (prefs[Keys.FAB_VERTICAL_FRACTION] ?: 0.04f)
                     .coerceIn(0.02f, 0.88f),
                 fabAnchoredRight = prefs[Keys.FAB_ANCHORED_RIGHT] ?: true,

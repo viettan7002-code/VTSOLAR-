@@ -9,6 +9,7 @@
     <string name="action_refresh">Làm mới trang</string>
     <string name="action_home">Trang chủ</string>
     <string name="action_keep_screen_on">Giữ sáng</string>
+    <string name="action_show_info_header">Hiển thị Đồng hồ &amp; Thời tiết</string>
     <string name="theme_selector_title">Chủ đề giao diện</string>
     <string name="theme_mode_light_neu">Xám sáng nổi</string>
     <string name="theme_mode_ash_gray_3d">Xám tro 3D</string>
@@ -25,17 +26,26 @@
     <!-- Status Messages -->
     <string name="status_keep_screen_on_active">Đang bật giữ sáng màn hình</string>
     <string name="status_keep_screen_on_inactive">Đã tắt giữ sáng màn hình</string>
+    <string name="status_info_header_shown">Đã bật thanh Đồng hồ &amp; Thời tiết</string>
+    <string name="status_info_header_hidden">Đã ẩn thanh Đồng hồ &amp; Thời tiết</string>
+    <string name="status_weather_refreshed">Đã cập nhật thời tiết mới nhất</string>
     <string name="status_theme_light_neu">Đã bật giao diện Xám sáng nổi không viền</string>
     <string name="status_theme_ash_gray_3d">Đã bật giao diện Xám tro nổi khối 3D</string>
     <string name="status_theme_ice_sky_blue_3d">Đã bật giao diện Xanh băng 3D kính mờ</string>
     <string name="status_theme_original_web">Đã chuyển về giao diện Web gốc</string>
     <string name="status_refreshing">Đang làm mới thông số điện mặt trời…</string>
 
+    <!-- Compact Clock, Lunar Calendar & Weather Bar -->
+    <string name="cd_refresh_weather">Chạm để làm mới thông tin thời tiết</string>
+    <string name="weather_loading">Đang tải…</string>
+    <string name="weather_updating">Đang cập nhật…</string>
+    <string name="weather_tap_refresh">Chạm tải lại</string>
+
     <!-- Update Checker & In-App OTA Dialog -->
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Bổ sung chủ đề Xanh băng 3D kính mờ sóng ánh sáng, đồng bộ cùng Xám sáng nổi, Xám tro 3D và icon biến tần SVG hiện đại.</string>
+    <string name="update_default_notes">Bổ sung thanh Đồng hồ thời gian thực, Lịch Dương - Âm Việt Nam (offline) và Thời tiết thực tế Open-Meteo đồng bộ 4 chủ đề giao diện.</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

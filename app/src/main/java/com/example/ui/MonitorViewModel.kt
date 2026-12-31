@@ -8,16 +8,20 @@ import com.example.ui.theme.SolarThemeMode
 import com.example.util.ApkDownloadResult
 import com.example.util.AppUpdateChecker
 import com.example.util.DownloadedApk
+import com.example.util.SolarWeatherInfo
+import com.example.util.SolarWeatherService
 import com.example.util.UpdateCheckResult
 import com.example.util.UpdateDownloadState
 import com.example.util.UpdateInfo
 import com.example.webview.SolarPortalConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class MonitorUiState(
@@ -37,6 +41,9 @@ data class MonitorUiState(
     val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     val keepScreenOn: Boolean = false,
     val themeMode: SolarThemeMode = SolarThemeMode.LIGHT_NEUMORPHISM,
+    val showInfoHeaderBar: Boolean = true,
+    val weatherInfo: SolarWeatherInfo? = null,
+    val isWeatherLoading: Boolean = false,
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
     val statusBannerMessage: String? = null,
@@ -49,11 +56,15 @@ class MonitorViewModel(
     private val preferencesRepository = SolarPreferencesRepository(application)
 
     private val _uiState = MutableStateFlow(
-        MonitorUiState(themeMode = preferencesRepository.getSavedThemeMode()),
+        MonitorUiState(
+            themeMode = preferencesRepository.getSavedThemeMode(),
+            showInfoHeaderBar = preferencesRepository.getShowInfoHeaderBar(),
+        ),
     )
     val uiState: StateFlow<MonitorUiState> = _uiState.asStateFlow()
 
     private var downloadJob: Job? = null
+    private var weatherJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -62,9 +73,20 @@ class MonitorViewModel(
                     state.copy(
                         keepScreenOn = prefs.keepScreenOn,
                         themeMode = prefs.themeMode,
+                        showInfoHeaderBar = prefs.showInfoHeaderBar,
                         fabVerticalFraction = prefs.fabVerticalFraction,
                         fabAnchoredRight = prefs.fabAnchoredRight,
                     )
+                }
+            }
+        }
+
+        // Auto-refresh live Open-Meteo weather every 30 minutes while app is active
+        viewModelScope.launch {
+            while (isActive) {
+                delay(WEATHER_AUTO_REFRESH_INTERVAL_MS)
+                if (_uiState.value.showInfoHeaderBar) {
+                    refreshWeather()
                 }
             }
         }
@@ -160,6 +182,47 @@ class MonitorViewModel(
                 themeMode = mode,
                 statusBannerMessage = statusMessage,
             )
+        }
+    }
+
+    fun toggleShowInfoHeaderBar(
+        shownMsg: String,
+        hiddenMsg: String,
+    ) {
+        val nextValue = !_uiState.value.showInfoHeaderBar
+        preferencesRepository.saveShowInfoHeaderBar(nextValue)
+        _uiState.update {
+            it.copy(
+                showInfoHeaderBar = nextValue,
+                statusBannerMessage = if (nextValue) shownMsg else hiddenMsg,
+            )
+        }
+        if (nextValue && _uiState.value.weatherInfo == null) {
+            refreshWeather()
+        }
+    }
+
+    fun refreshWeather(
+        successToastMsg: String? = null,
+        force: Boolean = false,
+    ) {
+        if (_uiState.value.isWeatherLoading && !force) return
+        weatherJob?.cancel()
+        _uiState.update { it.copy(isWeatherLoading = true) }
+
+        weatherJob = viewModelScope.launch {
+            val latest = SolarWeatherService.fetchCurrentWeather(getApplication())
+            _uiState.update { state ->
+                state.copy(
+                    weatherInfo = latest ?: state.weatherInfo,
+                    isWeatherLoading = false,
+                    statusBannerMessage = if (latest != null && successToastMsg != null) {
+                        successToastMsg
+                    } else {
+                        state.statusBannerMessage
+                    },
+                )
+            }
         }
     }
 
@@ -373,5 +436,10 @@ class MonitorViewModel(
     override fun onCleared() {
         super.onCleared()
         downloadJob?.cancel()
+        weatherJob?.cancel()
+    }
+
+    companion object {
+        private const val WEATHER_AUTO_REFRESH_INTERVAL_MS = 30L * 60L * 1_000L
     }
 }

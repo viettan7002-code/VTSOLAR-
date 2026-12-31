@@ -12,6 +12,7 @@ import android.os.Environment
 import android.util.AttributeSet
 import android.view.View
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -171,6 +172,14 @@ fun VTSolarWebView.configureForManhQuanSolar(
                     error.description?.toString().orEmpty(),
                 )
             }
+        }
+
+        override fun onRenderProcessGone(
+            view: WebView,
+            detail: RenderProcessGoneDetail,
+        ): Boolean {
+            callbacks.onMainFrameError(context.getString(R.string.error_title))
+            return true
         }
     }
 

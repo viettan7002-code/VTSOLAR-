@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.Manifest
 import android.app.Activity
 import android.net.Uri
 import android.view.ViewGroup
@@ -8,9 +9,16 @@ import android.webkit.ValueCallback
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
@@ -36,6 +44,7 @@ import com.example.ui.components.InitialLoadingOverlay
 import com.example.ui.components.NeumorphicStatusToast
 import com.example.ui.components.OfflineErrorOverlay
 import com.example.ui.components.QuickControlOverlay
+import com.example.ui.components.SolarInfoHeaderBar
 import com.example.ui.components.TopEnergyProgressBar
 import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.components.UpdateCheckErrorDialog
@@ -46,6 +55,7 @@ import com.example.ui.theme.SolarThemeMode
 import com.example.util.AppUpdateChecker
 import com.example.util.DownloadedApk
 import com.example.util.ScreenshotShareHelper
+import com.example.util.SolarWeatherService
 import com.example.webview.SolarPortalConfig
 import com.example.webview.SolarWebViewCallbacks
 import com.example.webview.VTSolarWebView
@@ -146,6 +156,27 @@ fun SolarMonitorScreen(
             if (uris.isEmpty()) null else uris.toTypedArray(),
         )
         pendingFileChooserCallback = null
+    }
+
+    // Gentle coarse location permission request for local weather; seamlessly falls back to default Vietnam coordinates if denied
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            viewModel.refreshWeather(force = true)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (SolarWeatherService.hasCoarseLocationPermission(context)) {
+            viewModel.refreshWeather()
+        } else {
+            // Immediately fetch weather with fallback coordinates while requesting optional coarse location
+            viewModel.refreshWeather()
+            runCatching {
+                locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+        }
     }
 
     DisposableEffect(activity, uiState.keepScreenOn) {
@@ -284,31 +315,51 @@ fun SolarMonitorScreen(
             .navigationBarsPadding()
             .testTag("solar_monitor_root"),
     ) {
-        AndroidView(
-            factory = { viewContext ->
-                VTSolarWebView(viewContext).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                    currentThemeMode = uiState.themeMode
-                    configureForManhQuanSolar(callbacks = webCallbacks)
-                    loadUrl(SolarPortalConfig.HOME_URL)
-                    webViewRef = this
-                }
-            },
-            onRelease = { webView ->
-                flushPersistentCookies()
-                webView.stopLoading()
-                webView.destroy()
-                if (webViewRef === webView) {
-                    webViewRef = null
-                }
-            },
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("solar_webview"),
-        )
+        Column(modifier = Modifier.fillMaxSize()) {
+            AnimatedVisibility(
+                visible = uiState.showInfoHeaderBar,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically(),
+            ) {
+                SolarInfoHeaderBar(
+                    themeMode = uiState.themeMode,
+                    weatherInfo = uiState.weatherInfo,
+                    isWeatherLoading = uiState.isWeatherLoading,
+                    onRefreshWeather = {
+                        viewModel.refreshWeather(
+                            successToastMsg = context.getString(R.string.status_weather_refreshed),
+                        )
+                    },
+                )
+            }
+
+            AndroidView(
+                factory = { viewContext ->
+                    VTSolarWebView(viewContext).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                        currentThemeMode = uiState.themeMode
+                        configureForManhQuanSolar(callbacks = webCallbacks)
+                        loadUrl(SolarPortalConfig.HOME_URL)
+                        webViewRef = this
+                    }
+                },
+                onRelease = { webView ->
+                    flushPersistentCookies()
+                    webView.stopLoading()
+                    webView.destroy()
+                    if (webViewRef === webView) {
+                        webViewRef = null
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("solar_webview"),
+            )
+        }
 
         TopEnergyProgressBar(
             progress = uiState.loadingProgress,
@@ -330,6 +381,7 @@ fun SolarMonitorScreen(
             QuickControlOverlay(
                 isExpanded = uiState.isMenuExpanded,
                 keepScreenOn = uiState.keepScreenOn,
+                showInfoHeaderBar = uiState.showInfoHeaderBar,
                 themeMode = uiState.themeMode,
                 isCheckingUpdate = uiState.isCheckingUpdate,
                 onToggleMenu = { viewModel.toggleMenu() },
@@ -340,6 +392,12 @@ fun SolarMonitorScreen(
                     viewModel.toggleKeepScreenOn(
                         activeMsg = context.getString(R.string.status_keep_screen_on_active),
                         inactiveMsg = context.getString(R.string.status_keep_screen_on_inactive),
+                    )
+                },
+                onToggleShowInfoHeaderBar = {
+                    viewModel.toggleShowInfoHeaderBar(
+                        shownMsg = context.getString(R.string.status_info_header_shown),
+                        hiddenMsg = context.getString(R.string.status_info_header_hidden),
                     )
                 },
                 onSelectThemeMode = { selectedMode ->

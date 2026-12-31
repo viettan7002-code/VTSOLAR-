@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Tune
@@ -44,6 +45,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
@@ -110,6 +113,7 @@ private const val KEY_FAB_HAS_SAVED = "fab_has_saved_position"
 fun QuickControlOverlay(
     isExpanded: Boolean,
     keepScreenOn: Boolean,
+    showInfoHeaderBar: Boolean,
     themeMode: SolarThemeMode,
     isCheckingUpdate: Boolean,
     onToggleMenu: () -> Unit,
@@ -117,6 +121,7 @@ fun QuickControlOverlay(
     onRefresh: () -> Unit,
     onGoHome: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
+    onToggleShowInfoHeaderBar: () -> Unit,
     onSelectThemeMode: (SolarThemeMode) -> Unit,
     onCaptureAndShare: () -> Unit,
     onCheckUpdate: () -> Unit,
@@ -147,18 +152,24 @@ fun QuickControlOverlay(
         var offsetX by remember { mutableFloatStateOf(maxX) }
         var offsetY by remember { mutableFloatStateOf(minY) }
 
-        // Restore saved (offsetX, offsetY) from SharedPreferences or default to TopEnd
+        val defaultInitialTopY = if (showInfoHeaderBar) {
+            with(density) { 78.dp.toPx() }.coerceIn(minY, maxY)
+        } else {
+            minY
+        }
+
+        // Restore saved (offsetX, offsetY) from SharedPreferences or default to TopEnd below header bar
         LaunchedEffect(maxX, maxY) {
             if (!initialized && containerWidthPx > 0f && containerHeightPx > 0f) {
                 val hasSaved = prefs.getBoolean(KEY_FAB_HAS_SAVED, false)
                 if (hasSaved) {
                     val savedX = prefs.getFloat(KEY_FAB_OFFSET_X, maxX)
-                    val savedY = prefs.getFloat(KEY_FAB_OFFSET_Y, minY)
+                    val savedY = prefs.getFloat(KEY_FAB_OFFSET_Y, defaultInitialTopY)
                     offsetX = savedX.coerceIn(minX, maxX)
                     offsetY = savedY.coerceIn(minY, maxY)
                 } else {
                     offsetX = maxX
-                    offsetY = minY
+                    offsetY = defaultInitialTopY
                 }
                 initialized = true
             } else {
@@ -235,6 +246,7 @@ fun QuickControlOverlay(
         ) {
             QuickMenuCard(
                 keepScreenOn = keepScreenOn,
+                showInfoHeaderBar = showInfoHeaderBar,
                 themeMode = themeMode,
                 isCheckingUpdate = isCheckingUpdate,
                 onClose = onCloseMenu,
@@ -247,6 +259,7 @@ fun QuickControlOverlay(
                     onGoHome()
                 },
                 onToggleKeepScreenOn = onToggleKeepScreenOn,
+                onToggleShowInfoHeaderBar = onToggleShowInfoHeaderBar,
                 onSelectThemeMode = onSelectThemeMode,
                 onCaptureAndShare = onCaptureAndShare,
                 onCheckUpdate = onCheckUpdate,
@@ -357,12 +370,14 @@ fun QuickControlOverlay(
 @Composable
 private fun QuickMenuCard(
     keepScreenOn: Boolean,
+    showInfoHeaderBar: Boolean,
     themeMode: SolarThemeMode,
     isCheckingUpdate: Boolean,
     onClose: () -> Unit,
     onRefresh: () -> Unit,
     onGoHome: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
+    onToggleShowInfoHeaderBar: () -> Unit,
     onSelectThemeMode: (SolarThemeMode) -> Unit,
     onCaptureAndShare: () -> Unit,
     onCheckUpdate: () -> Unit,
@@ -497,7 +512,15 @@ private fun QuickMenuCard(
             onClick = onToggleKeepScreenOn,
         )
 
-        // 4. 2x2 Theme Selector Grid (Xám sáng nổi | Xám tro 3D / Xanh băng 3D | Web gốc)
+        // 4. Hiển thị Đồng hồ & Thời tiết (Toggle Switch saved in SharedPreferences)
+        QuickMenuHeaderSwitchRow(
+            label = stringResource(R.string.action_show_info_header),
+            checked = showInfoHeaderBar,
+            themeMode = themeMode,
+            onToggle = onToggleShowInfoHeaderBar,
+        )
+
+        // 5. 2x2 Theme Selector Grid (Xám sáng nổi | Xám tro 3D / Xanh băng 3D | Web gốc)
         QuickMenuThemeSelector(
             selectedMode = themeMode,
             onSelectMode = onSelectThemeMode,
@@ -838,5 +861,115 @@ private fun QuickMenuActionButton(
                     .testTag("keep_screen_status_led"),
             )
         }
+    }
+}
+
+@Composable
+private fun QuickMenuHeaderSwitchRow(
+    label: String,
+    checked: Boolean,
+    themeMode: SolarThemeMode,
+    onToggle: () -> Unit,
+) {
+    val rippleColor = when {
+        themeMode.isIceGlass -> IceSkyAccentOcean
+        themeMode.isLightNeu -> LightNeuAccentOrange
+        else -> AshGrayAccentEmerald
+    }
+    val accentColor = when {
+        themeMode.isIceGlass -> IceSkyAccentOcean
+        themeMode.isLightNeu -> LightNeuAccentOrange
+        else -> AshGrayAccentAmber
+    }
+
+    val surfaceModifier = if (checked) {
+        Modifier.solarThemeInsetSurface(
+            themeMode = themeMode,
+            cornerRadius = 16.dp,
+            shadowOffset = 4.dp,
+            shadowBlur = 8.dp,
+            isActive = true,
+        )
+    } else {
+        Modifier.solarThemeSurface(
+            themeMode = themeMode,
+            cornerRadius = 16.dp,
+            shadowOffset = 5.dp,
+            shadowBlur = 10.dp,
+        )
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .then(surfaceModifier)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = rippleColor),
+                role = Role.Switch,
+                onClick = onToggle,
+            )
+            .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)
+            .testTag("quick_action_toggle_info_header"),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Schedule,
+            contentDescription = null,
+            tint = when {
+                themeMode.isIceGlass && checked -> IceSkyAccentOcean
+                themeMode.isIceGlass -> IceSkyAccentDeepOcean
+                themeMode.isLightNeu && checked -> LightNeuAccentOrange
+                themeMode.isLightNeu -> LightNeuTextPrimary
+                checked -> AshGrayAccentAmber
+                else -> AshGrayAccentEmerald
+            },
+            modifier = Modifier.size(20.dp),
+        )
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 13.sp,
+                fontWeight = if (checked) FontWeight.Bold else FontWeight.SemiBold,
+            ),
+            color = when {
+                themeMode.isIceGlass && checked -> IceSkyAccentOcean
+                themeMode.isIceGlass -> IceSkyTextPrimary
+                themeMode.isLightNeu && checked -> LightNeuAccentOrange
+                themeMode.isLightNeu -> LightNeuTextPrimary
+                checked -> AshGrayAccentAmber
+                else -> AshGrayTextPrimary
+            },
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+
+        Spacer(modifier = Modifier.width(6.dp))
+
+        Switch(
+            checked = checked,
+            onCheckedChange = { onToggle() },
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = accentColor,
+                uncheckedThumbColor = when {
+                    themeMode.isIceGlass -> IceSkyTextSecondary
+                    themeMode.isLightNeu -> LightNeuTextSecondary
+                    else -> AshGrayTextSecondary
+                },
+                uncheckedTrackColor = when {
+                    themeMode.isIceGlass -> IceSkyBgMid
+                    themeMode.isLightNeu -> LightNeuShadow.copy(alpha = 0.65f)
+                    else -> AshGrayShadowDark
+                },
+                uncheckedBorderColor = Color.Transparent,
+            ),
+            modifier = Modifier.testTag("switch_info_header_bar"),
+        )
     }
 }

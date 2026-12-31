@@ -423,7 +423,6 @@ fun SolarMonitorScreen(
                 isExpanded = uiState.isMenuExpanded,
                 keepScreenOn = uiState.keepScreenOn,
                 showInfoHeaderBar = uiState.showInfoHeaderBar,
-                alertSettings = uiState.alertSettings,
                 themeMode = uiState.themeMode,
                 isCheckingUpdate = uiState.isCheckingUpdate,
                 onToggleMenu = { viewModel.toggleMenu() },
@@ -440,24 +439,6 @@ fun SolarMonitorScreen(
                     viewModel.toggleShowInfoHeaderBar(
                         shownMsg = context.getString(R.string.status_info_header_shown),
                         hiddenMsg = context.getString(R.string.status_info_header_hidden),
-                    )
-                },
-                onSelectLowBatteryThreshold = { volts ->
-                    viewModel.updateLowBatteryThreshold(
-                        volts = volts,
-                        savedMsg = context.getString(R.string.status_ai_threshold_saved),
-                    )
-                },
-                onAdjustHighTempThreshold = { tempC ->
-                    viewModel.updateHighTempThreshold(
-                        tempC = tempC,
-                        savedMsg = context.getString(R.string.status_ai_threshold_saved),
-                    )
-                },
-                onToggleVoiceAlerts = {
-                    viewModel.toggleVoiceAlerts(
-                        enabledMsg = context.getString(R.string.status_ai_voice_enabled),
-                        disabledMsg = context.getString(R.string.status_ai_voice_disabled),
                     )
                 },
                 onSelectThemeMode = { selectedMode ->
@@ -524,12 +505,37 @@ fun SolarMonitorScreen(
                 telemetry = uiState.latestTelemetry,
                 weatherInfo = uiState.weatherInfo,
                 report = uiState.aiReport,
+                alertSettings = uiState.alertSettings,
                 onlineSummary = uiState.onlineAiSummary,
                 isOnlineAiLoading = uiState.isOnlineAiLoading,
                 isOnlineAiActive = uiState.isOnlineAiActive,
                 chatMessages = uiState.aiChatMessages,
                 isChatReplying = uiState.isAiChatReplying,
                 isSpeaking = uiState.isAiSpeaking,
+                onAdjust12vThreshold = { volts ->
+                    viewModel.updateLowBattery12vThreshold(
+                        volts = volts,
+                        savedMsg = context.getString(R.string.status_ai_threshold_saved),
+                    )
+                },
+                onAdjust24vThreshold = { volts ->
+                    viewModel.updateLowBattery24vThreshold(
+                        volts = volts,
+                        savedMsg = context.getString(R.string.status_ai_threshold_saved),
+                    )
+                },
+                onAdjustHighTempThreshold = { tempC ->
+                    viewModel.updateHighTempThreshold(
+                        tempC = tempC,
+                        savedMsg = context.getString(R.string.status_ai_threshold_saved),
+                    )
+                },
+                onToggleVoiceAlerts = {
+                    viewModel.toggleVoiceAlerts(
+                        enabledMsg = context.getString(R.string.status_ai_voice_enabled),
+                        disabledMsg = context.getString(R.string.status_ai_voice_disabled),
+                    )
+                },
                 onRefreshScan = {
                     val wv = webViewRef
                     if (wv != null) {

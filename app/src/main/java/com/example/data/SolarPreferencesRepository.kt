@@ -14,11 +14,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import java.io.IOException
+import kotlin.math.roundToInt
 
 private const val THEME_SHARED_PREFS_NAME = "vtsolar_theme_prefs"
 private const val KEY_SELECTED_THEME_MODE = "selected_theme_mode"
 private const val KEY_SHOW_INFO_HEADER_BAR = "show_info_header_bar"
-private const val KEY_AI_LOW_BATTERY_V = "ai_low_battery_threshold_v"
+private const val KEY_AI_LOW_BATTERY_12V = "ai_low_battery_12v_threshold_v"
+private const val KEY_AI_LOW_BATTERY_24V = "ai_low_battery_24v_threshold_v"
 private const val KEY_AI_HIGH_TEMP_C = "ai_high_temp_threshold_c"
 private const val KEY_AI_VOICE_ALERTS_ENABLED = "ai_voice_alerts_enabled"
 
@@ -50,36 +52,21 @@ class SolarPreferencesRepository(
         val FAB_ANCHORED_RIGHT = booleanPreferencesKey("fab_anchored_right")
     }
 
-    /**
-     * Synchronously reads the user's persisted theme mode from SharedPreferences so the
-     * Activity status bar, root surface, and WebView initialize without any color flicker.
-     * Defaults to [SolarThemeMode.LIGHT_NEUMORPHISM] ("Xám sáng nổi").
-     */
     fun getSavedThemeMode(): SolarThemeMode {
         val stored = themePrefs.getString(KEY_SELECTED_THEME_MODE, null)
         return SolarThemeMode.fromStorageKey(stored)
     }
 
-    /**
-     * Persists the selected theme mode directly into SharedPreferences.
-     */
     fun saveThemeMode(mode: SolarThemeMode) {
         themePrefs.edit()
             .putString(KEY_SELECTED_THEME_MODE, mode.storageKey)
             .apply()
     }
 
-    /**
-     * Reads whether the compact Clock / Solar-Lunar Calendar / Weather header bar is shown.
-     * Defaults to true (enabled).
-     */
     fun getShowInfoHeaderBar(): Boolean {
         return themePrefs.getBoolean(KEY_SHOW_INFO_HEADER_BAR, true)
     }
 
-    /**
-     * Persists visibility of the compact Clock / Calendar / Weather header bar into SharedPreferences.
-     */
     fun saveShowInfoHeaderBar(enabled: Boolean) {
         themePrefs.edit()
             .putBoolean(KEY_SHOW_INFO_HEADER_BAR, enabled)
@@ -87,16 +74,22 @@ class SolarPreferencesRepository(
     }
 
     fun getAlertSettings(): SolarAlertSettings {
+        val v12 = roundOneDecimal(themePrefs.getFloat(KEY_AI_LOW_BATTERY_12V, 11.7f).coerceIn(9.5f, 14.5f))
+        val v24 = roundOneDecimal(themePrefs.getFloat(KEY_AI_LOW_BATTERY_24V, 24.0f).coerceIn(19.0f, 29.0f))
         return SolarAlertSettings(
-            lowBatteryThresholdV = themePrefs.getFloat(KEY_AI_LOW_BATTERY_V, 11.5f),
+            lowBattery12vThresholdV = v12,
+            lowBattery24vThresholdV = v24,
             highTempThresholdC = themePrefs.getInt(KEY_AI_HIGH_TEMP_C, 55).coerceIn(40, 80),
             voiceAlertsEnabled = themePrefs.getBoolean(KEY_AI_VOICE_ALERTS_ENABLED, true),
         )
     }
 
     fun saveAlertSettings(settings: SolarAlertSettings) {
+        val v12 = roundOneDecimal(settings.lowBattery12vThresholdV.coerceIn(9.5f, 14.5f))
+        val v24 = roundOneDecimal(settings.lowBattery24vThresholdV.coerceIn(19.0f, 29.0f))
         themePrefs.edit()
-            .putFloat(KEY_AI_LOW_BATTERY_V, settings.lowBatteryThresholdV)
+            .putFloat(KEY_AI_LOW_BATTERY_12V, v12)
+            .putFloat(KEY_AI_LOW_BATTERY_24V, v24)
             .putInt(KEY_AI_HIGH_TEMP_C, settings.highTempThresholdC.coerceIn(40, 80))
             .putBoolean(KEY_AI_VOICE_ALERTS_ENABLED, settings.voiceAlertsEnabled)
             .apply()
@@ -111,7 +104,6 @@ class SolarPreferencesRepository(
             }
         }
         .map { prefs ->
-            // Respect SharedPreferences as primary source of truth; default to Xám sáng nổi
             val savedKey = themePrefs.getString(KEY_SELECTED_THEME_MODE, null)
             val resolvedTheme = if (savedKey != null) {
                 SolarThemeMode.fromStorageKey(savedKey)
@@ -150,4 +142,6 @@ class SolarPreferencesRepository(
             prefs[Keys.FAB_ANCHORED_RIGHT] = anchoredRight
         }
     }
+
+    private fun roundOneDecimal(value: Float): Float = (value * 10f).roundToInt() / 10f
 }

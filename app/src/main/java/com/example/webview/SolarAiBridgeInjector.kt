@@ -192,6 +192,32 @@ function __vtsolarExtractTelemetryFromText() {
         return n;
     }
 
+    function extractFirstTemp(chunk) {
+        if (!chunk) return null;
+        var m = chunk.match(/(\d{1,2}(?:[.,]\d)?)\s*(?:[°º]\s*C|℃)/i);
+        if (!m) return null;
+        var v = toNum(m[1]);
+        return (v !== null && v >= 10 && v <= 115) ? v : null;
+    }
+
+    function extractFirstPercent(chunk) {
+        if (!chunk) return null;
+        var m = chunk.match(/\b(\d{1,3})\s*%/);
+        if (!m) return null;
+        var p = parseInt(m[1], 10);
+        return (!isNaN(p) && p >= 0 && p <= 100) ? p : null;
+    }
+
+    function isChunkOffline(chunk) {
+        if (!chunk) return false;
+        var u = chunk.toUpperCase();
+        return u.indexOf('NGOẠI TUYẾN') !== -1
+            || u.indexOf('NGOAI TUYEN') !== -1
+            || u.indexOf('MẤT KẾT NỐI') !== -1
+            || u.indexOf('MAT KET NOI') !== -1
+            || u.indexOf('OFFLINE') !== -1;
+    }
+
     var rawText = collectVisibleText();
     if (!rawText || rawText.trim().length < 4) return null;
 
@@ -199,7 +225,7 @@ function __vtsolarExtractTelemetryFromText() {
     var collapsed = flat.replace(/\s+/g, ' ').trim();
     var upper = collapsed.toUpperCase();
 
-    // 1. THU PV / SOLAR (W or kW, never matching kWh)
+    // Global top summary metrics
     var pvPowerW = null;
     var pvMatch = flat.match(/THU\s*PV[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i)
         || flat.match(/\bSOLAR\b[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i);
@@ -207,7 +233,6 @@ function __vtsolarExtractTelemetryFromText() {
         pvPowerW = parseWatts(pvMatch[1], pvMatch[2]);
     }
 
-    // 2. HÒA LƯỚI / GRID (W or kW, never matching kWh)
     var gridPowerW = null;
     var gridMatch = flat.match(/(?:HÒA\s*LƯỚI|HOA\s*LUOI)[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i)
         || flat.match(/\bGRID\b[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i);
@@ -215,39 +240,118 @@ function __vtsolarExtractTelemetryFromText() {
         gridPowerW = parseWatts(gridMatch[1], gridMatch[2]);
     }
 
-    // 3. CÔNG SUẤT / INV (W or kW, never matching kWh)
     var inverterPowerW = null;
     var invMatch = flat.match(/(?:CÔNG\s*SUẤT|CONG\s*SUAT|\bINV\b)[\s\S]{0,45}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i);
     if (invMatch) {
         inverterPowerW = parseWatts(invMatch[1], invMatch[2]);
     }
 
-    // 4. PIN LƯU TRỮ (Volt & Amp)
-    var batteryVoltageV = null;
-    var batteryAmpA = null;
-    var battSectionMatch = flat.match(/(?:PIN\s*LƯU\s*TRỮ|PIN\s*LUU\s*TRU|BATTERY|ẮC\s*QUY)[\s\S]{0,90}/i);
-    if (battSectionMatch) {
-        var battChunk = battSectionMatch[0];
-        var vMatch = battChunk.match(/(\d+(?:[.,]\d+)?)\s*V\b/i);
-        if (vMatch) batteryVoltageV = toNum(vMatch[1]);
-        var aMatch = battChunk.match(/(-?\d+(?:[.,]\d+)?)\s*A\b/i);
-        if (aMatch) batteryAmpA = toNum(aMatch[1]);
+    // =========================================================================
+    // INDEPENDENT DEVICE BLOCK 1: HỆ 12V ("HỆ CỎ 12V" -> PIN LƯU TRỮ, 8V..17.5V)
+    // =========================================================================
+    var system12vVoltageV = null;
+    var system12vAmpA = null;
+    var system12vTempC = null;
+    var system12vPercent = null;
+    var system12vPowerW = null;
+    var system12vOffline = false;
+
+    var block12Start = flat.search(/HỆ\s*CỎ\s*12V|HE\s*CO\s*12V/i);
+    var block12Chunk = null;
+    if (block12Start !== -1) {
+        var after12 = flat.slice(block12Start);
+        // Stop before the next device card ("HÒA LƯỚI" or "ĐẦU VÀO DC")
+        var nextCardRel = after12.slice(12).search(/(?:HÒA\s*LƯỚI|HOA\s*LUOI)[\s\S]{0,120}?(?:CÔNG\s*SUẤT|TRỰC\s*TUYẾN|NGOẠI\s*TUYẾN|ĐẦU\s*VÀO\s*DC)/i);
+        block12Chunk = nextCardRel !== -1 ? after12.slice(0, nextCardRel + 12) : after12.slice(0, 420);
     }
-    if (batteryVoltageV === null) {
-        // Fallback: detect typical 12V/24V/48V battery voltage (9.0V - 65.0V) when labeled with Volt
-        var voltMatches = flat.match(/Volt\s*(\d+(?:[.,]\d+)?)\s*V\b/gi);
-        if (voltMatches) {
-            for (var vi = 0; vi < voltMatches.length; vi++) {
-                var vm = voltMatches[vi].match(/(\d+(?:[.,]\d+)?)/);
-                var vv = vm ? toNum(vm[1]) : null;
-                if (vv !== null && vv >= 8.0 && vv <= 65.0) {
-                    batteryVoltageV = vv;
-                }
+
+    if (block12Chunk) {
+        var pin12Match = block12Chunk.match(/(?:PIN\s*LƯU\s*TRỮ|PIN\s*LUU\s*TRU|BATTERY)[\s\S]{0,85}/i);
+        if (pin12Match) {
+            var v12m = pin12Match[0].match(/(\d+(?:[.,]\d+)?)\s*V\b/i);
+            var v12Val = v12m ? toNum(v12m[1]) : null;
+            if (v12Val !== null && v12Val >= 8.0 && v12Val <= 17.5) {
+                system12vVoltageV = v12Val;
+            }
+            var a12m = pin12Match[0].match(/(-?\d+(?:[.,]\d+)?)\s*A\b/i);
+            if (a12m) system12vAmpA = toNum(a12m[1]);
+        }
+        system12vTempC = extractFirstTemp(block12Chunk);
+        system12vPercent = extractFirstPercent(block12Chunk);
+        var p12m = block12Chunk.match(/(?:CÔNG\s*SUẤT|CONG\s*SUAT)[\s\S]{0,35}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i);
+        if (p12m) system12vPowerW = parseWatts(p12m[1], p12m[2]);
+        system12vOffline = isChunkOffline(block12Chunk);
+    }
+
+    // Fallback for 12V if viewing detail page or alternate label for PIN LƯU TRỮ
+    if (system12vVoltageV === null) {
+        var anyPinMatch = flat.match(/(?:PIN\s*LƯU\s*TRỮ|PIN\s*LUU\s*TRU)[\s\S]{0,85}/i);
+        if (anyPinMatch) {
+            var vp = anyPinMatch[0].match(/(\d+(?:[.,]\d+)?)\s*V\b/i);
+            var vpVal = vp ? toNum(vp[1]) : null;
+            if (vpVal !== null && vpVal >= 8.0 && vpVal <= 17.5) {
+                system12vVoltageV = vpVal;
+            }
+            if (system12vAmpA === null) {
+                var ap = anyPinMatch[0].match(/(-?\d+(?:[.,]\d+)?)\s*A\b/i);
+                if (ap) system12vAmpA = toNum(ap[1]);
             }
         }
     }
 
-    // 5. Nhiệt độ biến tần (°C / ℃) - pick highest plausible inverter temperature (10..115°C)
+    // =========================================================================
+    // INDEPENDENT DEVICE BLOCK 2: HÒA LƯỚI 24V ("HÒA LƯỚI" -> ĐẦU VÀO DC, 17.5V..35V)
+    // =========================================================================
+    var system24vVoltageV = null;
+    var system24vAmpA = null;
+    var system24vTempC = null;
+    var system24vPercent = null;
+    var system24vPowerW = null;
+    var system24vOffline = false;
+
+    var block24Chunk = null;
+    // Anchor on the device card for HÒA LƯỚI (skipping top summary tile by matching TRỰC TUYẾN / CÔNG SUẤT / ĐẦU VÀO DC)
+    var card24Match = flat.match(/(?:HÒA\s*LƯỚI|HOA\s*LUOI)[\s\S]{0,160}?(?:TRỰC\s*TUYẾN|TRUC\s*TUYEN|NGOẠI\s*TUYẾN|NGOAI\s*TUYEN|CÔNG\s*SUẤT|ĐẦU\s*VÀO\s*DC)[\s\S]{0,360}/i);
+    if (card24Match) {
+        block24Chunk = card24Match[0];
+    } else {
+        var dcIdx = flat.search(/ĐẦU\s*VÀO\s*DC|DAU\s*VAO\s*DC/i);
+        if (dcIdx !== -1) {
+            block24Chunk = flat.slice(Math.max(0, dcIdx - 140), Math.min(flat.length, dcIdx + 260));
+        }
+    }
+
+    if (block24Chunk) {
+        var dc24Match = block24Chunk.match(/(?:ĐẦU\s*VÀO\s*DC|DAU\s*VAO\s*DC)[\s\S]{0,85}/i);
+        if (dc24Match) {
+            var v24m = dc24Match[0].match(/(\d+(?:[.,]\d+)?)\s*V\b/i);
+            var v24Val = v24m ? toNum(v24m[1]) : null;
+            if (v24Val !== null && v24Val >= 17.5 && v24Val <= 35.0) {
+                system24vVoltageV = v24Val;
+            }
+            var a24m = dc24Match[0].match(/(-?\d+(?:[.,]\d+)?)\s*A\b/i);
+            if (a24m) system24vAmpA = toNum(a24m[1]);
+        }
+        system24vTempC = extractFirstTemp(block24Chunk);
+        system24vPercent = extractFirstPercent(block24Chunk);
+        var p24m = block24Chunk.match(/(?:CÔNG\s*SUẤT|CONG\s*SUAT)[\s\S]{0,35}?(-?\d+(?:[.,]\d+)?)\s*(kW|W)(?!h)\b/i);
+        if (p24m) system24vPowerW = parseWatts(p24m[1], p24m[2]);
+        system24vOffline = isChunkOffline(block24Chunk);
+    }
+
+    // Fallback for Energy Flow detail page of HÒA LƯỚI (e.g., "SOLAR 900 W  24.5V | 36.7A")
+    if (system24vVoltageV === null) {
+        var anyDcMatch = flat.match(/(?:ĐẦU\s*VÀO\s*DC|DAU\s*VAO\s*DC|ENERGY\s*FLOW[\s\S]{0,90}?SOLAR)[\s\S]{0,85}/i);
+        if (anyDcMatch) {
+            var vd = anyDcMatch[0].match(/(\d+(?:[.,]\d+)?)\s*V\b/i);
+            var vdVal = vd ? toNum(vd[1]) : null;
+            if (vdVal !== null && vdVal >= 17.5 && vdVal <= 35.0) {
+                system24vVoltageV = vdVal;
+            }
+        }
+    }
+
+    // Overall peak inverter temperature across all visible cards
     var inverterTempC = null;
     var tempRegex = /(\d{1,2}(?:[.,]\d)?)\s*(?:[°º]\s*C|℃)/gi;
     var tm;
@@ -260,22 +364,12 @@ function __vtsolarExtractTelemetryFromText() {
         }
     }
 
-    // 6. Phần trăm pin / trạng thái (%) - prefer percentage right next to temperature badge
-    var batteryPercent = null;
-    var nearTempPct = flat.match(/\d{1,2}(?:[.,]\d)?\s*(?:[°º]\s*C|℃)[\s\S]{0,40}?(\d{1,3})\s*%/i);
-    if (nearTempPct) {
-        var np = parseInt(nearTempPct[1], 10);
-        if (!isNaN(np) && np >= 0 && np <= 100) batteryPercent = np;
-    }
+    var batteryPercent = system12vPercent !== null ? system12vPercent : system24vPercent;
     if (batteryPercent === null) {
-        var pctMatch = flat.match(/\b(\d{1,3})\s*%/);
-        if (pctMatch) {
-            var pv = parseInt(pctMatch[1], 10);
-            if (!isNaN(pv) && pv >= 0 && pv <= 100) batteryPercent = pv;
-        }
+        batteryPercent = extractFirstPercent(flat);
     }
 
-    // 7. Sản lượng hôm nay (kWh)
+    // Total yield today (sum or primary kWh)
     var todayYieldKwh = null;
     var yieldMatch = flat.match(/(?:SẢN\s*LƯỢNG\s*HÔM\s*NAY|SAN\s*LUONG\s*HOM\s*NAY)[\s\S]{0,50}?(\d+(?:[.,]\d+)?)\s*kWh\b/i)
         || flat.match(/(\d+(?:[.,]\d+)?)\s*kWh\b/i);
@@ -283,7 +377,6 @@ function __vtsolarExtractTelemetryFromText() {
         todayYieldKwh = toNum(yieldMatch[1]);
     }
 
-    // 8. Tiền tiết kiệm (đ)
     var todaySavingsText = null;
     var savMatch = flat.match(/(?:TIỀN\s*TIẾT\s*KIỆM|TIEN\s*TIET\s*KIEM)[\s\S]{0,45}?([\d.,]+\s*đ)/i)
         || flat.match(/([\d.,]+\s*đ)/i);
@@ -291,18 +384,16 @@ function __vtsolarExtractTelemetryFromText() {
         todaySavingsText = savMatch[1].replace(/\s+/g, ' ').trim();
     }
 
-    // 9. Tên thiết bị & trạng thái hoạt động
     var deviceName = null;
-    var devMatch = flat.match(/(HỆ\s*CỎ\s*\d+V|HÒA\s*LƯỚI(?:\s+[A-Z0-9]+)?|INVERTER\s*[A-Z0-9-]*)/i);
-    if (devMatch) {
-        deviceName = devMatch[1].replace(/\s+/g, ' ').trim();
+    if (block12Chunk && block24Chunk) {
+        deviceName = 'HỆ CỎ 12V & HÒA LƯỚI 24V';
+    } else if (block12Chunk) {
+        deviceName = 'HỆ CỎ 12V';
+    } else if (block24Chunk) {
+        deviceName = 'HÒA LƯỚI';
     }
 
-    var isOffline = upper.indexOf('NGOẠI TUYẾN') !== -1
-        || upper.indexOf('NGOAI TUYEN') !== -1
-        || upper.indexOf('MẤT KẾT NỐI') !== -1
-        || upper.indexOf('MAT KET NOI') !== -1
-        || upper.indexOf('OFFLINE') !== -1;
+    var isOffline = system12vOffline || system24vOffline || isChunkOffline(flat);
 
     var statusLabel = null;
     var statusCandidates = [
@@ -320,15 +411,27 @@ function __vtsolarExtractTelemetryFromText() {
         pvPowerW: pvPowerW,
         gridPowerW: gridPowerW,
         inverterPowerW: inverterPowerW,
-        batteryVoltageV: batteryVoltageV,
-        batteryAmpA: batteryAmpA,
+        batteryVoltageV: system12vVoltageV !== null ? system12vVoltageV : system24vVoltageV,
+        batteryAmpA: system12vAmpA !== null ? system12vAmpA : system24vAmpA,
         batteryPercent: batteryPercent,
         inverterTempC: inverterTempC,
         todayYieldKwh: todayYieldKwh,
         todaySavingsText: todaySavingsText,
         deviceName: deviceName,
         statusLabel: statusLabel,
-        isOffline: isOffline
+        isOffline: isOffline,
+        system12vVoltageV: system12vVoltageV,
+        system12vAmpA: system12vAmpA,
+        system12vTempC: system12vTempC,
+        system12vPercent: system12vPercent,
+        system12vPowerW: system12vPowerW,
+        system12vOffline: system12vOffline,
+        system24vVoltageV: system24vVoltageV,
+        system24vAmpA: system24vAmpA,
+        system24vTempC: system24vTempC,
+        system24vPercent: system24vPercent,
+        system24vPowerW: system24vPowerW,
+        system24vOffline: system24vOffline
     };
 }
 """

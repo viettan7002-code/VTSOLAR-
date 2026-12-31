@@ -38,7 +38,7 @@ object PollinationsAiService {
     private const val ENDPOINT_BASE = "https://text.pollinations.ai/"
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 22_000
-    private const val USER_AGENT = "VTSOLAR-Android/3.0"
+    private const val USER_AGENT = "VTSOLAR-Android/3.1"
 
     private const val SYSTEM_PROMPT =
         "Bạn là nữ trợ lý kỹ thuật điện mặt trời thân thiện của ứng dụng VTSOLAR. " +
@@ -145,19 +145,24 @@ object PollinationsAiService {
         return buildString {
             appendLine("- Thời gian hiện tại (Việt Nam): $nowStr")
             if (telemetry != null && telemetry.hasAnyData) {
-                telemetry.deviceName?.let { appendLine("- Thiết bị: $it") }
-                telemetry.statusLabel?.let { appendLine("- Trạng thái: $it") }
-                telemetry.pvPowerW?.let { appendLine("- Công suất Thu PV: ${SolarAiEngine.formatCleanNumber(it)} W") }
-                telemetry.gridPowerW?.let { appendLine("- Công suất Hòa lưới: ${SolarAiEngine.formatCleanNumber(it)} W") }
-                telemetry.inverterPowerW?.let { appendLine("- Công suất Biến tần: ${SolarAiEngine.formatCleanNumber(it)} W") }
-                telemetry.batteryVoltageV?.takeIf { it > 0.5 }?.let { v ->
-                    val pctPart = telemetry.batteryPercent?.let { " ($it%)" } ?: ""
-                    val ampPart = telemetry.batteryAmpA?.let { ", dòng ${SolarAiEngine.formatOneDecimal(it)} A" } ?: ""
-                    appendLine("- Pin lưu trữ: ${SolarAiEngine.formatOneDecimal(v)} V$pctPart$ampPart")
-                } ?: telemetry.batteryPercent?.let {
-                    appendLine("- Mức pin/tín hiệu hiển thị: $it%")
+                telemetry.deviceName?.let { appendLine("- Thiết bị giám sát: $it") }
+                telemetry.statusLabel?.let { appendLine("- Trạng thái chung: $it") }
+                telemetry.pvPowerW?.let { appendLine("- Công suất Thu PV tổng: ${SolarAiEngine.formatCleanNumber(it)} W") }
+                telemetry.gridPowerW?.let { appendLine("- Công suất Hòa lưới tổng: ${SolarAiEngine.formatCleanNumber(it)} W") }
+                telemetry.system12vVoltageV?.let { v12 ->
+                    val temp12 = telemetry.system12vTempC?.let { ", nhiệt độ máy ${SolarAiEngine.formatCleanNumber(it)}°C" } ?: ""
+                    val amp12 = telemetry.system12vAmpA?.let { ", dòng ${SolarAiEngine.formatOneDecimal(it)}A" } ?: ""
+                    appendLine("- Hệ sạc 12V (HỆ CỎ 12V): Pin lưu trữ ${SolarAiEngine.formatOneDecimal(v12)} V$amp12$temp12")
                 }
-                telemetry.inverterTempC?.let { appendLine("- Nhiệt độ biến tần: ${SolarAiEngine.formatCleanNumber(it)}°C") }
+                telemetry.system24vVoltageV?.let { v24 ->
+                    val temp24 = telemetry.system24vTempC?.let { ", nhiệt độ máy ${SolarAiEngine.formatCleanNumber(it)}°C" } ?: ""
+                    val amp24 = telemetry.system24vAmpA?.let { ", dòng ${SolarAiEngine.formatOneDecimal(it)}A" } ?: ""
+                    val p24 = telemetry.system24vPowerW?.let { ", công suất ${SolarAiEngine.formatCleanNumber(it)} W" } ?: ""
+                    appendLine("- Máy Hòa lưới 24V (HÒA LƯỚI): Đầu vào DC ${SolarAiEngine.formatOneDecimal(v24)} V$amp24$p24$temp24")
+                }
+                if (telemetry.system12vTempC == null && telemetry.system24vTempC == null) {
+                    telemetry.inverterTempC?.let { appendLine("- Nhiệt độ biến tần: ${SolarAiEngine.formatCleanNumber(it)}°C") }
+                }
                 telemetry.todayYieldKwh?.let { appendLine("- Sản lượng hôm nay: ${SolarAiEngine.formatTwoDecimals(it)} kWh") }
                 telemetry.todaySavingsText?.let { appendLine("- Tiền tiết kiệm hôm nay: $it") }
             } else {
@@ -166,7 +171,11 @@ object PollinationsAiService {
             if (weather != null) {
                 appendLine("- Thời tiết khu vực: ${weather.temperatureCelsius}°C, ${weather.description}")
             }
-            appendLine("- Ngưỡng bảo vệ người dùng đặt: Pin yếu ≤ ${SolarAiEngine.formatOneDecimal(settings.lowBatteryThresholdV.toDouble())}V, Quá nhiệt ≥ ${settings.highTempThresholdC}°C")
+            appendLine(
+                "- Ngưỡng bảo vệ người dùng cài: Hệ 12V < ${SolarAiEngine.formatOneDecimal(settings.lowBattery12vThresholdV.toDouble())}V, " +
+                    "Hòa lưới 24V < ${SolarAiEngine.formatOneDecimal(settings.lowBattery24vThresholdV.toDouble())}V, " +
+                    "Quá nhiệt ≥ ${settings.highTempThresholdC}°C",
+            )
         }.trim()
     }
 
@@ -292,26 +301,32 @@ object PollinationsAiService {
         offlineReport: SolarAiAnalysisReport,
     ): String {
         val q = question.lowercase(Locale.ROOT)
-        val battV = telemetry?.batteryVoltageV?.takeIf { it > 3.0 }
+        val v12 = telemetry?.system12vVoltageV
+        val v24 = telemetry?.system24vVoltageV
         val pvW = telemetry?.pvPowerW
         val gridW = telemetry?.gridPowerW
-        val tempC = telemetry?.inverterTempC
+        val tempC = telemetry?.peakInverterTempC
 
         return when {
-            q.contains("pin") || q.contains("bình") || q.contains("bao lâu") || q.contains("vôn") || q.contains("volt") -> {
-                if (battV != null) {
-                    val margin = battV - settings.lowBatteryThresholdV
-                    val voltStr = SolarAiEngine.formatOneDecimal(battV)
-                    val threshStr = SolarAiEngine.formatOneDecimal(settings.lowBatteryThresholdV.toDouble())
-                    if (margin <= 0.2) {
-                        "Hiện kết nối AI online đang tạm gián đoạn nên em phân tích nhanh tại chỗ nhé: bình đang ở $voltStr V, đã rất sát ngưỡng bảo vệ $threshStr V rồi. Bạn nên tắt bớt tải lớn để tránh xả sâu gây chai bình."
-                    } else if (margin >= 1.2) {
-                        "Em kiểm tra nhanh ngoại tuyến thấy bình lưu trữ đang rất khỏe ở mức $voltStr V (cao hơn ngưỡng bảo vệ $threshStr V). Với các thiết bị gia dụng nhẹ như quạt, đèn, TV thì vẫn dùng thoải mái thêm nhiều giờ nữa."
-                    } else {
-                        "Bình lưu trữ hiện đạt $voltStr V (ngưỡng an toàn cài đặt là $threshStr V). Mức này còn dùng ổn cho tải nhẹ như đèn và quạt khoảng vài tiếng, nhưng nên hạn chế bật tải công suất cao nhé."
-                    }
+            q.contains("pin") || q.contains("bình") || q.contains("bao lâu") || q.contains("vôn") || q.contains("volt") || q.contains("12v") || q.contains("24v") -> {
+                if (v12 != null || v24 != null) {
+                    buildString {
+                        append("Em kiểm tra nhanh tại chỗ cho 2 hệ của mình nhé: ")
+                        if (v12 != null) {
+                            val t12 = SolarAiEngine.formatOneDecimal(settings.lowBattery12vThresholdV.toDouble())
+                            val s12 = SolarAiEngine.formatOneDecimal(v12)
+                            append("Hệ 12V hiện còn ${s12}V (ngưỡng bảo vệ ${t12}V)")
+                            append(if (v12 < settings.lowBattery12vThresholdV) " — đang yếu, nên giảm tải ngay. " else " — đang an toàn. ")
+                        }
+                        if (v24 != null) {
+                            val t24 = SolarAiEngine.formatOneDecimal(settings.lowBattery24vThresholdV.toDouble())
+                            val s24 = SolarAiEngine.formatOneDecimal(v24)
+                            append("Hệ 24V hòa lưới đầu vào DC hiện đạt ${s24}V (ngưỡng bảo vệ ${t24}V)")
+                            append(if (v24 < settings.lowBattery24vThresholdV) " — đang xuống thấp, nên giảm công suất xả hòa lưới." else " — vẫn còn khỏe cho tải hiện tại.")
+                        }
+                    }.trim()
                 } else {
-                    "Hiện em chưa thấy thông số điện áp bình lưu trữ trên màn hình đang mở. Bạn hãy quay về thẻ thiết bị có mục PIN LƯU TRỮ rồi bấm làm mới để em tính kỹ hơn nhé."
+                    "Hiện em chưa thấy thông số bình 12V hoặc DC 24V trên màn hình đang mở. Bạn quay về Trang chủ rồi bấm làm mới để em đọc chính xác cả hai hệ nhé."
                 }
             }
             q.contains("nhiệt") || q.contains("nóng") || q.contains("quạt") -> {

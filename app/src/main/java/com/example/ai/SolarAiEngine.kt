@@ -13,8 +13,12 @@ enum class SolarAlertSeverity {
     CRITICAL,
 }
 
+/**
+ * Dual-voltage solar protection thresholds for parallel 12V (HỆ CỎ 12V) and 24V (HÒA LƯỚI) systems.
+ */
 data class SolarAlertSettings(
-    val lowBatteryThresholdV: Float = 11.5f,
+    val lowBattery12vThresholdV: Float = 11.7f,
+    val lowBattery24vThresholdV: Float = 24.0f,
     val highTempThresholdC: Int = 55,
     val voiceAlertsEnabled: Boolean = true,
 )
@@ -32,6 +36,20 @@ data class SolarTelemetrySnapshot(
     val deviceName: String? = null,
     val statusLabel: String? = null,
     val isOffline: Boolean = false,
+    // Independent 12V System ("HỆ CỎ 12V" -> PIN LƯU TRỮ)
+    val system12vVoltageV: Double? = null,
+    val system12vAmpA: Double? = null,
+    val system12vTempC: Double? = null,
+    val system12vPercent: Int? = null,
+    val system12vPowerW: Double? = null,
+    val system12vOffline: Boolean = false,
+    // Independent 24V System ("HÒA LƯỚI" -> ĐẦU VÀO DC)
+    val system24vVoltageV: Double? = null,
+    val system24vAmpA: Double? = null,
+    val system24vTempC: Double? = null,
+    val system24vPercent: Int? = null,
+    val system24vPowerW: Double? = null,
+    val system24vOffline: Boolean = false,
     val capturedAtMillis: Long = 0L,
 ) {
     val hasAnyData: Boolean
@@ -39,28 +57,60 @@ data class SolarTelemetrySnapshot(
             gridPowerW != null ||
             inverterPowerW != null ||
             batteryVoltageV != null ||
+            system12vVoltageV != null ||
+            system24vVoltageV != null ||
             inverterTempC != null ||
+            system12vTempC != null ||
+            system24vTempC != null ||
             todayYieldKwh != null ||
             isOffline ||
+            system12vOffline ||
+            system24vOffline ||
             !statusLabel.isNullOrBlank()
+
+    val peakInverterTempC: Double?
+        get() = listOfNotNull(inverterTempC, system12vTempC, system24vTempC).maxOrNull()
 
     companion object {
         fun fromJson(rawJson: String): SolarTelemetrySnapshot? {
             return runCatching {
                 val obj = JSONObject(rawJson)
+                val v12 = obj.optNullableDouble("system12vVoltageV")
+                val v24 = obj.optNullableDouble("system24vVoltageV")
+                val rawBattV = obj.optNullableDouble("batteryVoltageV")
+                val resolved12v = v12 ?: rawBattV?.takeIf { it in 8.0..17.5 }
+                val resolved24v = v24 ?: rawBattV?.takeIf { it in 17.5..35.0 }
+
+                val t12 = obj.optNullableDouble("system12vTempC")
+                val t24 = obj.optNullableDouble("system24vTempC")
+                val rawTemp = obj.optNullableDouble("inverterTempC")
+                val maxTemp = listOfNotNull(rawTemp, t12, t24).maxOrNull()
+
                 SolarTelemetrySnapshot(
                     pvPowerW = obj.optNullableDouble("pvPowerW"),
                     gridPowerW = obj.optNullableDouble("gridPowerW"),
                     inverterPowerW = obj.optNullableDouble("inverterPowerW"),
-                    batteryVoltageV = obj.optNullableDouble("batteryVoltageV"),
-                    batteryAmpA = obj.optNullableDouble("batteryAmpA"),
-                    batteryPercent = obj.optNullableInt("batteryPercent"),
-                    inverterTempC = obj.optNullableDouble("inverterTempC"),
+                    batteryVoltageV = resolved12v ?: rawBattV,
+                    batteryAmpA = obj.optNullableDouble("batteryAmpA") ?: obj.optNullableDouble("system12vAmpA"),
+                    batteryPercent = obj.optNullableInt("batteryPercent") ?: obj.optNullableInt("system12vPercent"),
+                    inverterTempC = maxTemp,
                     todayYieldKwh = obj.optNullableDouble("todayYieldKwh"),
                     todaySavingsText = obj.optString("todaySavingsText", "").trim().ifBlank { null },
                     deviceName = obj.optString("deviceName", "").trim().ifBlank { null },
                     statusLabel = obj.optString("statusLabel", "").trim().ifBlank { null },
                     isOffline = obj.optBoolean("isOffline", false),
+                    system12vVoltageV = resolved12v,
+                    system12vAmpA = obj.optNullableDouble("system12vAmpA"),
+                    system12vTempC = t12,
+                    system12vPercent = obj.optNullableInt("system12vPercent"),
+                    system12vPowerW = obj.optNullableDouble("system12vPowerW"),
+                    system12vOffline = obj.optBoolean("system12vOffline", false),
+                    system24vVoltageV = resolved24v,
+                    system24vAmpA = obj.optNullableDouble("system24vAmpA"),
+                    system24vTempC = t24,
+                    system24vPercent = obj.optNullableInt("system24vPercent"),
+                    system24vPowerW = obj.optNullableDouble("system24vPowerW"),
+                    system24vOffline = obj.optBoolean("system24vOffline", false),
                     capturedAtMillis = System.currentTimeMillis(),
                 )
             }.getOrNull()
@@ -102,9 +152,9 @@ data class SolarAiAnalysisReport(
 }
 
 /**
- * 100% On-Device Offline Solar AI Analysis Engine (no API key or cloud account required).
- * Evaluates live WebView telemetry against Open-Meteo weather & user alert thresholds to produce
- * natural Vietnamese status assessments, smart load advice, and TTS voice reports.
+ * Dual-Voltage (12V + 24V) On-Device Solar AI Analysis Engine for VTSOLAR v3.1.
+ * Evaluates independent 12V ("HỆ CỎ 12V") and 24V ("HÒA LƯỚI") telemetry blocks against their
+ * dedicated protection thresholds so 12V and 24V alerts never cross-trigger.
  */
 object SolarAiEngine {
 
@@ -127,9 +177,8 @@ object SolarAiEngine {
                 "Thời tiết hiện tại ${it.temperatureCelsius}°C, ${it.description.lowercase(Locale.ROOT)}."
             } ?: "Đang cập nhật thông tin thời tiết khu vực."
 
-            val overview = "Trợ lý AI VTSOLAR đã sẵn sàng hoạt động hoàn toàn offline trên thiết bị. " +
-                "Hãy mở Trang chủ hoặc chi tiết thiết bị Mạnh Quân Solar để hệ thống tự động đọc công suất PV, " +
-                "điện áp bình lưu trữ và nhiệt độ biến tần mỗi 15 giây. $weatherSnippet"
+            val overview = "Trợ lý AI VTSOLAR đã sẵn sàng giám sát song song hệ 12V và hòa lưới 24V. " +
+                "Hãy mở Trang chủ Mạnh Quân Solar để hệ thống tự động đọc công suất PV, bình 12V, nguồn DC 24V và nhiệt độ biến tần mỗi 5 giây. $weatherSnippet"
 
             val recommendations = buildList {
                 if (weather != null) {
@@ -138,18 +187,22 @@ object SolarAiEngine {
                             if (isDaytime) {
                                 add("Trời đang ${weather.description.lowercase(Locale.ROOT)} (${weather.temperatureCelsius}°C) — điều kiện thuận lợi để khai thác tải lớn từ điện mặt trời.")
                             } else {
-                                add("Đang là buổi tối (${weather.temperatureCelsius}°C), nên ưu tiên dùng điện lưới hoặc tiết kiệm dung lượng bình lưu trữ.")
+                                add("Đang là buổi tối (${weather.temperatureCelsius}°C), nên ưu tiên tải nhẹ để bảo vệ dung lượng bình lưu trữ.")
                             }
                         }
                         SolarWeatherCondition.RAINY, SolarWeatherCondition.THUNDERSTORM -> {
-                            add("Khu vực đang có ${weather.description.lowercase(Locale.ROOT)} — hãy kiểm tra thiết bị chống sét lan truyền và giữ mức dự phòng pin lưu trữ.")
+                            add("Khu vực đang có ${weather.description.lowercase(Locale.ROOT)} — hãy kiểm tra thiết bị chống sét và giữ mức dự phòng cho cả bình 12V lẫn 24V.")
                         }
                         else -> {
                             add("Trời đang ${weather.description.lowercase(Locale.ROOT)} (${weather.temperatureCelsius}°C) — sản lượng PV có thể dao động nhẹ, nên phân bổ tải hợp lý.")
                         }
                     }
                 }
-                add("Ngưỡng bảo vệ đang bật: Pin thấp ≤ ${formatOneDecimal(settings.lowBatteryThresholdV.toDouble())}V, Biến tần nóng ≥ ${settings.highTempThresholdC}°C.")
+                add(
+                    "Ngưỡng bảo vệ đang bật: Hệ 12V < ${formatOneDecimal(settings.lowBattery12vThresholdV.toDouble())}V, " +
+                        "Hòa lưới 24V < ${formatOneDecimal(settings.lowBattery24vThresholdV.toDouble())}V, " +
+                        "Biến tần nóng ≥ ${settings.highTempThresholdC}°C.",
+                )
             }
 
             return SolarAiAnalysisReport(
@@ -158,7 +211,7 @@ object SolarAiEngine {
                 overviewSummary = overview,
                 loadRecommendations = recommendations,
                 activeAlerts = emptyList(),
-                spokenFullReport = "Trợ lý AI Vê Tê Sô La xin chào. Hiện chưa đọc được thông số từ trang thiết bị. $weatherSnippet Vui lòng mở màn hình trang chủ để tôi phân tích chi tiết.",
+                spokenFullReport = "Trợ lý AI Vê Tê Sô La xin chào. Hiện chưa đọc được thông số từ trang thiết bị. $weatherSnippet Vui lòng mở màn hình trang chủ để em phân tích chi tiết.",
                 analyzedAtMillis = nowMillis,
             )
         }
@@ -166,50 +219,94 @@ object SolarAiEngine {
         val alerts = mutableListOf<SolarSmartAlert>()
         val pvW = telemetry.pvPowerW
         val gridW = telemetry.gridPowerW
-        val battV = telemetry.batteryVoltageV
-        val battPct = telemetry.batteryPercent
-        val tempC = telemetry.inverterTempC
+        val v12 = telemetry.system12vVoltageV?.takeIf { it in 8.0..17.5 }
+        val v24 = telemetry.system24vVoltageV?.takeIf { it in 17.5..35.0 }
+        val t12 = telemetry.system12vTempC
+        val t24 = telemetry.system24vTempC
+        val peakTempC = telemetry.peakInverterTempC
         val yieldKwh = telemetry.todayYieldKwh
 
-        // 1. Offline / Disconnect check
-        if (telemetry.isOffline) {
+        // 1. Independent Offline / Disconnect checks
+        if (telemetry.system12vOffline || telemetry.system24vOffline || telemetry.isOffline) {
+            val offlineLabel = when {
+                telemetry.system12vOffline && telemetry.system24vOffline -> "Hệ 12V và Hòa lưới 24V"
+                telemetry.system12vOffline -> "Hệ 12V (HỆ CỎ 12V)"
+                telemetry.system24vOffline -> "Máy Hòa lưới 24V"
+                else -> telemetry.deviceName ?: "thiết bị điện mặt trời"
+            }
             alerts += SolarSmartAlert(
                 id = "alert_offline",
-                title = "Thiết bị mất kết nối (Ngoại tuyến)",
-                message = "Phát hiện thiết bị ${telemetry.deviceName ?: "điện mặt trời"} đang ở trạng thái ngoại tuyến. Kiểm tra Wi-Fi bộ logger và nguồn cấp biến tần.",
-                spokenMessage = "Cảnh báo khẩn cấp! Thiết bị điện mặt trời đang mất kết nối ngoại tuyến. Vui lòng kiểm tra Wi-Fi và nguồn biến tần.",
+                title = "Mất kết nối: $offlineLabel",
+                message = "Phát hiện $offlineLabel đang ở trạng thái ngoại tuyến. Kiểm tra Wi-Fi bộ logger và nguồn cấp thiết bị.",
+                spokenMessage = "Cảnh báo VTSOLAR: $offlineLabel đang mất kết nối ngoại tuyến. Vui lòng kiểm tra Wi-Fi và nguồn thiết bị.",
                 severity = SolarAlertSeverity.CRITICAL,
             )
         }
 
-        // 2. High Inverter Temperature check
-        if (tempC != null && tempC >= settings.highTempThresholdC) {
-            val isCriticalTemp = tempC >= settings.highTempThresholdC + 5
-            val tempStr = formatCleanNumber(tempC)
+        // 2. Independent 12V System Low Battery Check (HỆ CỎ 12V -> PIN LƯU TRỮ, default < 11.7V)
+        if (v12 != null && v12 < settings.lowBattery12vThresholdV.toDouble()) {
+            val isCritical12 = v12 <= settings.lowBattery12vThresholdV.toDouble() - 0.5
+            val voltStr = formatOneDecimal(v12)
+            val threshStr = formatOneDecimal(settings.lowBattery12vThresholdV.toDouble())
+            alerts += SolarSmartAlert(
+                id = "alert_low_battery_12v",
+                title = if (isCritical12) "Bình hệ 12V cạn sâu ($voltStr V)" else "Bình hệ 12V xuống thấp ($voltStr V)",
+                message = "Cảnh báo VTSOLAR: Bình lưu trữ hệ 12V đang xuống thấp, hiện còn ${voltStr}V (ngưỡng cài đặt ${threshStr}V). Hãy ngắt bớt tải để bảo vệ bình.",
+                spokenMessage = "Cảnh báo VTSOLAR: Bình lưu trữ hệ 12 vôn đang xuống thấp, hiện còn $voltStr vôn.",
+                severity = if (isCritical12) SolarAlertSeverity.CRITICAL else SolarAlertSeverity.WARNING,
+            )
+        }
+
+        // 3. Independent 24V Grid-Tie System Low Battery Check (HÒA LƯỚI -> ĐẦU VÀO DC, default < 24.0V)
+        if (v24 != null && v24 < settings.lowBattery24vThresholdV.toDouble()) {
+            val isCritical24 = v24 <= settings.lowBattery24vThresholdV.toDouble() - 0.8
+            val voltStr = formatOneDecimal(v24)
+            val threshStr = formatOneDecimal(settings.lowBattery24vThresholdV.toDouble())
+            alerts += SolarSmartAlert(
+                id = "alert_low_battery_24v",
+                title = if (isCritical24) "Pin hệ 24V hòa lưới yếu nghiêm trọng ($voltStr V)" else "Nguồn pin hệ 24V hòa lưới yếu ($voltStr V)",
+                message = "Cảnh báo VTSOLAR: Nguồn pin hệ 24V của máy hòa lưới đang yếu, hiện còn ${voltStr}V (ngưỡng cài đặt ${threshStr}V). Nên giảm công suất xả hòa lưới.",
+                spokenMessage = "Cảnh báo VTSOLAR: Nguồn pin hệ 24 vôn của máy hòa lưới đang yếu, hiện còn $voltStr vôn.",
+                severity = if (isCritical24) SolarAlertSeverity.CRITICAL else SolarAlertSeverity.WARNING,
+            )
+        }
+
+        // 4. Independent High Temperature Check for 12V & 24V Machines (default >= 55°C)
+        if (t12 != null && t12 >= settings.highTempThresholdC) {
+            val isCrit = t12 >= settings.highTempThresholdC + 5
+            val tempStr = formatCleanNumber(t12)
+            alerts += SolarSmartAlert(
+                id = "alert_high_temp_12v",
+                title = "Máy hệ 12V quá nhiệt ($tempStr°C)",
+                message = "Nhiệt độ máy Hệ 12V đo được $tempStr°C đã vượt ngưỡng ${settings.highTempThresholdC}°C. Hãy giảm tải và kiểm tra quạt tản nhiệt.",
+                spokenMessage = "Cảnh báo VTSOLAR: Máy sạc hệ 12 vôn đang nóng $tempStr độ C, vượt ngưỡng ${settings.highTempThresholdC} độ C.",
+                severity = if (isCrit) SolarAlertSeverity.CRITICAL else SolarAlertSeverity.WARNING,
+            )
+        }
+        if (t24 != null && t24 >= settings.highTempThresholdC) {
+            val isCrit = t24 >= settings.highTempThresholdC + 5
+            val tempStr = formatCleanNumber(t24)
+            alerts += SolarSmartAlert(
+                id = "alert_high_temp_24v",
+                title = "Máy Hòa lưới 24V quá nhiệt ($tempStr°C)",
+                message = "Nhiệt độ máy Hòa lưới 24V đo được $tempStr°C đã vượt ngưỡng ${settings.highTempThresholdC}°C. Hãy giảm công suất tải và kiểm tra tản nhiệt.",
+                spokenMessage = "Cảnh báo VTSOLAR: Biến tần hòa lưới 24 vôn đang nóng $tempStr độ C, vượt ngưỡng ${settings.highTempThresholdC} độ C.",
+                severity = if (isCrit) SolarAlertSeverity.CRITICAL else SolarAlertSeverity.WARNING,
+            )
+        }
+        if (t12 == null && t24 == null && peakTempC != null && peakTempC >= settings.highTempThresholdC) {
+            val isCrit = peakTempC >= settings.highTempThresholdC + 5
+            val tempStr = formatCleanNumber(peakTempC)
             alerts += SolarSmartAlert(
                 id = "alert_high_temp",
-                title = if (isCriticalTemp) "Biến tần quá nhiệt nghiêm trọng ($tempStr°C)" else "Biến tần nhiệt độ cao ($tempStr°C)",
-                message = "Nhiệt độ đo được $tempStr°C đã vượt ngưỡng cảnh báo ${settings.highTempThresholdC}°C. Hãy giảm tải tiêu thụ và kiểm tra quạt tản nhiệt.",
-                spokenMessage = "Cảnh báo nhiệt độ! Biến tần đang nóng $tempStr độ C, vượt ngưỡng ${settings.highTempThresholdC} độ C. Bạn nên giảm tải và kiểm tra quạt làm mát.",
-                severity = if (isCriticalTemp) SolarAlertSeverity.CRITICAL else SolarAlertSeverity.WARNING,
+                title = "Biến tần nhiệt độ cao ($tempStr°C)",
+                message = "Nhiệt độ biến tần đo được $tempStr°C đã vượt ngưỡng cảnh báo ${settings.highTempThresholdC}°C. Hãy giảm tải và kiểm tra quạt làm mát.",
+                spokenMessage = "Cảnh báo VTSOLAR: Biến tần đang nóng $tempStr độ C, vượt ngưỡng ${settings.highTempThresholdC} độ C.",
+                severity = if (isCrit) SolarAlertSeverity.CRITICAL else SolarAlertSeverity.WARNING,
             )
         }
 
-        // 3. Low Battery Voltage check (ignore 0V when viewing grid-tie inverter with no battery)
-        if (battV != null && battV > 3.0 && battV <= settings.lowBatteryThresholdV.toDouble()) {
-            val isCriticalBatt = battV <= settings.lowBatteryThresholdV.toDouble() - 0.5
-            val voltStr = formatOneDecimal(battV)
-            val threshStr = formatOneDecimal(settings.lowBatteryThresholdV.toDouble())
-            alerts += SolarSmartAlert(
-                id = "alert_low_battery",
-                title = if (isCriticalBatt) "Pin lưu trữ cạn sâu ($voltStr V)" else "Pin lưu trữ dưới ngưỡng an toàn ($voltStr V)",
-                message = "Điện áp bình hiện còn $voltStr V (ngưỡng cài đặt $threshStr V). Nên tắt bớt tải không cần thiết để bảo vệ tuổi thọ bình.",
-                spokenMessage = "Cảnh báo pin yếu! Điện áp bình lưu trữ đang giảm xuống $voltStr vôn, thấp hơn ngưỡng an toàn $threshStr vôn. Hãy ngắt bớt tải để bảo vệ bình.",
-                severity = if (isCriticalBatt) SolarAlertSeverity.CRITICAL else SolarAlertSeverity.WARNING,
-            )
-        }
-
-        // 4. Sunny Weather vs Abnormally Low PV Output check
+        // 5. Sunny Weather vs Abnormally Low PV Output check
         val isSunnyWeather = weather != null &&
             (weather.condition == SolarWeatherCondition.CLEAR_SUNNY || weather.condition == SolarWeatherCondition.PARTLY_CLOUDY)
         if (!telemetry.isOffline && isPeakSunWindow && isSunnyWeather && pvW != null && pvW < 20.0) {
@@ -217,8 +314,8 @@ object SolarAiEngine {
             alerts += SolarSmartAlert(
                 id = "alert_low_pv_sunny",
                 title = "Nắng tốt nhưng thu PV thấp bất thường ($pvStr W)",
-                message = "Thời tiết hiện đang ${weather?.description?.lowercase(Locale.ROOT)} (${weather?.temperatureCelsius}°C) vào khung giờ nắng cao điểm, nhưng công suất thu PV chỉ đạt $pvStr W. Hãy kiểm tra cầu dao DC, giắc MC4 hoặc bóng che tấm pin.",
-                spokenMessage = "Lưu ý bất thường! Trời đang nắng đẹp nhưng công suất thu điện mặt trời chỉ đạt $pvStr oát. Bạn nên kiểm tra cầu dao pin mặt trời hoặc bóng che trên mái.",
+                message = "Thời tiết đang ${weather?.description?.lowercase(Locale.ROOT)} (${weather?.temperatureCelsius}°C) vào giờ nắng cao điểm, nhưng công suất thu PV chỉ đạt $pvStr W. Hãy kiểm tra cầu dao DC, giắc MC4 hoặc bóng che tấm pin.",
+                spokenMessage = "Lưu ý bất thường: Trời đang nắng đẹp nhưng công suất thu pin mặt trời chỉ đạt $pvStr oát. Bạn nên kiểm tra cầu dao hoặc bóng che tấm pin.",
                 severity = SolarAlertSeverity.WARNING,
             )
         }
@@ -232,10 +329,10 @@ object SolarAiEngine {
         val headline = when (overallSeverity) {
             SolarAlertSeverity.CRITICAL -> "Phát hiện ${alerts.size} cảnh báo cần xử lý ngay"
             SolarAlertSeverity.WARNING -> "Hệ thống có ${alerts.size} điểm cần lưu ý"
-            SolarAlertSeverity.NORMAL -> "Hệ thống điện mặt trời vận hành ổn định"
+            SolarAlertSeverity.NORMAL -> "Cả hai hệ 12V & 24V vận hành ổn định"
         }
 
-        // Build natural Vietnamese overview summary
+        // Natural Vietnamese overview separating 12V & 24V readings
         val overviewParts = mutableListOf<String>()
         if (pvW != null || gridW != null) {
             val powerSegment = buildString {
@@ -246,41 +343,47 @@ object SolarAiEngine {
             }
             overviewParts += powerSegment
         }
-        if (battV != null && battV > 3.0) {
-            val battState = classifyBatteryState(battV, settings.lowBatteryThresholdV)
-            val pctPart = if (battPct != null && battPct in 1..100) " ($battPct%)" else ""
-            overviewParts += "Bình lưu trữ ở mức ${formatOneDecimal(battV)}V$pctPart — $battState."
+        if (v12 != null) {
+            val state12 = classifyVoltageState(v12, settings.lowBattery12vThresholdV, 12.6, 13.4)
+            val temp12Part = t12?.let { ", máy ${formatCleanNumber(it)}°C" } ?: ""
+            overviewParts += "Hệ 12V: bình lưu trữ ${formatOneDecimal(v12)}V$temp12Part ($state12)."
         }
-        if (tempC != null) {
-            val tempState = when {
-                tempC >= settings.highTempThresholdC -> "đang nóng vượt ngưỡng"
-                tempC >= settings.highTempThresholdC - 6 -> "hơi ấm, cần theo dõi"
-                else -> "mát mẻ ổn định"
-            }
-            overviewParts += "Nhiệt độ biến tần ${formatCleanNumber(tempC)}°C ($tempState)."
+        if (v24 != null) {
+            val state24 = classifyVoltageState(v24, settings.lowBattery24vThresholdV, 25.2, 26.8)
+            val temp24Part = t24?.let { ", máy ${formatCleanNumber(it)}°C" } ?: ""
+            overviewParts += "Hòa lưới 24V: đầu vào DC ${formatOneDecimal(v24)}V$temp24Part ($state24)."
+        }
+        if (v12 == null && v24 == null && peakTempC != null) {
+            overviewParts += "Nhiệt độ biến tần ${formatCleanNumber(peakTempC)}°C."
         }
         if (yieldKwh != null) {
-            val savingsPart = telemetry.todaySavingsText?.let { " (tiết kiệm khoảng $it)" } ?: ""
-            overviewParts += "Sản lượng tích lũy hôm nay đạt ${formatTwoDecimals(yieldKwh)} kWh$savingsPart."
+            val savingsPart = telemetry.todaySavingsText?.let { " (tiết kiệm $it)" } ?: ""
+            overviewParts += "Sản lượng hôm nay đạt ${formatTwoDecimals(yieldKwh)} kWh$savingsPart."
         }
         if (weather != null) {
-            overviewParts += "Đối chiếu thời tiết Open-Meteo: ${weather.temperatureCelsius}°C, ${weather.description.lowercase(Locale.ROOT)}."
+            overviewParts += "Thời tiết hiện tại ${weather.temperatureCelsius}°C, ${weather.description.lowercase(Locale.ROOT)}."
         }
 
-        // Build smart load recommendations
         val recommendations = buildLoadRecommendations(
             telemetry = telemetry,
             weather = weather,
             settings = settings,
             isDaytime = isDaytime,
             isPeakSunWindow = isPeakSunWindow,
+            v12 = v12,
+            v24 = v24,
+            peakTempC = peakTempC,
             alerts = alerts,
         )
 
-        // Build natural Vietnamese speech script for TextToSpeech
         val spoken = buildSpokenReport(
             telemetry = telemetry,
             weather = weather,
+            v12 = v12,
+            v24 = v24,
+            t12 = t12,
+            t24 = t24,
+            peakTempC = peakTempC,
             overallSeverity = overallSeverity,
             alerts = alerts,
             primaryRecommendation = recommendations.firstOrNull(),
@@ -297,18 +400,16 @@ object SolarAiEngine {
         )
     }
 
-    private fun classifyBatteryState(voltage: Double, lowThresholdV: Float): String {
-        val nominalScale = when {
-            lowThresholdV >= 40f -> 4.0
-            lowThresholdV >= 20f -> 2.0
-            else -> 1.0
-        }
-        val highFullV = 13.4 * nominalScale
-        val healthyV = 12.6 * nominalScale
+    private fun classifyVoltageState(
+        voltage: Double,
+        lowThresholdV: Float,
+        healthyV: Double,
+        fullV: Double,
+    ): String {
         return when {
-            voltage <= lowThresholdV -> "điện áp thấp dưới ngưỡng an toàn"
-            voltage >= highFullV -> "đang sạc đầy rất tốt"
-            voltage >= healthyV -> "trạng thái khỏe mạnh"
+            voltage < lowThresholdV -> "dưới ngưỡng bảo vệ"
+            voltage >= fullV -> "đang sạc đầy rất tốt"
+            voltage >= healthyV -> "khỏe mạnh"
             else -> "mức trung bình, đang xả nhẹ"
         }
     }
@@ -319,45 +420,47 @@ object SolarAiEngine {
         settings: SolarAlertSettings,
         isDaytime: Boolean,
         isPeakSunWindow: Boolean,
+        v12: Double?,
+        v24: Double?,
+        peakTempC: Double?,
         alerts: List<SolarSmartAlert>,
     ): List<String> {
         val tips = mutableListOf<String>()
         val pvW = telemetry.pvPowerW ?: 0.0
         val gridW = telemetry.gridPowerW ?: 0.0
         val totalSolarW = maxOf(pvW, gridW)
-        val battV = telemetry.batteryVoltageV
-        val tempC = telemetry.inverterTempC
 
-        val nominalScale = when {
-            settings.lowBatteryThresholdV >= 40f -> 4.0
-            settings.lowBatteryThresholdV >= 20f -> 2.0
-            else -> 1.0
-        }
-        val isBatteryHigh = battV != null && battV >= 13.3 * nominalScale
-        val isBatteryLow = battV != null && battV > 3.0 && battV <= settings.lowBatteryThresholdV + 0.3
+        val is12vLow = v12 != null && v12 < settings.lowBattery12vThresholdV + 0.25
+        val is24vLow = v24 != null && v24 < settings.lowBattery24vThresholdV + 0.4
 
-        if (telemetry.isOffline) {
-            tips += "Kiểm tra lại kết nối Wi-Fi bộ thu phát dữ liệu và trạng thái nguồn AC/DC của biến tần trước khi đóng tải mới."
+        if (telemetry.system12vOffline || telemetry.system24vOffline || telemetry.isOffline) {
+            tips += "Kiểm tra lại kết nối Wi-Fi bộ logger và nguồn AC/DC của thiết bị ngoại tuyến trước khi đóng tải mới."
         }
-        if (tempC != null && tempC >= settings.highTempThresholdC - 5) {
-            tips += "Biến tần đang ấm (${formatCleanNumber(tempC)}°C): hạn chế chạy đồng thời các thiết bị công suất lớn và đảm bảo khe tản nhiệt thông thoáng."
+        if (peakTempC != null && peakTempC >= settings.highTempThresholdC - 5) {
+            tips += "Biến tần đang ấm (${formatCleanNumber(peakTempC)}°C): hạn chế chạy đồng thời thiết bị công suất lớn và đảm bảo khe tản nhiệt thông thoáng."
         }
-        if (isBatteryLow) {
-            tips += "Bình lưu trữ đang xuống thấp (${formatOneDecimal(battV!!)}V): hãy tắt bớt tải không thiết yếu (điều hòa, ấm siêu tốc, bơm nước) để tránh xả sâu."
-        } else if (isDaytime && (totalSolarW >= 250.0 || isBatteryHigh) &&
-            (weather == null || weather.condition == SolarWeatherCondition.CLEAR_SUNNY || weather.condition == SolarWeatherCondition.PARTLY_CLOUDY)
-        ) {
-            tips += "Nguồn nắng & năng lượng đang rất dồi dào (${formatCleanNumber(totalSolarW)}W): thời điểm lý tưởng để bật thêm tải hữu ích như máy giặt, bơm nước hoặc bình nóng lạnh."
-        } else if (!isDaytime) {
-            tips += "Hiện đang là ban đêm (thu PV bằng 0): nên ưu tiên chạy tải nhẹ để giữ dung lượng bình lưu trữ dự phòng cho tới sáng mai."
-        } else if (weather != null && (weather.condition == SolarWeatherCondition.CLOUDY || weather.condition == SolarWeatherCondition.RAINY || weather.condition == SolarWeatherCondition.THUNDERSTORM)) {
-            tips += "Trời đang ${weather.description.lowercase(Locale.ROOT)}: công suất mặt trời giảm tự nhiên, nên cân đối sử dụng các thiết bị vừa và nhỏ."
-        } else if (isPeakSunWindow && totalSolarW in 20.0..249.0) {
-            tips += "Hệ thống đang thu ổn định ở mức trung bình (${formatCleanNumber(totalSolarW)}W): phù hợp nuôi quạt, đèn, TV, tủ lạnh và các thiết bị gia dụng cơ bản."
+        if (is12vLow) {
+            tips += "Bình hệ 12V đang thấp (${formatOneDecimal(v12!!)}V): giảm bớt tải 12V để tránh xả sâu làm chai bình."
+        }
+        if (is24vLow) {
+            tips += "Nguồn DC hệ 24V hòa lưới đang xuống thấp (${formatOneDecimal(v24!!)}V): nên hạ công suất bám tải hoặc chờ nắng để sạc hồi phục."
+        }
+        if (!is12vLow && !is24vLow) {
+            if (isDaytime && totalSolarW >= 250.0 &&
+                (weather == null || weather.condition == SolarWeatherCondition.CLEAR_SUNNY || weather.condition == SolarWeatherCondition.PARTLY_CLOUDY)
+            ) {
+                tips += "Nguồn nắng và công suất phát đang dồi dào (${formatCleanNumber(totalSolarW)}W): thời điểm lý tưởng chạy thêm máy giặt, bơm nước hoặc bình nóng lạnh."
+            } else if (!isDaytime) {
+                tips += "Đang là buổi tối (thu PV bằng 0W): nên ưu tiên tải gia dụng nhẹ để giữ dung lượng bình 12V và 24V ổn định tới sáng."
+            } else if (weather != null && (weather.condition == SolarWeatherCondition.CLOUDY || weather.condition == SolarWeatherCondition.RAINY || weather.condition == SolarWeatherCondition.THUNDERSTORM)) {
+                tips += "Trời đang ${weather.description.lowercase(Locale.ROOT)}: công suất mặt trời giảm tự nhiên, nên cân đối dùng thiết bị vừa và nhỏ."
+            } else if (isPeakSunWindow && totalSolarW in 20.0..249.0) {
+                tips += "Hệ thống thu ổn định ở mức trung bình (${formatCleanNumber(totalSolarW)}W): phù hợp nuôi quạt, đèn, TV và tủ lạnh."
+            }
         }
 
         if (alerts.none { it.id == "alert_low_pv_sunny" } && tips.isEmpty()) {
-            tips += "Các thông số vận hành cân bằng — tiếp tục duy trì chế độ sử dụng tải hiện tại."
+            tips += "Các thông số hệ 12V và 24V đang cân bằng — tiếp tục duy trì chế độ sử dụng tải hiện tại."
         }
         return tips
     }
@@ -365,40 +468,47 @@ object SolarAiEngine {
     private fun buildSpokenReport(
         telemetry: SolarTelemetrySnapshot,
         weather: SolarWeatherInfo?,
+        v12: Double?,
+        v24: Double?,
+        t12: Double?,
+        t24: Double?,
+        peakTempC: Double?,
         overallSeverity: SolarAlertSeverity,
         alerts: List<SolarSmartAlert>,
         primaryRecommendation: String?,
     ): String {
         return buildString {
-            append("Báo cáo trợ lý AI Vê Tê Sô La. ")
+            append("Báo cáo trợ lý AI VTSOLAR. ")
             when (overallSeverity) {
                 SolarAlertSeverity.CRITICAL -> append("Chú ý! Hệ thống đang có cảnh báo quan trọng. ")
                 SolarAlertSeverity.WARNING -> append("Hệ thống có điểm cần lưu ý. ")
-                SolarAlertSeverity.NORMAL -> append("Hệ thống điện mặt trời đang hoạt động ổn định. ")
+                SolarAlertSeverity.NORMAL -> append("Cả hai hệ thống điện mặt trời 12 vôn và hòa lưới 24 vôn đang hoạt động ổn định. ")
             }
-            if (alerts.isNotEmpty()) {
-                alerts.forEach { alert ->
-                    append(alert.spokenMessage)
-                    append(" ")
-                }
+            alerts.forEach { alert ->
+                append(alert.spokenMessage)
+                append(" ")
             }
             telemetry.pvPowerW?.let {
-                append("Công suất thu pin mặt trời hiện tại là ${formatCleanNumber(it)} oát. ")
+                append("Công suất thu PV hiện đạt ${formatCleanNumber(it)} W. ")
             }
             telemetry.gridPowerW?.let {
-                append("Công suất hòa lưới là ${formatCleanNumber(it)} oát. ")
+                append("Công suất hòa lưới là ${formatCleanNumber(it)} W. ")
             }
-            telemetry.batteryVoltageV?.takeIf { it > 3.0 }?.let {
-                append("Điện áp bình lưu trữ là ${formatOneDecimal(it)} vôn. ")
+            if (v12 != null) {
+                append("Bình lưu trữ hệ 12 vôn đạt ${formatOneDecimal(v12)} V")
+                if (t12 != null) append(", nhiệt độ máy ${formatCleanNumber(t12)}°C")
+                append(". ")
             }
-            telemetry.inverterTempC?.let {
-                append("Nhiệt độ biến tần là ${formatCleanNumber(it)} độ C. ")
+            if (v24 != null) {
+                append("Nguồn DC hệ 24 vôn hòa lưới đạt ${formatOneDecimal(v24)} V")
+                if (t24 != null) append(", nhiệt độ máy ${formatCleanNumber(t24)}°C")
+                append(". ")
             }
-            telemetry.todayYieldKwh?.let {
-                append("Sản lượng hôm nay đạt ${formatTwoDecimals(it)} ký điện. ")
+            if (t12 == null && t24 == null && peakTempC != null) {
+                append("Nhiệt độ biến tần là ${formatCleanNumber(peakTempC)}°C. ")
             }
             weather?.let {
-                append("Thời tiết bên ngoài ${it.temperatureCelsius} độ C, ${it.description.lowercase(Locale.ROOT)}. ")
+                append("Thời tiết bên ngoài ${it.temperatureCelsius}°C, ${it.description.lowercase(Locale.ROOT)}. ")
             }
             if (!primaryRecommendation.isNullOrBlank()) {
                 append("Gợi ý: $primaryRecommendation")

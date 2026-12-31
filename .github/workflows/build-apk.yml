@@ -51,7 +51,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Base APK (Auto versionCode & versionName = 3.0.run_number)
+      - name: Build Base APK (Auto versionCode & versionName = 3.1.run_number)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleDebug --no-daemon
@@ -150,7 +150,7 @@ jobs:
           WORK_APK="${RUNNER_TEMP}/vtsolar-unsigned.apk"
           ALIGNED_APK="${RUNNER_TEMP}/vtsolar-aligned.apk"
           OUT_DIR="app/build/outputs/apk/signed"
-          FINAL_APK="${OUT_DIR}/VTSOLAR-v3.0.${{ github.run_number }}.apk"
+          FINAL_APK="${OUT_DIR}/VTSOLAR-v3.1.${{ github.run_number }}.apk"
 
           mkdir -p "$OUT_DIR"
           cp "$APK_SOURCE" "$WORK_APK"
@@ -186,28 +186,32 @@ jobs:
       - name: Upload VTSOLAR APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTSOLAR-APK-v3.0.${{ github.run_number }}
-          path: app/build/outputs/apk/signed/VTSOLAR-v3.0.${{ github.run_number }}.apk
+          name: VTSOLAR-APK-v3.1.${{ github.run_number }}
+          path: app/build/outputs/apk/signed/VTSOLAR-v3.1.${{ github.run_number }}.apk
           retention-days: 30
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.${{ github.run_number }}
-          name: VTSOLAR v3.0.${{ github.run_number }}
+          tag_name: v3.1.${{ github.run_number }}
+          name: VTSOLAR v3.1.${{ github.run_number }}
           body: |
-            Bản phát hành tự động **VTSOLAR v3.0.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
-            - **Sửa triệt để lỗi chưa đọc được thông số (`-- W`, `--°C`):**
-              + Quét trực tiếp văn bản trang web (`document.body.innerText`) bằng Regular Expression chính xác 100% cho `THU PV`, `HÒA LƯỚI`, `PIN LƯU TRỮ` (`Volt`, `Amp`, `%`), nhiệt độ biến tần (`°C`) và sản lượng (`kWh`).
-              + Tự động kích hoạt `evaluateJavascript` tức thì ngay lúc bấm nút `✦ AI`, khi bấm làm mới 🔄 và quét định kỳ mỗi 5 giây.
-            - **Nâng cấp Trợ lý AI Online thông minh & Khung chat hỏi đáp (Miễn phí, KHÔNG cần API Key):**
-              + Kết nối trực tiếp cổng **Pollinations AI** (`https://text.pollinations.ai/`) đóng vai nữ trợ lý kỹ thuật điện mặt trời nói chuyện tự nhiên bằng tiếng Việt, kèm bộ phân tích offline dự phòng khi mất mạng.
-              + Tích hợp ô hỏi đáp nhanh & gợi ý 1 chạm ngay trong hộp thoại Trợ lý AI, đồng thời sửa triệt để lỗi cắt chữ tiêu đề (`Trợ lý AI VTSOLAR`) và nút `Đọc báo cáo`.
-            - **Giọng đọc nữ Tiếng Việt tự nhiên như người thật:**
-              + Ưu tiên giọng nữ trực tuyến chất lượng cao của Google (`vi-VN` network/neural), tinh chỉnh `speechRate = 0.96f`, `pitch = 1.08f` và tự động chuẩn hóa đơn vị (`W` → `oát`, `°C` → `độ C`, `V` → `vôn`, `kWh` → `ký điện`, dấu thập phân → `phẩy`).
-            - **Giữ nguyên toàn bộ tính năng ổn định:** Nút `✦ AI` cạnh vòng tròn `VT`, kiểm tra cập nhật không lỗi 403, chạm đổi Dương lịch ⇄ Âm lịch trên thanh Header, dự báo thời tiết 10 ngày kèm bức xạ nắng (`MJ/m²`), 4 chủ đề giao diện, icon biến tần SVG đồng bộ, nút Cài đặt nổi kéo thả tự do, tải OTA qua `MediaStore.Downloads` và lưu đăng nhập vĩnh viễn.
+            Bản phát hành tự động **VTSOLAR v3.1.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
+            - **Dọn gọn Menu Cài đặt chính & Sửa lỗi cắt chữ Chủ đề giao diện:**
+              + Xóa bỏ toàn bộ khối *"Cảnh báo AI thông minh"* khỏi bảng Menu Cài đặt nổi để menu gọn gàng, chỉ giữ lại các tiện ích lõi của ứng dụng.
+              + Rút gọn nhãn lưới 2x2 Chủ đề giao diện thành **`Xám sáng`**, **`Xám tro 3D`**, **`Xanh băng`**, **`Web gốc`** với `maxLines = 1` và tự co cỡ chữ, hiển thị trọn vẹn tuyệt đối không bị cắt `...`.
+            - **Gom toàn bộ Cài đặt ngưỡng bảo vệ AI vào trong Hộp thoại Trợ lý AI (nút `✦ AI`):**
+              + Thêm thẻ thu gọn **"⚙️ Cài đặt ngưỡng bảo vệ AI"** ngay bên trong hộp thoại Trợ lý AI, hỗ trợ tùy chỉnh độc lập và lưu vĩnh viễn vào `SharedPreferences`:
+                * **Ngưỡng pin yếu Hệ 12V (`HỆ CỎ 12V`):** mặc định **`11.7V`**, nút `-` / `+` tăng giảm từng `0.1V`.
+                * **Ngưỡng pin yếu Hệ 24V (`HÒA LƯỚI`):** mặc định **`24.0V`**, nút `-` / `+` tăng giảm từng `0.1V`.
+                * **Ngưỡng biến tần quá nhiệt:** mặc định **`55°C`**, nút `-` / `+` tăng giảm từng `1°C`.
+                * **Công tắc bật/tắt Giọng nói cảnh báo Tiếng Việt**.
+            - **Cơ chế quét & cảnh báo độc lập cho hệ thống song song 12V & 24V:**
+              + Tự động tách riêng dữ liệu khối **`HỆ CỎ 12V`** (`PIN LƯU TRỮ`, `8.0V–17.5V`) và khối **`HÒA LƯỚI`** (`ĐẦU VÀO DC`, `17.5V–35.0V`) cùng nhiệt độ từng máy, ngăn chặn hoàn toàn tình trạng báo nhầm chéo giữa hai hệ điện áp.
+              + Đọc cảnh báo giọng nữ Tiếng Việt rõ ràng đúng từng hệ khi tụt áp hoặc quá nhiệt.
+            - **Giữ nguyên toàn bộ tính năng ổn định:** Trợ lý AI Online (Pollinations AI miễn phí, không cần API Key) kèm chat hỏi đáp & phân tích offline dự phòng, giọng đọc nữ Google Tiếng Việt tự nhiên, kiểm tra cập nhật không lỗi 403, chạm đổi Dương lịch ⇄ Âm lịch trên thanh Header, dự báo thời tiết 10 ngày kèm bức xạ nắng (`MJ/m²`), 4 chủ đề giao diện, icon biến tần SVG đồng bộ, nút Cài đặt nổi kéo thả tự do, tải OTA qua `MediaStore.Downloads` và lưu đăng nhập vĩnh viễn.
           files: |
-            app/build/outputs/apk/signed/VTSOLAR-v3.0.${{ github.run_number }}.apk
+            app/build/outputs/apk/signed/VTSOLAR-v3.1.${{ github.run_number }}.apk
           draft: false
           prerelease: false
           make_latest: true

@@ -31,15 +31,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LightMode
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -81,7 +78,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
-import com.example.ai.SolarAlertSettings
 import com.example.ui.theme.AshGrayAccentAmber
 import com.example.ui.theme.AshGrayAccentEmerald
 import com.example.ui.theme.AshGrayShadowDark
@@ -106,7 +102,6 @@ import com.example.ui.theme.SolarThemeMode
 import com.example.ui.theme.glassNeumorphicBrush
 import com.example.ui.theme.solarThemeInsetSurface
 import com.example.ui.theme.solarThemeSurface
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val FAB_PREFS_NAME = "vtsolar_floating_fab_prefs"
@@ -119,7 +114,6 @@ fun QuickControlOverlay(
     isExpanded: Boolean,
     keepScreenOn: Boolean,
     showInfoHeaderBar: Boolean,
-    alertSettings: SolarAlertSettings,
     themeMode: SolarThemeMode,
     isCheckingUpdate: Boolean,
     onToggleMenu: () -> Unit,
@@ -128,9 +122,6 @@ fun QuickControlOverlay(
     onGoHome: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
     onToggleShowInfoHeaderBar: () -> Unit,
-    onSelectLowBatteryThreshold: (Float) -> Unit,
-    onAdjustHighTempThreshold: (Int) -> Unit,
-    onToggleVoiceAlerts: () -> Unit,
     onSelectThemeMode: (SolarThemeMode) -> Unit,
     onCaptureAndShare: () -> Unit,
     onCheckUpdate: () -> Unit,
@@ -256,7 +247,6 @@ fun QuickControlOverlay(
             QuickMenuCard(
                 keepScreenOn = keepScreenOn,
                 showInfoHeaderBar = showInfoHeaderBar,
-                alertSettings = alertSettings,
                 themeMode = themeMode,
                 isCheckingUpdate = isCheckingUpdate,
                 onClose = onCloseMenu,
@@ -270,9 +260,6 @@ fun QuickControlOverlay(
                 },
                 onToggleKeepScreenOn = onToggleKeepScreenOn,
                 onToggleShowInfoHeaderBar = onToggleShowInfoHeaderBar,
-                onSelectLowBatteryThreshold = onSelectLowBatteryThreshold,
-                onAdjustHighTempThreshold = onAdjustHighTempThreshold,
-                onToggleVoiceAlerts = onToggleVoiceAlerts,
                 onSelectThemeMode = onSelectThemeMode,
                 onCaptureAndShare = onCaptureAndShare,
                 onCheckUpdate = onCheckUpdate,
@@ -384,7 +371,6 @@ fun QuickControlOverlay(
 private fun QuickMenuCard(
     keepScreenOn: Boolean,
     showInfoHeaderBar: Boolean,
-    alertSettings: SolarAlertSettings,
     themeMode: SolarThemeMode,
     isCheckingUpdate: Boolean,
     onClose: () -> Unit,
@@ -392,9 +378,6 @@ private fun QuickMenuCard(
     onGoHome: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
     onToggleShowInfoHeaderBar: () -> Unit,
-    onSelectLowBatteryThreshold: (Float) -> Unit,
-    onAdjustHighTempThreshold: (Int) -> Unit,
-    onToggleVoiceAlerts: () -> Unit,
     onSelectThemeMode: (SolarThemeMode) -> Unit,
     onCaptureAndShare: () -> Unit,
     onCheckUpdate: () -> Unit,
@@ -537,16 +520,7 @@ private fun QuickMenuCard(
             onToggle = onToggleShowInfoHeaderBar,
         )
 
-        // 5. Cảnh báo AI thông minh (Ngưỡng pin yếu, nhiệt độ biến tần, giọng nói tiếng Việt)
-        QuickMenuAiAlertSection(
-            alertSettings = alertSettings,
-            themeMode = themeMode,
-            onSelectLowBatteryThreshold = onSelectLowBatteryThreshold,
-            onAdjustHighTempThreshold = onAdjustHighTempThreshold,
-            onToggleVoiceAlerts = onToggleVoiceAlerts,
-        )
-
-        // 6. 2x2 Theme Selector Grid (Xám sáng nổi | Xám tro 3D / Xanh băng 3D | Web gốc)
+        // 5. 2x2 Theme Selector Grid (Xám sáng | Xám tro 3D / Xanh băng | Web gốc)
         QuickMenuThemeSelector(
             selectedMode = themeMode,
             onSelectMode = onSelectThemeMode,
@@ -731,10 +705,11 @@ private fun QuickMenuThemeSelector(
                                 .padding(horizontal = 6.dp, vertical = 6.dp)
                                 .testTag("theme_option_${mode.storageKey}"),
                         ) {
+                            var chipFontSize by remember(label) { mutableStateOf(12.sp) }
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 12.sp,
+                                    fontSize = chipFontSize,
                                     lineHeight = 15.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
                                     letterSpacing = 0.sp,
@@ -749,7 +724,13 @@ private fun QuickMenuThemeSelector(
                                 },
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false,
+                                overflow = TextOverflow.Clip,
+                                onTextLayout = { layoutResult ->
+                                    if (layoutResult.hasVisualOverflow && chipFontSize > 9.5.sp) {
+                                        chipFontSize = (chipFontSize.value - 0.5f).coerceAtLeast(9.5f).sp
+                                    }
+                                },
                             )
                         }
                     }
@@ -997,213 +978,5 @@ private fun QuickMenuHeaderSwitchRow(
             ),
             modifier = Modifier.testTag("switch_info_header_bar"),
         )
-    }
-}
-
-@Composable
-private fun QuickMenuAiAlertSection(
-    alertSettings: SolarAlertSettings,
-    themeMode: SolarThemeMode,
-    onSelectLowBatteryThreshold: (Float) -> Unit,
-    onAdjustHighTempThreshold: (Int) -> Unit,
-    onToggleVoiceAlerts: () -> Unit,
-) {
-    val accentColor = when {
-        themeMode.isIceGlass -> IceSkyAccentOcean
-        themeMode.isLightNeu -> LightNeuAccentOrange
-        else -> AshGrayAccentAmber
-    }
-    val primaryText = when {
-        themeMode.isIceGlass -> IceSkyTextPrimary
-        themeMode.isLightNeu -> LightNeuTextPrimary
-        else -> AshGrayTextPrimary
-    }
-    val secondaryText = when {
-        themeMode.isIceGlass -> IceSkyTextSecondary
-        themeMode.isLightNeu -> LightNeuTextSecondary
-        else -> AshGrayTextSecondary
-    }
-    val batteryPresets = listOf(11.5f to "11.5V", 24.5f to "24.5V", 48.5f to "48.5V")
-
-    Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .solarThemeSurface(
-                themeMode = themeMode,
-                cornerRadius = 16.dp,
-                shadowOffset = 5.dp,
-                shadowBlur = 10.dp,
-            )
-            .padding(horizontal = 10.dp, vertical = 10.dp)
-            .testTag("quick_action_ai_alert_settings"),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.NotificationsActive,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(18.dp),
-            )
-            Text(
-                text = stringResource(R.string.ai_settings_title),
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = primaryText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        // Low Battery Voltage Threshold Presets (11.5V / 24.5V / 48.5V)
-        Text(
-            text = stringResource(R.string.ai_settings_low_battery_label),
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
-            color = secondaryText,
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            batteryPresets.forEach { (volts, label) ->
-                val isSelected = abs(alertSettings.lowBatteryThresholdV - volts) < 0.05f
-                val chipSurface = if (isSelected) {
-                    Modifier.solarThemeInsetSurface(
-                        themeMode = themeMode,
-                        cornerRadius = 12.dp,
-                        shadowOffset = 3.dp,
-                        shadowBlur = 6.dp,
-                        isActive = true,
-                    )
-                } else {
-                    Modifier.solarThemeSurface(
-                        themeMode = themeMode,
-                        cornerRadius = 12.dp,
-                        shadowOffset = 3.dp,
-                        shadowBlur = 6.dp,
-                    )
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .then(chipSurface)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = accentColor),
-                            role = Role.RadioButton,
-                            onClick = { onSelectLowBatteryThreshold(volts) },
-                        )
-                        .padding(horizontal = 4.dp)
-                        .testTag("ai_battery_preset_$label"),
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = if (isSelected) accentColor else primaryText,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-
-        // High Inverter Temperature Threshold Stepper (45°C .. 75°C)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = stringResource(R.string.ai_settings_high_temp_label),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                ),
-                color = secondaryText,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(
-                onClick = { onAdjustHighTempThreshold(alertSettings.highTempThresholdC - 5) },
-                modifier = Modifier.testTag("ai_temp_decrease_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Remove,
-                    contentDescription = stringResource(R.string.cd_decrease_temp_threshold),
-                    tint = primaryText,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-            Text(
-                text = "${alertSettings.highTempThresholdC}°C",
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = 13.5.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontFeatureSettings = "tnum",
-                ),
-                color = accentColor,
-                modifier = Modifier.testTag("ai_temp_threshold_value"),
-            )
-            IconButton(
-                onClick = { onAdjustHighTempThreshold(alertSettings.highTempThresholdC + 5) },
-                modifier = Modifier.testTag("ai_temp_increase_button"),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.cd_increase_temp_threshold),
-                    tint = primaryText,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-
-        // Vietnamese Voice Alerts Toggle Switch
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = ripple(color = accentColor),
-                    role = Role.Switch,
-                    onClick = onToggleVoiceAlerts,
-                )
-                .testTag("quick_action_toggle_ai_voice"),
-        ) {
-            Text(
-                text = stringResource(R.string.ai_settings_voice_alerts),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 12.sp,
-                    fontWeight = if (alertSettings.voiceAlertsEnabled) FontWeight.Bold else FontWeight.SemiBold,
-                ),
-                color = if (alertSettings.voiceAlertsEnabled) primaryText else secondaryText,
-                modifier = Modifier.weight(1f),
-            )
-            Switch(
-                checked = alertSettings.voiceAlertsEnabled,
-                onCheckedChange = { onToggleVoiceAlerts() },
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.White,
-                    checkedTrackColor = accentColor,
-                    uncheckedThumbColor = secondaryText,
-                    uncheckedTrackColor = when {
-                        themeMode.isIceGlass -> IceSkyBgMid
-                        themeMode.isLightNeu -> LightNeuShadow.copy(alpha = 0.65f)
-                        else -> AshGrayShadowDark
-                    },
-                    uncheckedBorderColor = Color.Transparent,
-                ),
-                modifier = Modifier.testTag("switch_ai_voice_alerts"),
-            )
-        }
     }
 }

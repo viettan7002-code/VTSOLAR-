@@ -428,17 +428,34 @@ class MonitorViewModel(
         }
     }
 
-    fun updateLowBatteryThreshold(
+    fun updateLowBattery12vThreshold(
         volts: Float,
         savedMsg: String,
     ) {
-        val updated = _uiState.value.alertSettings.copy(lowBatteryThresholdV = volts)
+        val rounded = kotlin.math.round(volts.coerceIn(9.5f, 14.5f) * 10f) / 10f
+        val updated = _uiState.value.alertSettings.copy(lowBattery12vThresholdV = rounded)
         preferencesRepository.saveAlertSettings(updated)
         _uiState.update { state ->
             state.copy(
                 alertSettings = updated,
                 aiReport = SolarAiEngine.analyze(state.latestTelemetry, state.weatherInfo, updated),
-                statusBannerMessage = "$savedMsg (${SolarAiEngine.formatOneDecimal(volts.toDouble())}V)",
+                statusBannerMessage = "$savedMsg: Hệ 12V < ${SolarAiEngine.formatOneDecimal(rounded.toDouble())}V",
+            )
+        }
+    }
+
+    fun updateLowBattery24vThreshold(
+        volts: Float,
+        savedMsg: String,
+    ) {
+        val rounded = kotlin.math.round(volts.coerceIn(19.0f, 29.0f) * 10f) / 10f
+        val updated = _uiState.value.alertSettings.copy(lowBattery24vThresholdV = rounded)
+        preferencesRepository.saveAlertSettings(updated)
+        _uiState.update { state ->
+            state.copy(
+                alertSettings = updated,
+                aiReport = SolarAiEngine.analyze(state.latestTelemetry, state.weatherInfo, updated),
+                statusBannerMessage = "$savedMsg: Hệ 24V < ${SolarAiEngine.formatOneDecimal(rounded.toDouble())}V",
             )
         }
     }
@@ -447,14 +464,14 @@ class MonitorViewModel(
         tempC: Int,
         savedMsg: String,
     ) {
-        val clamped = tempC.coerceIn(45, 75)
+        val clamped = tempC.coerceIn(40, 80)
         val updated = _uiState.value.alertSettings.copy(highTempThresholdC = clamped)
         preferencesRepository.saveAlertSettings(updated)
         _uiState.update { state ->
             state.copy(
                 alertSettings = updated,
                 aiReport = SolarAiEngine.analyze(state.latestTelemetry, state.weatherInfo, updated),
-                statusBannerMessage = "$savedMsg (${clamped}°C)",
+                statusBannerMessage = "$savedMsg: Quá nhiệt ≥ ${clamped}°C",
             )
         }
     }

@@ -11,9 +11,9 @@
     <string name="action_keep_screen_on">Giữ sáng</string>
     <string name="action_show_info_header">Hiển thị Đồng hồ &amp; Thời tiết</string>
     <string name="theme_selector_title">Chủ đề giao diện</string>
-    <string name="theme_mode_light_neu">Xám sáng nổi</string>
+    <string name="theme_mode_light_neu">Xám sáng</string>
     <string name="theme_mode_ash_gray_3d">Xám tro 3D</string>
-    <string name="theme_mode_ice_sky_blue_3d">Xanh băng 3D</string>
+    <string name="theme_mode_ice_sky_blue_3d">Xanh băng</string>
     <string name="theme_mode_original_web">Web gốc</string>
     <string name="action_capture_share">Chụp &amp; Chia sẻ</string>
     <string name="action_check_update">Kiểm tra cập nhật</string>
@@ -65,6 +65,8 @@
     <string name="ai_chat_replying">Trợ lý đang trả lời…</string>
     <string name="ai_metric_pv">Thu PV</string>
     <string name="ai_metric_grid">Hòa lưới</string>
+    <string name="ai_metric_system_12v">Pin Hệ 12V</string>
+    <string name="ai_metric_system_24v">DC Hệ 24V</string>
     <string name="ai_metric_battery">Pin lưu trữ</string>
     <string name="ai_metric_temp">Nhiệt độ</string>
     <string name="ai_weather_footer">Thời tiết đối chiếu (Open-Meteo): %1$d°C • %2$s</string>
@@ -72,13 +74,21 @@
     <string name="ai_action_stop_speaking">Dừng đọc</string>
     <string name="ai_action_speak_reply_cd">Đọc câu trả lời này bằng giọng nói</string>
     <string name="ai_action_rescan">Quét lại thông số</string>
-    <string name="ai_settings_title">Cảnh báo AI thông minh</string>
-    <string name="ai_settings_low_battery_label">Ngưỡng pin yếu</string>
+    <string name="ai_protection_settings_title">Cài đặt ngưỡng bảo vệ AI</string>
+    <string name="ai_settings_12v_label">Pin yếu Hệ 12V</string>
+    <string name="ai_settings_12v_sublabel">HỆ CỎ 12V • Bước 0.1V</string>
+    <string name="ai_settings_24v_label">Pin yếu Hệ 24V</string>
+    <string name="ai_settings_24v_sublabel">HÒA LƯỚI • Bước 0.1V</string>
     <string name="ai_settings_high_temp_label">Biến tần quá nhiệt</string>
+    <string name="ai_settings_high_temp_sublabel">Cả máy 12V &amp; 24V • Bước 1°C</string>
     <string name="ai_settings_voice_alerts">Giọng nói cảnh báo (Tiếng Việt)</string>
     <string name="status_ai_voice_enabled">Đã bật giọng nói cảnh báo tiếng Việt</string>
     <string name="status_ai_voice_disabled">Đã tắt giọng nói cảnh báo tiếng Việt</string>
-    <string name="status_ai_threshold_saved">Đã lưu ngưỡng cảnh báo AI mới</string>
+    <string name="status_ai_threshold_saved">Đã lưu ngưỡng bảo vệ</string>
+    <string name="cd_decrease_12v_threshold">Giảm ngưỡng pin yếu hệ 12V</string>
+    <string name="cd_increase_12v_threshold">Tăng ngưỡng pin yếu hệ 12V</string>
+    <string name="cd_decrease_24v_threshold">Giảm ngưỡng pin yếu hệ 24V</string>
+    <string name="cd_increase_24v_threshold">Tăng ngưỡng pin yếu hệ 24V</string>
     <string name="cd_decrease_temp_threshold">Giảm ngưỡng nhiệt độ cảnh báo</string>
     <string name="cd_increase_temp_threshold">Tăng ngưỡng nhiệt độ cảnh báo</string>
 
@@ -86,7 +96,7 @@
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Nâng cấp Trợ lý AI Online (Pollinations AI miễn phí, không cần API Key) kèm khung chat hỏi đáp tự do, sửa triệt để lỗi đọc thông số trang web bằng Regex innerText (quét tức thì + 5 giây/lần), giọng đọc nữ tiếng Việt tự nhiên và tối ưu giao diện hộp thoại không cắt chữ.</string>
+    <string name="update_default_notes">Tái cấu trúc AI v3.1 hỗ trợ song song Hệ 12V (mặc định 11.7V) và Hòa lưới 24V (mặc định 24.0V) đọc &amp; cảnh báo độc lập từng thiết bị, gom toàn bộ Cài đặt ngưỡng bảo vệ AI (⚙️) vào hộp thoại nút AI, làm gọn Menu Cài đặt chính và sửa cắt chữ 4 chủ đề giao diện.</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

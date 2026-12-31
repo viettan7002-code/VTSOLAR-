@@ -1,5 +1,10 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
@@ -31,11 +36,14 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
-import androidx.compose.material.icons.rounded.DeviceThermostat
 import androidx.compose.material.icons.rounded.ElectricBolt
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WbSunny
@@ -45,6 +53,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -76,19 +86,23 @@ import com.example.R
 import com.example.ai.SolarAiAnalysisReport
 import com.example.ai.SolarAiChatMessage
 import com.example.ai.SolarAiEngine
+import com.example.ai.SolarAlertSettings
 import com.example.ai.SolarAlertSeverity
 import com.example.ai.SolarTelemetrySnapshot
 import com.example.ui.theme.AshGrayAccentAmber
 import com.example.ui.theme.AshGrayAccentEmerald
+import com.example.ui.theme.AshGrayShadowDark
 import com.example.ui.theme.AshGrayTextPrimary
 import com.example.ui.theme.AshGrayTextSecondary
 import com.example.ui.theme.IceSkyAccentDeepOcean
 import com.example.ui.theme.IceSkyAccentOcean
 import com.example.ui.theme.IceSkyAccentTeal
+import com.example.ui.theme.IceSkyBgMid
 import com.example.ui.theme.IceSkyTextPrimary
 import com.example.ui.theme.IceSkyTextSecondary
 import com.example.ui.theme.LightNeuAccentOrange
 import com.example.ui.theme.LightNeuAccentTeal
+import com.example.ui.theme.LightNeuShadow
 import com.example.ui.theme.LightNeuTextPrimary
 import com.example.ui.theme.LightNeuTextSecondary
 import com.example.ui.theme.SolarThemeMode
@@ -98,9 +112,9 @@ import com.example.ui.theme.solarThemeSurface
 import com.example.util.SolarWeatherInfo
 
 /**
- * VTSOLAR v3.0 Online Smart Solar AI Assistant Dialog synchronized with all 4 themes.
- * Displays live regex-extracted telemetry, Pollinations AI natural Vietnamese analysis (with
- * offline fallback), interactive Q&A chat input, and natural Vietnamese TTS voice readout.
+ * VTSOLAR v3.1 Online Smart Solar AI Assistant Dialog synchronized with all 4 themes.
+ * Houses independent 12V & 24V telemetry, collapsible "Cài đặt ngưỡng bảo vệ AI" (⚙️),
+ * Pollinations AI natural Vietnamese analysis (with offline fallback), Q&A chat, and TTS readout.
  */
 @Composable
 fun SolarAiAssistantDialog(
@@ -108,12 +122,17 @@ fun SolarAiAssistantDialog(
     telemetry: SolarTelemetrySnapshot?,
     weatherInfo: SolarWeatherInfo?,
     report: SolarAiAnalysisReport,
+    alertSettings: SolarAlertSettings,
     onlineSummary: String?,
     isOnlineAiLoading: Boolean,
     isOnlineAiActive: Boolean,
     chatMessages: List<SolarAiChatMessage>,
     isChatReplying: Boolean,
     isSpeaking: Boolean,
+    onAdjust12vThreshold: (Float) -> Unit,
+    onAdjust24vThreshold: (Float) -> Unit,
+    onAdjustHighTempThreshold: (Int) -> Unit,
+    onToggleVoiceAlerts: () -> Unit,
     onRefreshScan: () -> Unit,
     onSendQuestion: (String) -> Unit,
     onSpeakMessage: (String) -> Unit,
@@ -150,6 +169,7 @@ fun SolarAiAssistantDialog(
     }
 
     var questionInput by remember { mutableStateOf("") }
+    var isSettingsExpanded by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -175,7 +195,7 @@ fun SolarAiAssistantDialog(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth(0.96f)
-                .heightIn(max = 730.dp)
+                .heightIn(max = 750.dp)
                 .solarThemeSurface(
                     themeMode = themeMode,
                     cornerRadius = 24.dp,
@@ -187,7 +207,7 @@ fun SolarAiAssistantDialog(
                 .padding(horizontal = 14.dp, vertical = 12.dp)
                 .testTag("solar_ai_assistant_dialog"),
         ) {
-            // Header Row — Full title "Trợ lý AI VTSOLAR" auto-fits cleanly without truncation
+            // Header Row — Full title "Trợ lý AI VTSOLAR" never truncates
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
@@ -269,7 +289,7 @@ fun SolarAiAssistantDialog(
                 }
             }
 
-            // Scrollable Body: Status + Telemetry + AI Commentary + Recommendations + Q&A Chat
+            // Scrollable Body: Status + Dual 12V/24V Telemetry + Collapsible AI Settings + Commentary + Chat
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
@@ -341,7 +361,7 @@ fun SolarAiAssistantDialog(
                     }
                 }
 
-                // Live Telemetry Compact Snapshot Grid (2x2)
+                // Live Telemetry Compact Snapshot Grid (2x2) — Dual 12V & 24V Systems
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -372,35 +392,64 @@ fun SolarAiAssistantDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    val batteryText = buildString {
-                        val v = telemetry?.batteryVoltageV?.takeIf { it > 0.5 }
-                        val p = telemetry?.batteryPercent
-                        if (v != null) append("${SolarAiEngine.formatOneDecimal(v)}V")
-                        if (v != null && p != null) append(" • ")
-                        if (p != null) append("$p%")
+                    val sys12Text = buildString {
+                        val v12 = telemetry?.system12vVoltageV
+                        val t12 = telemetry?.system12vTempC
+                        if (v12 != null) append("${SolarAiEngine.formatOneDecimal(v12)}V")
+                        if (v12 != null && t12 != null) append(" • ")
+                        if (t12 != null) append("${SolarAiEngine.formatCleanNumber(t12)}°C")
                         if (isEmpty()) append("--")
                     }
+                    val sys24Text = buildString {
+                        val v24 = telemetry?.system24vVoltageV
+                        val t24 = telemetry?.system24vTempC ?: telemetry?.inverterTempC?.takeIf { telemetry.system12vTempC == null }
+                        if (v24 != null) append("${SolarAiEngine.formatOneDecimal(v24)}V")
+                        if (v24 != null && t24 != null) append(" • ")
+                        if (t24 != null) append("${SolarAiEngine.formatCleanNumber(t24)}°C")
+                        if (isEmpty()) append("--")
+                    }
+                    val is12vLowNow = telemetry?.system12vVoltageV != null &&
+                        telemetry.system12vVoltageV < alertSettings.lowBattery12vThresholdV
+                    val is24vLowNow = telemetry?.system24vVoltageV != null &&
+                        telemetry.system24vVoltageV < alertSettings.lowBattery24vThresholdV
+
                     AiMetricTile(
                         icon = Icons.Rounded.BatteryChargingFull,
-                        label = stringResource(R.string.ai_metric_battery),
-                        value = batteryText,
-                        tint = accentColor,
-                        primaryText = primaryText,
+                        label = stringResource(R.string.ai_metric_system_12v),
+                        value = sys12Text,
+                        tint = if (is12vLowNow) alertRed else accentColor,
+                        primaryText = if (is12vLowNow) alertRed else primaryText,
                         secondaryText = secondaryText,
                         themeMode = themeMode,
                         modifier = Modifier.weight(1f),
                     )
                     AiMetricTile(
-                        icon = Icons.Rounded.DeviceThermostat,
-                        label = stringResource(R.string.ai_metric_temp),
-                        value = telemetry?.inverterTempC?.let { "${SolarAiEngine.formatCleanNumber(it)}°C" } ?: "--°C",
-                        tint = warmAccent,
-                        primaryText = primaryText,
+                        icon = Icons.Rounded.Bolt,
+                        label = stringResource(R.string.ai_metric_system_24v),
+                        value = sys24Text,
+                        tint = if (is24vLowNow) alertRed else warmAccent,
+                        primaryText = if (is24vLowNow) alertRed else primaryText,
                         secondaryText = secondaryText,
                         themeMode = themeMode,
                         modifier = Modifier.weight(1f),
                     )
                 }
+
+                // Collapsible "Cài đặt ngưỡng bảo vệ AI" Card (⚙️) moved cleanly inside AI Dialog
+                AiProtectionSettingsCard(
+                    expanded = isSettingsExpanded,
+                    alertSettings = alertSettings,
+                    themeMode = themeMode,
+                    primaryText = primaryText,
+                    secondaryText = secondaryText,
+                    accentColor = accentColor,
+                    warmAccent = warmAccent,
+                    onToggleExpanded = { isSettingsExpanded = !isSettingsExpanded },
+                    onAdjust12vThreshold = onAdjust12vThreshold,
+                    onAdjust24vThreshold = onAdjust24vThreshold,
+                    onAdjustHighTempThreshold = onAdjustHighTempThreshold,
+                    onToggleVoiceAlerts = onToggleVoiceAlerts,
+                )
 
                 // Online AI Commentary Card (with instant Offline fallback)
                 Column(
@@ -506,7 +555,7 @@ fun SolarAiAssistantDialog(
                     }
                 }
 
-                // Quick Load Recommendations Card (shown cleanly below summary)
+                // Quick Load Recommendations Card
                 if (report.loadRecommendations.isNotEmpty()) {
                     Column(
                         verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -598,7 +647,6 @@ fun SolarAiAssistantDialog(
                     }
 
                     if (chatMessages.isEmpty()) {
-                        // One-tap suggestion chips
                         val quickQ1 = stringResource(R.string.ai_quick_question_battery)
                         val quickQ2 = stringResource(R.string.ai_quick_question_load)
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -654,7 +702,7 @@ fun SolarAiAssistantDialog(
                 }
             }
 
-            // Free-Form Question Input Bar + Send Button (always reachable above action buttons)
+            // Free-Form Question Input Bar + Send Button
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -739,7 +787,7 @@ fun SolarAiAssistantDialog(
                 }
             }
 
-            // Bottom Action Bar: Speak Report ("Đọc báo cáo") + Close ("Đóng") — never truncated
+            // Bottom Action Bar: Speak Report ("Đọc báo cáo") + Close ("Đóng")
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -824,6 +872,258 @@ fun SolarAiAssistantDialog(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AiProtectionSettingsCard(
+    expanded: Boolean,
+    alertSettings: SolarAlertSettings,
+    themeMode: SolarThemeMode,
+    primaryText: Color,
+    secondaryText: Color,
+    accentColor: Color,
+    warmAccent: Color,
+    onToggleExpanded: () -> Unit,
+    onAdjust12vThreshold: (Float) -> Unit,
+    onAdjust24vThreshold: (Float) -> Unit,
+    onAdjustHighTempThreshold: (Int) -> Unit,
+    onToggleVoiceAlerts: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .solarThemeSurface(
+                themeMode = themeMode,
+                cornerRadius = 16.dp,
+                shadowOffset = 4.dp,
+                shadowBlur = 8.dp,
+            )
+            .testTag("ai_protection_settings_card"),
+    ) {
+        // Collapsible Header Row (⚙️ Cài đặt ngưỡng bảo vệ AI)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(color = accentColor),
+                    role = Role.Button,
+                    onClick = onToggleExpanded,
+                )
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .testTag("ai_protection_settings_toggle"),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = null,
+                tint = warmAccent,
+                modifier = Modifier.size(18.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                AutoFitSingleLineText(
+                    text = stringResource(R.string.ai_protection_settings_title),
+                    maxFontSize = 13.sp,
+                    minFontSize = 11.sp,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = primaryText,
+                )
+                AutoFitSingleLineText(
+                    text = "12V: ${SolarAiEngine.formatOneDecimal(alertSettings.lowBattery12vThresholdV.toDouble())}V • 24V: ${SolarAiEngine.formatOneDecimal(alertSettings.lowBattery24vThresholdV.toDouble())}V • ${alertSettings.highTempThresholdC}°C",
+                    maxFontSize = 10.5.sp,
+                    minFontSize = 9.sp,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    color = secondaryText,
+                )
+            }
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                contentDescription = null,
+                tint = secondaryText,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically(),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 6.dp, bottom = 8.dp),
+            ) {
+                // 1. Ngưỡng pin yếu Hệ 12V (HỆ CỎ 12V) — default 11.7V, step 0.1V
+                ThresholdStepperRow(
+                    title = stringResource(R.string.ai_settings_12v_label),
+                    subtitle = stringResource(R.string.ai_settings_12v_sublabel),
+                    valueText = "${SolarAiEngine.formatOneDecimal(alertSettings.lowBattery12vThresholdV.toDouble())}V",
+                    primaryText = primaryText,
+                    secondaryText = secondaryText,
+                    valueColor = accentColor,
+                    decreaseCd = stringResource(R.string.cd_decrease_12v_threshold),
+                    increaseCd = stringResource(R.string.cd_increase_12v_threshold),
+                    decreaseTag = "ai_12v_decrease_btn",
+                    increaseTag = "ai_12v_increase_btn",
+                    valueTag = "ai_12v_threshold_val",
+                    onDecrease = { onAdjust12vThreshold(alertSettings.lowBattery12vThresholdV - 0.1f) },
+                    onIncrease = { onAdjust12vThreshold(alertSettings.lowBattery12vThresholdV + 0.1f) },
+                )
+
+                // 2. Ngưỡng pin yếu Hệ 24V (HÒA LƯỚI) — default 24.0V, step 0.1V
+                ThresholdStepperRow(
+                    title = stringResource(R.string.ai_settings_24v_label),
+                    subtitle = stringResource(R.string.ai_settings_24v_sublabel),
+                    valueText = "${SolarAiEngine.formatOneDecimal(alertSettings.lowBattery24vThresholdV.toDouble())}V",
+                    primaryText = primaryText,
+                    secondaryText = secondaryText,
+                    valueColor = warmAccent,
+                    decreaseCd = stringResource(R.string.cd_decrease_24v_threshold),
+                    increaseCd = stringResource(R.string.cd_increase_24v_threshold),
+                    decreaseTag = "ai_24v_decrease_btn",
+                    increaseTag = "ai_24v_increase_btn",
+                    valueTag = "ai_24v_threshold_val",
+                    onDecrease = { onAdjust24vThreshold(alertSettings.lowBattery24vThresholdV - 0.1f) },
+                    onIncrease = { onAdjust24vThreshold(alertSettings.lowBattery24vThresholdV + 0.1f) },
+                )
+
+                // 3. Ngưỡng biến tần quá nhiệt — default 55°C, step 1°C
+                ThresholdStepperRow(
+                    title = stringResource(R.string.ai_settings_high_temp_label),
+                    subtitle = stringResource(R.string.ai_settings_high_temp_sublabel),
+                    valueText = "${alertSettings.highTempThresholdC}°C",
+                    primaryText = primaryText,
+                    secondaryText = secondaryText,
+                    valueColor = warmAccent,
+                    decreaseCd = stringResource(R.string.cd_decrease_temp_threshold),
+                    increaseCd = stringResource(R.string.cd_increase_temp_threshold),
+                    decreaseTag = "ai_temp_decrease_btn",
+                    increaseTag = "ai_temp_increase_btn",
+                    valueTag = "ai_temp_threshold_val",
+                    onDecrease = { onAdjustHighTempThreshold(alertSettings.highTempThresholdC - 1) },
+                    onIncrease = { onAdjustHighTempThreshold(alertSettings.highTempThresholdC + 1) },
+                )
+
+                // 4. Công tắc bật/tắt Giọng nói cảnh báo (Tiếng Việt)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(color = accentColor),
+                            role = Role.Switch,
+                            onClick = onToggleVoiceAlerts,
+                        )
+                        .padding(end = 6.dp)
+                        .testTag("ai_dialog_voice_toggle_row"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_settings_voice_alerts),
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.sp,
+                            fontWeight = if (alertSettings.voiceAlertsEnabled) FontWeight.Bold else FontWeight.SemiBold,
+                        ),
+                        color = if (alertSettings.voiceAlertsEnabled) primaryText else secondaryText,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = alertSettings.voiceAlertsEnabled,
+                        onCheckedChange = { onToggleVoiceAlerts() },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = accentColor,
+                            uncheckedThumbColor = secondaryText,
+                            uncheckedTrackColor = when {
+                                themeMode.isIceGlass -> IceSkyBgMid
+                                themeMode.isLightNeu -> LightNeuShadow.copy(alpha = 0.65f)
+                                else -> AshGrayShadowDark
+                            },
+                            uncheckedBorderColor = Color.Transparent,
+                        ),
+                        modifier = Modifier.testTag("switch_ai_voice_alerts"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThresholdStepperRow(
+    title: String,
+    subtitle: String,
+    valueText: String,
+    primaryText: Color,
+    secondaryText: Color,
+    valueColor: Color,
+    decreaseCd: String,
+    increaseCd: String,
+    decreaseTag: String,
+    increaseTag: String,
+    valueTag: String,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            AutoFitSingleLineText(
+                text = title,
+                maxFontSize = 12.sp,
+                minFontSize = 10.sp,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = primaryText,
+            )
+            AutoFitSingleLineText(
+                text = subtitle,
+                maxFontSize = 10.sp,
+                minFontSize = 8.5.sp,
+                style = MaterialTheme.typography.labelSmall,
+                color = secondaryText,
+            )
+        }
+        IconButton(
+            onClick = onDecrease,
+            modifier = Modifier.testTag(decreaseTag),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Remove,
+                contentDescription = decreaseCd,
+                tint = primaryText,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Text(
+            text = valueText,
+            style = MaterialTheme.typography.titleSmall.copy(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.ExtraBold,
+                fontFeatureSettings = "tnum",
+            ),
+            color = valueColor,
+            maxLines = 1,
+            modifier = Modifier.testTag(valueTag),
+        )
+        IconButton(
+            onClick = onIncrease,
+            modifier = Modifier.testTag(increaseTag),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Add,
+                contentDescription = increaseCd,
+                tint = primaryText,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

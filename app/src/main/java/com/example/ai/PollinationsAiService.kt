@@ -30,36 +30,39 @@ data class OnlineAiResponse(
 
 /**
  * Free, zero-API-key Online Solar AI Assistant powered by public Pollinations AI
- * (`https://text.pollinations.ai/` — POST JSON primary, GET URL-encoded fallback)
- * with seamless on-device offline fallback whenever the device has no internet access.
+ * (`https://text.pollinations.ai/openai` — OpenAI-compatible POST JSON primary with
+ * GET URL-encoded fallback) and seamless on-device offline fallback whenever offline.
  */
 object PollinationsAiService {
 
-    private const val ENDPOINT_BASE = "https://text.pollinations.ai/"
-    private const val CONNECT_TIMEOUT_MS = 10_000
-    private const val READ_TIMEOUT_MS = 22_000
-    private const val USER_AGENT = "VTSOLAR-Android/3.1"
+    private const val ENDPOINT_OPENAI = "https://text.pollinations.ai/openai"
+    private const val ENDPOINT_GET_FALLBACK = "https://text.pollinations.ai/"
+    private const val TIMEOUT_MS = 25_000
+    private const val USER_AGENT = "Mozilla/5.0"
 
     private const val SYSTEM_PROMPT =
         "Bạn là nữ trợ lý kỹ thuật điện mặt trời thân thiện của ứng dụng VTSOLAR. " +
             "Hãy nói chuyện tự nhiên, gần gũi, nhẹ nhàng bằng tiếng Việt như một người bạn am hiểu kỹ thuật " +
             "(xưng 'em' và gọi người dùng là 'anh/chị' hoặc 'bạn'). " +
             "Trả lời súc tích, rõ ràng trong 3 đến 5 câu, không dùng ký hiệu markdown phức tạp (không dùng dấu ** hay #), " +
-            "dựa chính xác trên số liệu thực tế và thời tiết được cung cấp để nhận xét tình trạng hệ thống và gợi ý bật/giảm tải hợp lý."
+            "kết hợp chính xác Hồ sơ hệ thống thực tế của người dùng cùng thông số trực tiếp từ WebView và thời tiết để " +
+            "nhận xét tình trạng hai hệ 12V/24V và gợi ý bật/giảm thiết bị tải hợp lý."
 
     /**
-     * Generates a warm, natural Vietnamese overview & load recommendation based on live telemetry
-     * and Open-Meteo weather. Falls back cleanly to [offlineReport] if offline or timed out.
+     * Generates a warm, natural Vietnamese overview & load recommendation based on user's
+     * saved system profile, live telemetry, and Open-Meteo weather. Falls back cleanly to
+     * [offlineReport] if offline or timed out.
      */
     suspend fun generateLiveSummary(
         telemetry: SolarTelemetrySnapshot?,
         weather: SolarWeatherInfo?,
         settings: SolarAlertSettings,
+        systemProfile: String,
         offlineReport: SolarAiAnalysisReport,
     ): OnlineAiResponse = withContext(Dispatchers.IO) {
-        val contextBlock = buildLiveContextBlock(telemetry, weather, settings)
+        val contextBlock = buildLiveContextBlock(telemetry, weather, settings, systemProfile)
         val userPrompt = buildString {
-            appendLine("Dưới đây là thông số trực tiếp vừa đọc từ hệ thống điện mặt trời VTSOLAR:")
+            appendLine("Dưới đây là hồ sơ hệ thống và thông số trực tiếp vừa đọc từ ứng dụng VTSOLAR:")
             appendLine(contextBlock)
             if (offlineReport.activeAlerts.isNotEmpty()) {
                 appendLine("Cảnh báo đang kích hoạt:")
@@ -68,8 +71,8 @@ object PollinationsAiService {
                 }
             }
             append(
-                "Hãy đưa ra một nhận xét ngắn gọn, tự nhiên bằng tiếng Việt về tình hình phát điện, " +
-                    "bình lưu trữ, nhiệt độ biến tần và gợi ý cụ thể nên bật hay giảm thiết bị tải nào lúc này.",
+                "Hãy đưa ra một nhận xét ngắn gọn, tự nhiên bằng tiếng Việt dựa trên hồ sơ hệ thống và số liệu thực tế về " +
+                    "tình hình phát điện, bình lưu trữ 12V/24V, nhiệt độ biến tần và gợi ý cụ thể nên bật hay giảm thiết bị tải nào lúc này.",
             )
         }
 
@@ -96,20 +99,21 @@ object PollinationsAiService {
 
     /**
      * Answers a free-form user question about their solar system using Pollinations AI with full
-     * live telemetry + weather context, falling back to a smart offline answer if unreachable.
+     * user system profile + live telemetry + weather context, falling back offline if unreachable.
      */
     suspend fun askQuestion(
         question: String,
         telemetry: SolarTelemetrySnapshot?,
         weather: SolarWeatherInfo?,
         settings: SolarAlertSettings,
+        systemProfile: String,
         offlineReport: SolarAiAnalysisReport,
         recentMessages: List<SolarAiChatMessage>,
     ): OnlineAiResponse = withContext(Dispatchers.IO) {
         val cleanQuestion = question.trim()
-        val contextBlock = buildLiveContextBlock(telemetry, weather, settings)
+        val contextBlock = buildLiveContextBlock(telemetry, weather, settings, systemProfile)
         val userPrompt = buildString {
-            appendLine("[Thông số hệ thống hiện tại]")
+            appendLine("[Hồ sơ & Thông số hệ thống hiện tại]")
             appendLine(contextBlock)
             appendLine()
             append("Câu hỏi của người dùng: ")
@@ -136,13 +140,19 @@ object PollinationsAiService {
         telemetry: SolarTelemetrySnapshot?,
         weather: SolarWeatherInfo?,
         settings: SolarAlertSettings,
+        systemProfile: String,
     ): String {
         val timeFmt = SimpleDateFormat("HH:mm, dd/MM/yyyy", Locale.US).apply {
             timeZone = TimeZone.getTimeZone("Asia/Ho_Chi_Minh")
         }
         val nowStr = timeFmt.format(Date())
+        val trimmedProfile = systemProfile.trim().ifBlank { DEFAULT_SOLAR_SYSTEM_PROFILE }
 
         return buildString {
+            appendLine("[Hồ sơ hệ thống của người dùng]")
+            appendLine(trimmedProfile)
+            appendLine()
+            appendLine("[Thông số trực tiếp từ WebView & Thời tiết]")
             appendLine("- Thời gian hiện tại (Việt Nam): $nowStr")
             if (telemetry != null && telemetry.hasAnyData) {
                 telemetry.deviceName?.let { appendLine("- Thiết bị giám sát: $it") }
@@ -164,7 +174,14 @@ object PollinationsAiService {
                     telemetry.inverterTempC?.let { appendLine("- Nhiệt độ biến tần: ${SolarAiEngine.formatCleanNumber(it)}°C") }
                 }
                 telemetry.todayYieldKwh?.let { appendLine("- Sản lượng hôm nay: ${SolarAiEngine.formatTwoDecimals(it)} kWh") }
-                telemetry.todaySavingsText?.let { appendLine("- Tiền tiết kiệm hôm nay: $it") }
+                val cleanSavings = telemetry.todaySavingsText
+                    ?.trim()
+                    ?.takeIf {
+                        it.isNotEmpty() &&
+                            !it.equals("null", ignoreCase = true) &&
+                            !it.equals("undefined", ignoreCase = true)
+                    }
+                cleanSavings?.let { appendLine("- Tiền tiết kiệm hôm nay: $it") }
             } else {
                 appendLine("- Thông số thiết bị: Chưa đọc được trên trang hiện tại.")
             }
@@ -184,7 +201,7 @@ object PollinationsAiService {
         userPrompt: String,
         history: List<SolarAiChatMessage>,
     ): String? {
-        // 1. Primary: POST JSON to https://text.pollinations.ai/
+        // 1. Primary: OpenAI-compatible POST JSON to https://text.pollinations.ai/openai
         val postResult = runCatching {
             val messages = JSONArray().apply {
                 put(JSONObject().put("role", "system").put("content", systemPrompt))
@@ -198,18 +215,18 @@ object PollinationsAiService {
                 put(JSONObject().put("role", "user").put("content", userPrompt))
             }
             val payload = JSONObject()
-                .put("messages", messages)
                 .put("model", "openai")
-                .put("private", true)
-                .put("seed", (System.currentTimeMillis() / 1000L).toInt())
+                .put("messages", messages)
 
-            val conn = (URL(ENDPOINT_BASE).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(ENDPOINT_OPENAI).openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
                 doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                setRequestProperty("Accept", "text/plain, application/json")
+                doInput = true
+                useCaches = false
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("Accept", "application/json")
                 setRequestProperty("User-Agent", USER_AGENT)
             }
             try {
@@ -229,19 +246,21 @@ object PollinationsAiService {
         }.getOrNull()
 
         if (!postResult.isNullOrBlank()) {
-            return extractTextIfJsonWrapped(postResult)
+            val parsed = extractOpenAiChoiceContent(postResult)
+            if (!parsed.isNullOrBlank()) return parsed
         }
 
-        // 2. Fallback: GET URL-encoded prompt to https://text.pollinations.ai/<prompt>
+        // 2. Fallback: GET URL-encoded prompt to https://text.pollinations.ai/<prompt>?model=openai
         val getResult = runCatching {
-            val compactPrompt = "$systemPrompt\n\n$userPrompt".take(1600)
+            val compactPrompt = "$systemPrompt\n\n$userPrompt".take(1800)
             val encoded = URLEncoder.encode(compactPrompt, "UTF-8").replace("+", "%20")
-            val getUrl = "${ENDPOINT_BASE}${encoded}?model=openai&private=true"
+            val getUrl = "${ENDPOINT_GET_FALLBACK}${encoded}?model=openai"
             val conn = (URL(getUrl).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = CONNECT_TIMEOUT_MS
-                readTimeout = READ_TIMEOUT_MS
-                setRequestProperty("Accept", "text/plain")
+                connectTimeout = TIMEOUT_MS
+                readTimeout = TIMEOUT_MS
+                useCaches = false
+                setRequestProperty("Accept", "text/plain, application/json")
                 setRequestProperty("User-Agent", USER_AGENT)
             }
             try {
@@ -256,7 +275,7 @@ object PollinationsAiService {
             }
         }.getOrNull()
 
-        return getResult?.takeIf { it.isNotBlank() }?.let { extractTextIfJsonWrapped(it) }
+        return getResult?.takeIf { it.isNotBlank() }?.let { extractOpenAiChoiceContent(it) }
     }
 
     private fun readAllText(conn: HttpURLConnection): String {
@@ -266,21 +285,38 @@ object PollinationsAiService {
         }.trim()
     }
 
-    private fun extractTextIfJsonWrapped(raw: String): String {
+    private fun extractOpenAiChoiceContent(raw: String): String? {
         val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
         if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-            runCatching {
+            val extracted = runCatching {
                 val obj = JSONObject(trimmed)
                 val choices = obj.optJSONArray("choices")
                 if (choices != null && choices.length() > 0) {
-                    val content = choices.optJSONObject(0)
-                        ?.optJSONObject("message")
-                        ?.optString("content")
-                    if (!content.isNullOrBlank()) return content.trim()
+                    val firstChoice = choices.optJSONObject(0)
+                    val messageObj = firstChoice?.optJSONObject("message")
+                    if (messageObj != null && !messageObj.isNull("content")) {
+                        val content = messageObj.optString("content", "").trim()
+                        if (content.isNotBlank() && !content.equals("null", ignoreCase = true)) {
+                            return@runCatching content
+                        }
+                    }
+                    if (firstChoice != null && !firstChoice.isNull("text")) {
+                        val choiceText = firstChoice.optString("text", "").trim()
+                        if (choiceText.isNotBlank() && !choiceText.equals("null", ignoreCase = true)) {
+                            return@runCatching choiceText
+                        }
+                    }
                 }
-                val direct = obj.optString("text").ifBlank { obj.optString("response") }
-                if (direct.isNotBlank()) return direct.trim()
-            }
+                val direct = when {
+                    !obj.isNull("content") -> obj.optString("content", "").trim()
+                    !obj.isNull("text") -> obj.optString("text", "").trim()
+                    !obj.isNull("response") -> obj.optString("response", "").trim()
+                    else -> ""
+                }
+                direct.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            }.getOrNull()
+            return extracted
         }
         return trimmed
     }

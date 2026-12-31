@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ElectricBolt
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -43,11 +44,13 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -112,9 +115,10 @@ import com.example.ui.theme.solarThemeSurface
 import com.example.util.SolarWeatherInfo
 
 /**
- * VTSOLAR v3.1 Online Smart Solar AI Assistant Dialog synchronized with all 4 themes.
- * Houses independent 12V & 24V telemetry, collapsible "Cài đặt ngưỡng bảo vệ AI" (⚙️),
- * Pollinations AI natural Vietnamese analysis (with offline fallback), Q&A chat, and TTS readout.
+ * VTSOLAR v3.3 Online Smart Solar AI Assistant Dialog synchronized with all 4 themes.
+ * Houses independent 12V & 24V telemetry, collapsible "Cài đặt ngưỡng bảo vệ AI" (⚙️) with
+ * editable "Hồ sơ hệ thống của tôi", Pollinations AI Online analysis (with offline fallback),
+ * interactive Q&A chat, and natural Vietnamese TTS readout.
  */
 @Composable
 fun SolarAiAssistantDialog(
@@ -123,6 +127,7 @@ fun SolarAiAssistantDialog(
     weatherInfo: SolarWeatherInfo?,
     report: SolarAiAnalysisReport,
     alertSettings: SolarAlertSettings,
+    systemProfile: String,
     onlineSummary: String?,
     isOnlineAiLoading: Boolean,
     isOnlineAiActive: Boolean,
@@ -133,6 +138,7 @@ fun SolarAiAssistantDialog(
     onAdjust24vThreshold: (Float) -> Unit,
     onAdjustHighTempThreshold: (Int) -> Unit,
     onToggleVoiceAlerts: () -> Unit,
+    onSaveSystemProfile: (String) -> Unit,
     onRefreshScan: () -> Unit,
     onSendQuestion: (String) -> Unit,
     onSpeakMessage: (String) -> Unit,
@@ -207,7 +213,7 @@ fun SolarAiAssistantDialog(
                 .padding(horizontal = 14.dp, vertical = 12.dp)
                 .testTag("solar_ai_assistant_dialog"),
         ) {
-            // Header Row — Full title "Trợ lý AI VTSOLAR" never truncates
+            // Header Row — Full title "Trợ lý AI VTSOLAR" auto-fits without clipping 'R'
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
@@ -215,7 +221,7 @@ fun SolarAiAssistantDialog(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(
                             if (report.hasAlert) {
@@ -235,19 +241,24 @@ fun SolarAiAssistantDialog(
                         imageVector = if (report.hasAlert) Icons.Rounded.Warning else Icons.Rounded.AutoAwesome,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(19.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
 
-                Column(modifier = Modifier.weight(1f)) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 2.dp),
+                ) {
                     AutoFitSingleLineText(
                         text = stringResource(R.string.ai_dialog_title),
-                        maxFontSize = 15.5.sp,
-                        minFontSize = 12.sp,
+                        maxFontSize = 15.sp,
+                        minFontSize = 8.5.sp,
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = (-0.2).sp,
                         ),
                         color = primaryText,
                     )
@@ -258,9 +269,10 @@ fun SolarAiAssistantDialog(
                             else -> stringResource(R.string.ai_dialog_subtitle_offline)
                         },
                         maxFontSize = 11.sp,
-                        minFontSize = 9.sp,
+                        minFontSize = 8.sp,
                         style = MaterialTheme.typography.labelSmall,
                         color = secondaryText,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
@@ -435,10 +447,11 @@ fun SolarAiAssistantDialog(
                     )
                 }
 
-                // Collapsible "Cài đặt ngưỡng bảo vệ AI" Card (⚙️) moved cleanly inside AI Dialog
+                // Collapsible "Cài đặt ngưỡng bảo vệ AI" & "Hồ sơ hệ thống của tôi" Card (⚙️)
                 AiProtectionSettingsCard(
                     expanded = isSettingsExpanded,
                     alertSettings = alertSettings,
+                    systemProfile = systemProfile,
                     themeMode = themeMode,
                     primaryText = primaryText,
                     secondaryText = secondaryText,
@@ -449,6 +462,7 @@ fun SolarAiAssistantDialog(
                     onAdjust24vThreshold = onAdjust24vThreshold,
                     onAdjustHighTempThreshold = onAdjustHighTempThreshold,
                     onToggleVoiceAlerts = onToggleVoiceAlerts,
+                    onSaveSystemProfile = onSaveSystemProfile,
                 )
 
                 // Online AI Commentary Card (with instant Offline fallback)
@@ -492,17 +506,38 @@ fun SolarAiAssistantDialog(
                             )
                         }
 
+                        val onlineGreen = if (themeMode.isLightNeu || themeMode.isIceGlass) {
+                            Color(0xFF16A34A)
+                        } else {
+                            Color(0xFF34D399)
+                        }
+                        val badgeColor = when {
+                            isOnlineAiLoading -> accentColor
+                            isOnlineAiActive -> onlineGreen
+                            else -> secondaryText
+                        }
+                        val badgeBgAlpha = when {
+                            isOnlineAiActive && !isOnlineAiLoading -> if (themeMode.isLightNeu || themeMode.isIceGlass) 0.14f else 0.20f
+                            else -> 0.14f
+                        }
+
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(accentColor.copy(alpha = 0.14f))
-                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                                .background(badgeColor.copy(alpha = badgeBgAlpha))
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isOnlineAiActive && !isOnlineAiLoading) onlineGreen.copy(alpha = 0.45f) else Color.Transparent,
+                                    shape = RoundedCornerShape(10.dp),
+                                )
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                .testTag("ai_connection_status_badge"),
                         ) {
                             if (isOnlineAiLoading) {
                                 CircularProgressIndicator(
-                                    color = accentColor,
+                                    color = badgeColor,
                                     strokeWidth = 1.6.dp,
                                     modifier = Modifier.size(11.dp),
                                 )
@@ -510,7 +545,7 @@ fun SolarAiAssistantDialog(
                                 Icon(
                                     imageVector = if (isOnlineAiActive) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
                                     contentDescription = null,
-                                    tint = accentColor,
+                                    tint = badgeColor,
                                     modifier = Modifier.size(12.dp),
                                 )
                             }
@@ -524,7 +559,7 @@ fun SolarAiAssistantDialog(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                 ),
-                                color = accentColor,
+                                color = badgeColor,
                                 maxLines = 1,
                             )
                         }
@@ -880,6 +915,7 @@ fun SolarAiAssistantDialog(
 private fun AiProtectionSettingsCard(
     expanded: Boolean,
     alertSettings: SolarAlertSettings,
+    systemProfile: String,
     themeMode: SolarThemeMode,
     primaryText: Color,
     secondaryText: Color,
@@ -890,7 +926,18 @@ private fun AiProtectionSettingsCard(
     onAdjust24vThreshold: (Float) -> Unit,
     onAdjustHighTempThreshold: (Int) -> Unit,
     onToggleVoiceAlerts: () -> Unit,
+    onSaveSystemProfile: (String) -> Unit,
 ) {
+    var profileDraft by remember(systemProfile) { mutableStateOf(systemProfile) }
+    var justSavedProfile by remember { mutableStateOf(false) }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(justSavedProfile) {
+        if (justSavedProfile) {
+            kotlinx.coroutines.delay(2200L)
+            justSavedProfile = false
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1050,6 +1097,134 @@ private fun AiProtectionSettingsCard(
                         ),
                         modifier = Modifier.testTag("switch_ai_voice_alerts"),
                     )
+                }
+
+                HorizontalDivider(
+                    color = secondaryText.copy(alpha = 0.22f),
+                    modifier = Modifier.padding(top = 4.dp, bottom = 6.dp, end = 6.dp),
+                )
+
+                // 5. Hồ sơ hệ thống của tôi (lưu vào SharedPreferences, gửi kèm cho AI)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = 6.dp, bottom = 4.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Description,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        AutoFitSingleLineText(
+                            text = stringResource(R.string.ai_system_profile_title),
+                            maxFontSize = 12.5.sp,
+                            minFontSize = 10.sp,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = primaryText,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    Text(
+                        text = stringResource(R.string.ai_system_profile_hint),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            lineHeight = 14.sp,
+                        ),
+                        color = secondaryText,
+                    )
+
+                    OutlinedTextField(
+                        value = profileDraft,
+                        onValueChange = {
+                            profileDraft = it
+                            if (justSavedProfile) justSavedProfile = false
+                        },
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.ai_system_profile_placeholder),
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                                color = secondaryText,
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            color = primaryText,
+                        ),
+                        minLines = 4,
+                        maxLines = 8,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = accentColor,
+                            unfocusedBorderColor = secondaryText.copy(alpha = 0.35f),
+                            cursorColor = accentColor,
+                            focusedTextColor = primaryText,
+                            unfocusedTextColor = primaryText,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("ai_system_profile_input"),
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    when {
+                                        justSavedProfile -> listOf(Color(0xFF16A34A), Color(0xFF059669))
+                                        themeMode.isIceGlass -> listOf(IceSkyAccentOcean, IceSkyAccentTeal)
+                                        themeMode.isLightNeu -> listOf(LightNeuAccentTeal, Color(0xFF0284C7))
+                                        else -> listOf(AshGrayAccentEmerald, Color(0xFF0D9488))
+                                    },
+                                ),
+                            )
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = ripple(color = Color.White),
+                                role = Role.Button,
+                                onClick = {
+                                    keyboardController?.hide()
+                                    onSaveSystemProfile(profileDraft)
+                                    justSavedProfile = true
+                                },
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .testTag("ai_save_profile_button"),
+                    ) {
+                        Icon(
+                            imageVector = if (justSavedProfile) Icons.Rounded.CheckCircle else Icons.Rounded.Save,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(17.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        AutoFitSingleLineText(
+                            text = stringResource(
+                                if (justSavedProfile) R.string.status_ai_profile_saved else R.string.ai_action_save_profile,
+                            ),
+                            maxFontSize = 13.sp,
+                            minFontSize = 10.5.sp,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = Color.White,
+                        )
+                    }
                 }
             }
         }
@@ -1304,6 +1479,7 @@ private fun AutoFitSingleLineText(
     style: TextStyle,
     color: Color,
     modifier: Modifier = Modifier,
+    overflow: TextOverflow = TextOverflow.Clip,
 ) {
     var currentSize by remember(text, maxFontSize) { mutableStateOf(maxFontSize) }
     Text(
@@ -1312,10 +1488,23 @@ private fun AutoFitSingleLineText(
         color = color,
         maxLines = 1,
         softWrap = false,
-        overflow = TextOverflow.Clip,
+        overflow = overflow,
         onTextLayout = { result ->
-            if (result.hasVisualOverflow && currentSize > minFontSize) {
-                currentSize = (currentSize.value - 0.5f).coerceAtLeast(minFontSize.value).sp
+            val containerWidth = result.size.width.toFloat()
+            val lineRight = if (result.lineCount > 0) result.getLineRight(0) else 0f
+            val isOverflowing = result.didOverflowWidth ||
+                result.hasVisualOverflow ||
+                (containerWidth > 0f && lineRight > containerWidth)
+            if (isOverflowing && currentSize > minFontSize) {
+                val targetValue = if (containerWidth > 0f && lineRight > containerWidth) {
+                    val ratio = ((containerWidth * 0.94f) / lineRight).coerceIn(0.65f, 0.94f)
+                    (currentSize.value * ratio).coerceAtLeast(minFontSize.value)
+                } else {
+                    (currentSize.value - 0.75f).coerceAtLeast(minFontSize.value)
+                }
+                if (targetValue < currentSize.value - 0.05f) {
+                    currentSize = targetValue.sp
+                }
             }
         },
         modifier = modifier,

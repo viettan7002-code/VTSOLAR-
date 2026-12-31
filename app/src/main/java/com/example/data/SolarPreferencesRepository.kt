@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.ai.DEFAULT_SOLAR_SYSTEM_PROFILE
 import com.example.ai.SolarAlertSettings
 import com.example.ui.theme.SolarThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +24,7 @@ private const val KEY_AI_LOW_BATTERY_12V = "ai_low_battery_12v_threshold_v"
 private const val KEY_AI_LOW_BATTERY_24V = "ai_low_battery_24v_threshold_v"
 private const val KEY_AI_HIGH_TEMP_C = "ai_high_temp_threshold_c"
 private const val KEY_AI_VOICE_ALERTS_ENABLED = "ai_voice_alerts_enabled"
+private const val KEY_AI_SYSTEM_PROFILE = "ai_system_profile"
 
 private val Context.solarDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "vtsolar_preferences",
@@ -33,6 +35,7 @@ data class SolarUserPreferences(
     val themeMode: SolarThemeMode = SolarThemeMode.LIGHT_NEUMORPHISM,
     val showInfoHeaderBar: Boolean = true,
     val alertSettings: SolarAlertSettings = SolarAlertSettings(),
+    val systemProfile: String = DEFAULT_SOLAR_SYSTEM_PROFILE,
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
 )
@@ -95,6 +98,20 @@ class SolarPreferencesRepository(
             .apply()
     }
 
+    fun getSystemProfile(): String {
+        return themePrefs.getString(KEY_AI_SYSTEM_PROFILE, null)
+            ?.takeIf { it.isNotBlank() }
+            ?: DEFAULT_SOLAR_SYSTEM_PROFILE
+    }
+
+    fun saveSystemProfile(profile: String): String {
+        val resolved = profile.trim().ifBlank { DEFAULT_SOLAR_SYSTEM_PROFILE }
+        themePrefs.edit()
+            .putString(KEY_AI_SYSTEM_PROFILE, resolved)
+            .apply()
+        return resolved
+    }
+
     val preferencesFlow: Flow<SolarUserPreferences> = context.solarDataStore.data
         .catch { exception ->
             if (exception is IOException) {
@@ -121,6 +138,7 @@ class SolarPreferencesRepository(
                 themeMode = resolvedTheme,
                 showInfoHeaderBar = getShowInfoHeaderBar(),
                 alertSettings = getAlertSettings(),
+                systemProfile = getSystemProfile(),
                 fabVerticalFraction = (prefs[Keys.FAB_VERTICAL_FRACTION] ?: 0.04f)
                     .coerceIn(0.02f, 0.88f),
                 fabAnchoredRight = prefs[Keys.FAB_ANCHORED_RIGHT] ?: true,

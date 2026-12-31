@@ -3,6 +3,7 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ai.DEFAULT_SOLAR_SYSTEM_PROFILE
 import com.example.ai.PollinationsAiService
 import com.example.ai.SolarAiAnalysisReport
 import com.example.ai.SolarAiChatMessage
@@ -57,6 +58,7 @@ data class MonitorUiState(
     val isForecastLoading: Boolean = false,
     val forecastError: String? = null,
     val alertSettings: SolarAlertSettings = SolarAlertSettings(),
+    val systemProfile: String = DEFAULT_SOLAR_SYSTEM_PROFILE,
     val latestTelemetry: SolarTelemetrySnapshot? = null,
     val aiReport: SolarAiAnalysisReport = SolarAiEngine.analyze(null, null, SolarAlertSettings()),
     val onlineAiSummary: String? = null,
@@ -79,11 +81,13 @@ class MonitorViewModel(
     private val alertManager = SolarAlertManager(application)
 
     private val initialAlertSettings = preferencesRepository.getAlertSettings()
+    private val initialSystemProfile = preferencesRepository.getSystemProfile()
     private val _uiState = MutableStateFlow(
         MonitorUiState(
             themeMode = preferencesRepository.getSavedThemeMode(),
             showInfoHeaderBar = preferencesRepository.getShowInfoHeaderBar(),
             alertSettings = initialAlertSettings,
+            systemProfile = initialSystemProfile,
             aiReport = SolarAiEngine.analyze(null, null, initialAlertSettings),
         ),
     )
@@ -110,6 +114,7 @@ class MonitorViewModel(
                         themeMode = prefs.themeMode,
                         showInfoHeaderBar = prefs.showInfoHeaderBar,
                         alertSettings = prefs.alertSettings,
+                        systemProfile = prefs.systemProfile,
                         aiReport = refreshedReport,
                         fabVerticalFraction = prefs.fabVerticalFraction,
                         fabAnchoredRight = prefs.fabAnchoredRight,
@@ -343,6 +348,7 @@ class MonitorViewModel(
                 telemetry = stateSnapshot.latestTelemetry,
                 weather = stateSnapshot.weatherInfo,
                 settings = stateSnapshot.alertSettings,
+                systemProfile = stateSnapshot.systemProfile,
                 offlineReport = stateSnapshot.aiReport,
             )
             _uiState.update { state ->
@@ -379,6 +385,7 @@ class MonitorViewModel(
                 telemetry = stateSnapshot.latestTelemetry,
                 weather = stateSnapshot.weatherInfo,
                 settings = stateSnapshot.alertSettings,
+                systemProfile = stateSnapshot.systemProfile,
                 offlineReport = stateSnapshot.aiReport,
                 recentMessages = stateSnapshot.aiChatMessages.dropLast(1),
             )
@@ -491,6 +498,22 @@ class MonitorViewModel(
                 alertSettings = updated,
                 statusBannerMessage = if (next) enabledMsg else disabledMsg,
             )
+        }
+    }
+
+    fun saveSystemProfile(
+        profile: String,
+        savedMsg: String,
+    ) {
+        val saved = preferencesRepository.saveSystemProfile(profile)
+        _uiState.update { state ->
+            state.copy(
+                systemProfile = saved,
+                statusBannerMessage = savedMsg,
+            )
+        }
+        if (_uiState.value.showAiAssistantDialog) {
+            refreshOnlineAiSummary(force = true)
         }
     }
 

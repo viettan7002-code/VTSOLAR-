@@ -47,12 +47,12 @@
     <string name="forecast_dialog_subtitle">Lịch Âm Việt Nam • Bức xạ nắng PV (MJ/m²)</string>
     <string name="forecast_loading">Đang tải dự báo thời tiết 10 ngày…</string>
 
-    <!-- Online Smart Solar AI Assistant & Smart Alert Monitor (v3.0) -->
+    <!-- Online Smart Solar AI Assistant & Smart Alert Monitor (v3.3) -->
     <string name="ai_dialog_title">Trợ lý AI VTSOLAR</string>
-    <string name="ai_dialog_subtitle_online">Trợ lý Online thông minh • Miễn phí</string>
+    <string name="ai_dialog_subtitle_online">Trợ lý Online thông minh</string>
     <string name="ai_dialog_subtitle_loading">Đang phân tích dữ liệu trực tuyến…</string>
-    <string name="ai_dialog_subtitle_offline">Chế độ Offline dự phòng • Tự động quét</string>
-    <string name="ai_badge_online">Online AI</string>
+    <string name="ai_dialog_subtitle_offline">Chế độ Offline dự phòng</string>
+    <string name="ai_badge_online">Online</string>
     <string name="ai_badge_offline">Offline</string>
     <string name="ai_badge_thinking">Đang nghĩ…</string>
     <string name="ai_section_overview">Nhận xét từ Trợ lý AI</string>
@@ -91,12 +91,17 @@
     <string name="cd_increase_24v_threshold">Tăng ngưỡng pin yếu hệ 24V</string>
     <string name="cd_decrease_temp_threshold">Giảm ngưỡng nhiệt độ cảnh báo</string>
     <string name="cd_increase_temp_threshold">Tăng ngưỡng nhiệt độ cảnh báo</string>
+    <string name="ai_system_profile_title">Hồ sơ hệ thống của tôi</string>
+    <string name="ai_system_profile_hint">Tự động gửi kèm thông số WebView và thời tiết để AI tư vấn chính xác hơn.</string>
+    <string name="ai_system_profile_placeholder">Nhập thông số dàn pin, bình 12V/24V, biến tần và tải của bạn…</string>
+    <string name="ai_action_save_profile">Lưu hồ sơ</string>
+    <string name="status_ai_profile_saved">Đã lưu hồ sơ hệ thống</string>
 
     <!-- Update Checker & In-App OTA Dialog -->
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Bản v3.2 kéo sát thanh điều hướng dưới cùng xuống đáy màn hình 20:9, loại bỏ khoảng trống thừa, mở rộng khung hiển thị thiết bị 12V &amp; 24V và đồng bộ màu thanh điều hướng hệ thống theo từng chủ đề.</string>
+    <string name="update_default_notes">Bản v3.3 nâng cấp kết nối AI Online qua https://text.pollinations.ai/openai kèm huy hiệu Online màu xanh, bổ sung ô chỉnh sửa Hồ sơ hệ thống của tôi lưu vào SharedPreferences, ẩn dòng tiết kiệm null và sửa cắt chữ tiêu đề hộp thoại AI.</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

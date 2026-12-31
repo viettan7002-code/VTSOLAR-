@@ -13,6 +13,12 @@ enum class SolarAlertSeverity {
     CRITICAL,
 }
 
+const val DEFAULT_SOLAR_SYSTEM_PROFILE: String =
+    "- Dàn pin: 1.600Wp (4 tấm 415W).\n" +
+        "- Hệ 24V & Hòa lưới: Pin LiFePO4 24V (100Ah + 200Ah, BMS JK), biến tần hòa lưới 1200W, đêm xả nền ~500W, ngày dùng ~1.5 kWh, ngưỡng an toàn 24.0V - 24.5V.\n" +
+        "- Hệ 12V: 3 bình Yamato 12V 30Ah song song (tổng 90Ah), ngưỡng an toàn 11.7V.\n" +
+        "- Tải: Điện lưới yếu, máy bơm 2HP (1.200W)."
+
 /**
  * Dual-voltage solar protection thresholds for parallel 12V (HỆ CỎ 12V) and 24V (HÒA LƯỚI) systems.
  */
@@ -95,9 +101,9 @@ data class SolarTelemetrySnapshot(
                     batteryPercent = obj.optNullableInt("batteryPercent") ?: obj.optNullableInt("system12vPercent"),
                     inverterTempC = maxTemp,
                     todayYieldKwh = obj.optNullableDouble("todayYieldKwh"),
-                    todaySavingsText = obj.optString("todaySavingsText", "").trim().ifBlank { null },
-                    deviceName = obj.optString("deviceName", "").trim().ifBlank { null },
-                    statusLabel = obj.optString("statusLabel", "").trim().ifBlank { null },
+                    todaySavingsText = obj.optNullableString("todaySavingsText"),
+                    deviceName = obj.optNullableString("deviceName"),
+                    statusLabel = obj.optNullableString("statusLabel"),
                     isOffline = obj.optBoolean("isOffline", false),
                     system12vVoltageV = resolved12v,
                     system12vAmpA = obj.optNullableDouble("system12vAmpA"),
@@ -126,6 +132,15 @@ data class SolarTelemetrySnapshot(
             if (!has(key) || isNull(key)) return null
             val v = optDouble(key, Double.NaN)
             return if (v.isNaN() || v.isInfinite()) null else v.toInt()
+        }
+
+        private fun JSONObject.optNullableString(key: String): String? {
+            if (!has(key) || isNull(key)) return null
+            val raw = optString(key, "").trim()
+            if (raw.isBlank() || raw.equals("null", ignoreCase = true) || raw.equals("undefined", ignoreCase = true)) {
+                return null
+            }
+            return raw
         }
     }
 }
@@ -357,7 +372,14 @@ object SolarAiEngine {
             overviewParts += "Nhiệt độ biến tần ${formatCleanNumber(peakTempC)}°C."
         }
         if (yieldKwh != null) {
-            val savingsPart = telemetry.todaySavingsText?.let { " (tiết kiệm $it)" } ?: ""
+            val cleanSavings = telemetry.todaySavingsText
+                ?.trim()
+                ?.takeIf {
+                    it.isNotEmpty() &&
+                        !it.equals("null", ignoreCase = true) &&
+                        !it.equals("undefined", ignoreCase = true)
+                }
+            val savingsPart = cleanSavings?.let { " (tiết kiệm $it)" } ?: ""
             overviewParts += "Sản lượng hôm nay đạt ${formatTwoDecimals(yieldKwh)} kWh$savingsPart."
         }
         if (weather != null) {

@@ -514,6 +514,7 @@ fun SolarMonitorScreen(
                 weatherInfo = uiState.weatherInfo,
                 report = uiState.aiReport,
                 alertSettings = uiState.alertSettings,
+                systemProfile = uiState.systemProfile,
                 onlineSummary = uiState.onlineAiSummary,
                 isOnlineAiLoading = uiState.isOnlineAiLoading,
                 isOnlineAiActive = uiState.isOnlineAiActive,
@@ -542,6 +543,12 @@ fun SolarMonitorScreen(
                     viewModel.toggleVoiceAlerts(
                         enabledMsg = context.getString(R.string.status_ai_voice_enabled),
                         disabledMsg = context.getString(R.string.status_ai_voice_disabled),
+                    )
+                },
+                onSaveSystemProfile = { profile ->
+                    viewModel.saveSystemProfile(
+                        profile = profile,
+                        savedMsg = context.getString(R.string.status_ai_profile_saved),
                     )
                 },
                 onRefreshScan = {

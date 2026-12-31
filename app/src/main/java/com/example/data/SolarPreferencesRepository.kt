@@ -23,7 +23,7 @@ private val Context.solarDataStore: DataStore<Preferences> by preferencesDataSto
 
 data class SolarUserPreferences(
     val keepScreenOn: Boolean = false,
-    val themeMode: SolarThemeMode = SolarThemeMode.DARK_ORANGE_GRAY,
+    val themeMode: SolarThemeMode = SolarThemeMode.LIGHT_NEUMORPHISM,
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
 )
@@ -46,6 +46,7 @@ class SolarPreferencesRepository(
     /**
      * Synchronously reads the user's persisted theme mode from SharedPreferences so the
      * Activity status bar, root surface, and WebView initialize without any color flicker.
+     * Defaults to [SolarThemeMode.LIGHT_NEUMORPHISM] ("Xám sáng nổi").
      */
     fun getSavedThemeMode(): SolarThemeMode {
         val stored = themePrefs.getString(KEY_SELECTED_THEME_MODE, null)
@@ -70,7 +71,7 @@ class SolarPreferencesRepository(
             }
         }
         .map { prefs ->
-            // Respect SharedPreferences as the primary source of truth; migrate v1.6 toggle once if absent
+            // Respect SharedPreferences as primary source of truth; default to Xám sáng nổi
             val savedKey = themePrefs.getString(KEY_SELECTED_THEME_MODE, null)
             val resolvedTheme = if (savedKey != null) {
                 SolarThemeMode.fromStorageKey(savedKey)
@@ -79,7 +80,7 @@ class SolarPreferencesRepository(
                 if (legacyEnabled == false) {
                     SolarThemeMode.ORIGINAL_WEB
                 } else {
-                    SolarThemeMode.DARK_ORANGE_GRAY
+                    SolarThemeMode.LIGHT_NEUMORPHISM
                 }
             }
 

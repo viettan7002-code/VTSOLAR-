@@ -36,7 +36,7 @@ data class MonitorUiState(
     val availableUpdate: UpdateInfo? = null,
     val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     val keepScreenOn: Boolean = false,
-    val themeMode: SolarThemeMode = SolarThemeMode.DARK_ORANGE_GRAY,
+    val themeMode: SolarThemeMode = SolarThemeMode.LIGHT_NEUMORPHISM,
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
     val statusBannerMessage: String? = null,

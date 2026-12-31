@@ -39,7 +39,7 @@ import com.example.ui.components.QuickControlOverlay
 import com.example.ui.components.TopEnergyProgressBar
 import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.components.UpdateCheckErrorDialog
-import com.example.ui.theme.CementGrayBase
+import com.example.ui.theme.AshGrayBase
 import com.example.ui.theme.LightNeuBase
 import com.example.ui.theme.SolarThemeMode
 import com.example.util.AppUpdateChecker
@@ -71,7 +71,7 @@ fun SolarMonitorScreen(
     }
     var pendingApkToInstall by remember { mutableStateOf<DownloadedApk?>(null) }
 
-    val rootBackgroundColor = if (uiState.themeMode.isLightShell) LightNeuBase else CementGrayBase
+    val rootBackgroundColor = if (uiState.themeMode.isLightShell) LightNeuBase else AshGrayBase
 
     fun openSystemApkInstaller(downloadedApk: DownloadedApk) {
         val result = AppUpdateChecker.launchApkInstaller(context, downloadedApk)
@@ -339,8 +339,8 @@ fun SolarMonitorScreen(
                 },
                 onSelectThemeMode = { selectedMode ->
                     val statusMsg = when (selectedMode) {
-                        SolarThemeMode.DARK_ORANGE_GRAY -> context.getString(R.string.status_theme_dark_orange)
                         SolarThemeMode.LIGHT_NEUMORPHISM -> context.getString(R.string.status_theme_light_neu)
+                        SolarThemeMode.ASH_GRAY_3D -> context.getString(R.string.status_theme_ash_gray_3d)
                         SolarThemeMode.ORIGINAL_WEB -> context.getString(R.string.status_theme_original_web)
                     }
                     viewModel.selectThemeMode(selectedMode, statusMsg)

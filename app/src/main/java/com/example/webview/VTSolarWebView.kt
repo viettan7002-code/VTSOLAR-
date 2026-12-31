@@ -41,7 +41,7 @@ class VTSolarWebView @JvmOverloads constructor(
 ) : WebView(context, attrs, defStyleAttr) {
 
     @Volatile
-    var currentThemeMode: SolarThemeMode = SolarThemeMode.DARK_ORANGE_GRAY
+    var currentThemeMode: SolarThemeMode = SolarThemeMode.LIGHT_NEUMORPHISM
 
     fun syncInjectedTheme(mode: SolarThemeMode) {
         currentThemeMode = mode
@@ -50,7 +50,7 @@ class VTSolarWebView @JvmOverloads constructor(
     }
 
     internal fun applyWebViewSurfaceColor(mode: SolarThemeMode) {
-        val hex = if (mode.isLightShell) "#E0E5EC" else "#2A2D32"
+        val hex = if (mode.isLightShell) "#E0E5EC" else "#32363D"
         setBackgroundColor(hex.toColorInt())
     }
 }

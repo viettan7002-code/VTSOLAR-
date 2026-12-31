@@ -23,53 +23,30 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Dual-light-source Extruded (Convex) Neumorphism modifier.
+ * Dual-light-source Extruded (Convex) Borderless 3D Neumorphism modifier.
  *
- * - Dark Cement Gray mode: #2A2D32 surface, #3A3D42 top-left + #18191C bottom-right shadows,
- *   and crisp 1.dp Energy Orange (#FF6B00) border.
- * - Light Gray High-Elevation mode: Monolithic #E0E5EC surface, deep #B8BFC9 bottom-right
- *   + bright #FFFFFF top-left shadows, strictly borderless (0.dp).
+ * - Light Gray High-Elevation mode ("Xám sáng nổi"): Monolithic #E0E5EC surface, deep #B8BFC9
+ *   bottom-right + bright #FFFFFF top-left shadows, strictly borderless (0.dp).
+ * - Ash Gray 3D mode ("Xám tro 3D"): Monolithic #32363D surface, deep #22252A bottom-right
+ *   + lifted #424750 top-left shadows, strictly borderless (0.dp).
  */
 fun Modifier.neumorphicSurface(
-    cornerRadius: Dp = 18.dp,
-    surfaceColor: Color = CementGrayBase,
-    lightShadowColor: Color = NeumorphicLightShadow,
-    darkShadowColor: Color = NeumorphicDarkShadow,
-    borderColor: Color = EnergyOrange,
-    borderWidth: Dp = 1.dp,
-    shadowOffset: Dp = 4.dp,
-    shadowBlur: Dp = 8.dp,
-    isActiveGlow: Boolean = false,
+    cornerRadius: Dp = 16.dp,
+    surfaceColor: Color = AshGrayBase,
+    lightShadowColor: Color = AshGrayShadowLight,
+    darkShadowColor: Color = AshGrayShadowDark,
+    borderColor: Color = Color.Transparent,
+    borderWidth: Dp = 0.dp,
+    shadowOffset: Dp = 6.dp,
+    shadowBlur: Dp = 12.dp,
     isLightNeumorphism: Boolean = false,
 ): Modifier = composed {
     val shape = RoundedCornerShape(cornerRadius)
     val effectiveSurface = if (isLightNeumorphism) LightNeuBase else surfaceColor
     val effectiveLightShadow = if (isLightNeumorphism) LightNeuHighlight else lightShadowColor
     val effectiveDarkShadow = if (isLightNeumorphism) LightNeuShadow else darkShadowColor
-    val effectiveBorderWidth = if (isLightNeumorphism) 0.dp else borderWidth
-    val effectiveOffset = if (isLightNeumorphism) (shadowOffset * 1.45f).coerceAtLeast(5.dp) else shadowOffset
-    val effectiveBlur = if (isLightNeumorphism) (shadowBlur * 1.45f).coerceAtLeast(10.dp) else shadowBlur
-
-    val surfaceBrush = if (isLightNeumorphism) {
-        // Pure monolithic #E0E5EC extrusion for seamless borderless light Neumorphism
-        Brush.linearGradient(colors = listOf(effectiveSurface, effectiveSurface))
-    } else {
-        Brush.linearGradient(
-            colors = if (isActiveGlow) {
-                listOf(
-                    Color(0xFF35302D),
-                    effectiveSurface,
-                    CementGrayDark,
-                )
-            } else {
-                listOf(
-                    Color(0xFF31353B),
-                    effectiveSurface,
-                    Color(0xFF26292E),
-                )
-            },
-        )
-    }
+    val effectiveOffset = shadowOffset.coerceAtLeast(4.dp)
+    val effectiveBlur = shadowBlur.coerceAtLeast(8.dp)
 
     this
         .drawBehind {
@@ -82,7 +59,7 @@ fun Modifier.neumorphicSurface(
                     isAntiAlias = true
                 }
 
-                // Bottom-Right Dark Shadow (#B8BFC9 in Light mode, #18191C in Dark mode)
+                // Bottom-Right Dark Shadow (#B8BFC9 in Light mode, #22252A in Ash Gray 3D mode)
                 frameworkPaint.color = effectiveDarkShadow.toArgb()
                 frameworkPaint.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
                 canvas.nativeCanvas.drawRoundRect(
@@ -95,12 +72,9 @@ fun Modifier.neumorphicSurface(
                     frameworkPaint,
                 )
 
-                // Top-Left Bright Highlight (#FFFFFF in Light mode, #3A3D42 in Dark mode)
+                // Top-Left Bright Highlight (#FFFFFF in Light mode, #424750 in Ash Gray 3D mode)
                 frameworkPaint.color = effectiveLightShadow.toArgb()
-                frameworkPaint.maskFilter = BlurMaskFilter(
-                    if (isLightNeumorphism) blurPx else blurPx * 0.9f,
-                    BlurMaskFilter.Blur.NORMAL,
-                )
+                frameworkPaint.maskFilter = BlurMaskFilter(blurPx, BlurMaskFilter.Blur.NORMAL)
                 canvas.nativeCanvas.drawRoundRect(
                     -offsetPx,
                     -offsetPx,
@@ -111,30 +85,15 @@ fun Modifier.neumorphicSurface(
                     frameworkPaint,
                 )
 
-                // Optional Soft Energy Orange Glow when active in dark mode
-                if (isActiveGlow && !isLightNeumorphism) {
-                    frameworkPaint.color = EnergyOrangeGlow.toArgb()
-                    frameworkPaint.maskFilter = BlurMaskFilter(blurPx * 1.4f, BlurMaskFilter.Blur.NORMAL)
-                    canvas.nativeCanvas.drawRoundRect(
-                        0f,
-                        0f,
-                        size.width,
-                        size.height,
-                        radiusPx,
-                        radiusPx,
-                        frameworkPaint,
-                    )
-                }
-
                 frameworkPaint.maskFilter = null
             }
         }
         .clip(shape)
-        .background(brush = surfaceBrush, shape = shape)
+        .background(color = effectiveSurface, shape = shape)
         .then(
-            if (effectiveBorderWidth > 0.dp) {
+            if (borderWidth > 0.dp && borderColor != Color.Transparent) {
                 Modifier.border(
-                    width = effectiveBorderWidth,
+                    width = borderWidth,
                     color = borderColor,
                     shape = shape,
                 )
@@ -145,24 +104,29 @@ fun Modifier.neumorphicSurface(
 }
 
 /**
- * Concave / Pressed (Inset) Neumorphism modifier for recessed inner containers, selected pills,
- * and pressed states. Strictly borderless in Light Gray mode with deep inner shadows
- * (#B8BFC9 top-left inset, #FFFFFF bottom-right inset).
+ * Concave / Pressed (Inset) Borderless 3D Neumorphism modifier for recessed inner containers,
+ * selected pills, and pressed states.
+ *
+ * - Light Gray mode: #E0E5EC with #B8BFC9 top-left + #FFFFFF bottom-right inner shadows.
+ * - Ash Gray 3D mode: #32363D with #22252A top-left + #424750 bottom-right inner shadows.
  */
 fun Modifier.neumorphicInsetSurface(
     cornerRadius: Dp = 14.dp,
-    surfaceColor: Color = LightNeuBase,
-    lightShadowColor: Color = LightNeuHighlight,
-    darkShadowColor: Color = LightNeuShadow,
-    shadowOffset: Dp = 5.dp,
-    shadowBlur: Dp = 10.dp,
-    borderColor: Color = Color.Transparent,
-    borderWidth: Dp = 0.dp,
+    surfaceColor: Color = AshGrayBase,
+    lightShadowColor: Color = AshGrayShadowLight,
+    darkShadowColor: Color = AshGrayShadowDark,
+    shadowOffset: Dp = 4.dp,
+    shadowBlur: Dp = 8.dp,
+    isLightNeumorphism: Boolean = false,
 ): Modifier = composed {
     val shape = RoundedCornerShape(cornerRadius)
+    val effectiveSurface = if (isLightNeumorphism) LightNeuBase else surfaceColor
+    val effectiveLightShadow = if (isLightNeumorphism) LightNeuHighlight else lightShadowColor
+    val effectiveDarkShadow = if (isLightNeumorphism) LightNeuShadow else darkShadowColor
+
     this
         .clip(shape)
-        .background(surfaceColor, shape)
+        .background(effectiveSurface, shape)
         .drawWithContent {
             drawContent()
             val radiusPx = cornerRadius.toPx()
@@ -193,7 +157,7 @@ fun Modifier.neumorphicInsetSurface(
                 }
 
                 // Inner Top-Left Dark Shadow
-                strokePaint.color = darkShadowColor.toArgb()
+                strokePaint.color = effectiveDarkShadow.toArgb()
                 native.drawRoundRect(
                     -halfStroke + offsetPx,
                     -halfStroke + offsetPx,
@@ -204,8 +168,8 @@ fun Modifier.neumorphicInsetSurface(
                     strokePaint,
                 )
 
-                // Inner Bottom-Right Bright White Highlight
-                strokePaint.color = lightShadowColor.toArgb()
+                // Inner Bottom-Right Highlight
+                strokePaint.color = effectiveLightShadow.toArgb()
                 native.drawRoundRect(
                     -halfStroke - offsetPx,
                     -halfStroke - offsetPx,
@@ -220,13 +184,6 @@ fun Modifier.neumorphicInsetSurface(
                 native.restore()
             }
         }
-        .then(
-            if (borderWidth > 0.dp) {
-                Modifier.border(borderWidth, borderColor, shape)
-            } else {
-                Modifier
-            },
-        )
 }
 
 @Composable
@@ -236,10 +193,6 @@ fun glassNeumorphicBrush(isLightNeumorphism: Boolean = false): Brush = if (isLig
     )
 } else {
     Brush.verticalGradient(
-        colors = listOf(
-            Color(0xF032363D),
-            CementGrayGlass,
-            Color(0xF224272C),
-        ),
+        colors = listOf(AshGrayBase, AshGrayBase),
     )
 }

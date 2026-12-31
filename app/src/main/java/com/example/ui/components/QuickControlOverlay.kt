@@ -9,7 +9,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LightMode
@@ -77,12 +75,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
-import com.example.ui.theme.CementGrayBase
-import com.example.ui.theme.CementGrayDark
-import com.example.ui.theme.DividerSubtle
-import com.example.ui.theme.EnergyOrange
-import com.example.ui.theme.EnergyOrangeLight
-import com.example.ui.theme.EnergyOrangeSubtle
+import com.example.ui.theme.AshGrayAccentAmber
+import com.example.ui.theme.AshGrayAccentEmerald
+import com.example.ui.theme.AshGrayBase
+import com.example.ui.theme.AshGrayShadowDark
+import com.example.ui.theme.AshGrayShadowLight
+import com.example.ui.theme.AshGrayTextMuted
+import com.example.ui.theme.AshGrayTextPrimary
+import com.example.ui.theme.AshGrayTextSecondary
 import com.example.ui.theme.LightNeuAccentOrange
 import com.example.ui.theme.LightNeuBase
 import com.example.ui.theme.LightNeuShadow
@@ -90,9 +90,6 @@ import com.example.ui.theme.LightNeuTextMuted
 import com.example.ui.theme.LightNeuTextPrimary
 import com.example.ui.theme.LightNeuTextSecondary
 import com.example.ui.theme.SolarThemeMode
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.glassNeumorphicBrush
 import com.example.ui.theme.neumorphicInsetSurface
 import com.example.ui.theme.neumorphicSurface
@@ -145,7 +142,7 @@ fun QuickControlOverlay(
         var offsetX by remember { mutableFloatStateOf(maxX) }
         var offsetY by remember { mutableFloatStateOf(minY) }
 
-        // Restore saved (offsetX, offsetY) from SharedPreferences or default to TopEnd ("MQ" spot)
+        // Restore saved (offsetX, offsetY) from SharedPreferences or default to TopEnd ("VT" spot)
         LaunchedEffect(maxX, maxY) {
             if (!initialized && containerWidthPx > 0f && containerHeightPx > 0f) {
                 val hasSaved = prefs.getBoolean(KEY_FAB_HAS_SAVED, false)
@@ -190,7 +187,7 @@ fun QuickControlOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(if (isLightNeu) Color(0x451E242B) else Color(0x5A121417))
+                    .background(if (isLightNeu) Color(0x451E242B) else Color(0x6614171C))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -248,10 +245,9 @@ fun QuickControlOverlay(
             )
         }
 
-        // Free-Draggable 44.dp Circular Neumorphic Settings Button (48.dp touch target)
-        // Defaults to TopEnd ("MQ" position), persists (offsetX, offsetY) in SharedPreferences,
-        // adapts to Borderless High-Elevation Light Gray (#E0E5EC) or Dark Cement Gray,
-        // and auto-hides while Settings Menu is open.
+        // Free-Draggable 44.dp Circular Borderless 3D Neumorphic Settings Button (48.dp touch target)
+        // Synchronizes seamlessly with both Light Gray (#E0E5EC) and Ash Gray 3D (#32363D),
+        // persists (offsetX, offsetY) in SharedPreferences, and auto-hides while Menu is open.
         AnimatedVisibility(
             visible = !isExpanded,
             enter = fadeIn() + scaleIn(initialScale = 0.82f),
@@ -267,12 +263,10 @@ fun QuickControlOverlay(
                     .size(fabVisualSizeDp)
                     .neumorphicSurface(
                         cornerRadius = 22.dp,
-                        surfaceColor = CementGrayBase,
-                        borderColor = EnergyOrange,
-                        borderWidth = if (isLightNeu) 0.dp else 1.dp,
-                        shadowOffset = if (isLightNeu) 5.dp else 3.dp,
-                        shadowBlur = if (isLightNeu) 10.dp else 8.dp,
-                        isActiveGlow = keepScreenOn && !isLightNeu,
+                        surfaceColor = AshGrayBase,
+                        borderWidth = 0.dp,
+                        shadowOffset = 5.dp,
+                        shadowBlur = 10.dp,
                         isLightNeumorphism = isLightNeu,
                     )
                     .pointerInput(minX, maxX, minY, maxY) {
@@ -301,7 +295,7 @@ fun QuickControlOverlay(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = ripple(
-                            color = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight,
+                            color = if (isLightNeu) LightNeuAccentOrange else AshGrayAccentEmerald,
                         ),
                         role = Role.Button,
                         onClick = onToggleMenu,
@@ -314,12 +308,13 @@ fun QuickControlOverlay(
                     tint = when {
                         isLightNeu && keepScreenOn -> LightNeuAccentOrange
                         isLightNeu -> LightNeuTextPrimary
-                        else -> EnergyOrangeLight
+                        keepScreenOn -> AshGrayAccentAmber
+                        else -> AshGrayTextPrimary
                     },
                     modifier = Modifier.size(21.dp),
                 )
 
-                // Live Keep-Screen-On Orange Indicator LED on the button corner
+                // Live Keep-Screen-On Indicator LED on the button corner
                 if (keepScreenOn) {
                     Box(
                         modifier = Modifier
@@ -329,15 +324,12 @@ fun QuickControlOverlay(
                             .clip(CircleShape)
                             .background(
                                 Brush.radialGradient(
-                                    colors = listOf(Color(0xFFFFD166), EnergyOrange),
+                                    colors = if (isLightNeu) {
+                                        listOf(Color(0xFFFFB74D), LightNeuAccentOrange)
+                                    } else {
+                                        listOf(Color(0xFFFDE68A), AshGrayAccentAmber)
+                                    },
                                 ),
-                            )
-                            .then(
-                                if (isLightNeu) {
-                                    Modifier
-                                } else {
-                                    Modifier.border(0.8.dp, CementGrayDark, CircleShape)
-                                },
                             )
                             .testTag("fab_keep_screen_led"),
                     )
@@ -362,19 +354,20 @@ private fun QuickMenuCard(
     modifier: Modifier = Modifier,
 ) {
     val isLightNeu = themeMode.isLightShell
-    val titleColor = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight
-    val subtitleColor = if (isLightNeu) LightNeuTextSecondary else TextSecondary
+    val titleColor = if (isLightNeu) LightNeuAccentOrange else AshGrayAccentEmerald
+    val boltColor = if (isLightNeu) LightNeuAccentOrange else AshGrayAccentAmber
+    val subtitleColor = if (isLightNeu) LightNeuTextSecondary else AshGrayTextSecondary
+    val dividerColor = if (isLightNeu) LightNeuShadow else AshGrayShadowLight
 
     Column(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = modifier
             .neumorphicSurface(
                 cornerRadius = 22.dp,
-                surfaceColor = CementGrayBase,
-                borderColor = EnergyOrange,
-                borderWidth = if (isLightNeu) 0.dp else 1.dp,
-                shadowOffset = if (isLightNeu) 7.dp else 5.dp,
-                shadowBlur = if (isLightNeu) 14.dp else 12.dp,
+                surfaceColor = AshGrayBase,
+                borderWidth = 0.dp,
+                shadowOffset = 7.dp,
+                shadowBlur = 14.dp,
                 isLightNeumorphism = isLightNeu,
             )
             .background(glassNeumorphicBrush(isLightNeumorphism = isLightNeu))
@@ -390,27 +383,19 @@ private fun QuickMenuCard(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(30.dp)
-                    .then(
-                        if (isLightNeu) {
-                            Modifier.neumorphicInsetSurface(
-                                cornerRadius = 10.dp,
-                                surfaceColor = LightNeuBase,
-                                shadowOffset = 3.dp,
-                                shadowBlur = 6.dp,
-                            )
-                        } else {
-                            Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(EnergyOrangeSubtle)
-                                .border(1.dp, EnergyOrange, RoundedCornerShape(8.dp))
-                        },
+                    .size(32.dp)
+                    .neumorphicInsetSurface(
+                        cornerRadius = 10.dp,
+                        surfaceColor = AshGrayBase,
+                        shadowOffset = 3.dp,
+                        shadowBlur = 6.dp,
+                        isLightNeumorphism = isLightNeu,
                     ),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Bolt,
                     contentDescription = null,
-                    tint = titleColor,
+                    tint = boltColor,
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -471,7 +456,7 @@ private fun QuickMenuCard(
             onClick = onGoHome,
         )
 
-        // 3. Giữ sáng (with orange status LED indicator)
+        // 3. Giữ sáng (with live amber status LED indicator)
         QuickMenuActionButton(
             label = stringResource(R.string.action_keep_screen_on),
             icon = if (keepScreenOn) Icons.Rounded.LightMode else Icons.Outlined.LightMode,
@@ -483,7 +468,7 @@ private fun QuickMenuCard(
             onClick = onToggleKeepScreenOn,
         )
 
-        // 4. 3-Mode Theme Selector (Cam-Xám tối | Xám sáng nổi | Web gốc)
+        // 4. 3-Mode Theme Selector (Xám sáng nổi | Xám tro 3D | Web gốc)
         QuickMenuThemeSelector(
             selectedMode = themeMode,
             onSelectMode = onSelectThemeMode,
@@ -525,7 +510,7 @@ private fun QuickMenuCard(
                     Brush.horizontalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            if (isLightNeu) LightNeuShadow else EnergyOrange.copy(alpha = 0.55f),
+                            dividerColor,
                             Color.Transparent,
                         ),
                     ),
@@ -567,8 +552,8 @@ private fun QuickMenuThemeSelector(
 ) {
     val isLightNeu = selectedMode.isLightShell
     val options = listOf(
-        SolarThemeMode.DARK_ORANGE_GRAY to stringResource(R.string.theme_mode_dark_orange),
         SolarThemeMode.LIGHT_NEUMORPHISM to stringResource(R.string.theme_mode_light_neu),
+        SolarThemeMode.ASH_GRAY_3D to stringResource(R.string.theme_mode_ash_gray_3d),
         SolarThemeMode.ORIGINAL_WEB to stringResource(R.string.theme_mode_original_web),
     )
 
@@ -576,26 +561,13 @@ private fun QuickMenuThemeSelector(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .then(
-                if (isLightNeu) {
-                    Modifier.neumorphicSurface(
-                        cornerRadius = 16.dp,
-                        surfaceColor = LightNeuBase,
-                        borderWidth = 0.dp,
-                        shadowOffset = 5.dp,
-                        shadowBlur = 10.dp,
-                        isLightNeumorphism = true,
-                    )
-                } else {
-                    Modifier.neumorphicSurface(
-                        cornerRadius = 14.dp,
-                        surfaceColor = CementGrayBase,
-                        borderColor = EnergyOrange,
-                        borderWidth = 1.dp,
-                        shadowOffset = 3.dp,
-                        shadowBlur = 6.dp,
-                    )
-                },
+            .neumorphicSurface(
+                cornerRadius = 16.dp,
+                surfaceColor = AshGrayBase,
+                borderWidth = 0.dp,
+                shadowOffset = 5.dp,
+                shadowBlur = 10.dp,
+                isLightNeumorphism = isLightNeu,
             )
             .padding(horizontal = 10.dp, vertical = 10.dp)
             .testTag("quick_action_theme_selector"),
@@ -607,7 +579,7 @@ private fun QuickMenuThemeSelector(
             Icon(
                 imageVector = Icons.Rounded.Palette,
                 contentDescription = null,
-                tint = if (isLightNeu) LightNeuAccentOrange else EnergyOrange,
+                tint = if (isLightNeu) LightNeuAccentOrange else AshGrayAccentAmber,
                 modifier = Modifier.size(18.dp),
             )
             Text(
@@ -616,7 +588,7 @@ private fun QuickMenuThemeSelector(
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
-                color = if (isLightNeu) LightNeuTextPrimary else TextPrimary,
+                color = if (isLightNeu) LightNeuTextPrimary else AshGrayTextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -628,29 +600,23 @@ private fun QuickMenuThemeSelector(
         ) {
             options.forEach { (mode, label) ->
                 val isSelected = mode == selectedMode
-                val segmentModifier = when {
-                    isLightNeu && isSelected -> Modifier.neumorphicInsetSurface(
+                val segmentModifier = if (isSelected) {
+                    Modifier.neumorphicInsetSurface(
                         cornerRadius = 12.dp,
-                        surfaceColor = LightNeuBase,
+                        surfaceColor = AshGrayBase,
                         shadowOffset = 4.dp,
                         shadowBlur = 8.dp,
+                        isLightNeumorphism = isLightNeu,
                     )
-                    isLightNeu -> Modifier.neumorphicSurface(
+                } else {
+                    Modifier.neumorphicSurface(
                         cornerRadius = 12.dp,
-                        surfaceColor = LightNeuBase,
+                        surfaceColor = AshGrayBase,
                         borderWidth = 0.dp,
                         shadowOffset = 4.dp,
                         shadowBlur = 8.dp,
-                        isLightNeumorphism = true,
+                        isLightNeumorphism = isLightNeu,
                     )
-                    isSelected -> Modifier
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(EnergyOrangeSubtle)
-                        .border(1.dp, EnergyOrange, RoundedCornerShape(11.dp))
-                    else -> Modifier
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(CementGrayDark)
-                        .border(0.8.dp, DividerSubtle, RoundedCornerShape(11.dp))
                 }
 
                 Box(
@@ -662,7 +628,7 @@ private fun QuickMenuThemeSelector(
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = ripple(
-                                color = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight,
+                                color = if (isLightNeu) LightNeuAccentOrange else AshGrayAccentEmerald,
                             ),
                             role = Role.RadioButton,
                             onClick = { onSelectMode(mode) },
@@ -681,8 +647,8 @@ private fun QuickMenuThemeSelector(
                         color = when {
                             isLightNeu && isSelected -> LightNeuAccentOrange
                             isLightNeu -> LightNeuTextPrimary
-                            isSelected -> EnergyOrangeLight
-                            else -> TextSecondary
+                            isSelected -> AshGrayAccentEmerald
+                            else -> AshGrayTextSecondary
                         },
                         textAlign = TextAlign.Center,
                         maxLines = 2,
@@ -705,29 +671,22 @@ private fun QuickMenuActionButton(
     testTag: String,
     onClick: () -> Unit,
 ) {
-    val surfaceModifier = when {
-        isLightNeu && isActive -> Modifier.neumorphicInsetSurface(
+    val surfaceModifier = if (isActive) {
+        Modifier.neumorphicInsetSurface(
             cornerRadius = 16.dp,
-            surfaceColor = LightNeuBase,
+            surfaceColor = AshGrayBase,
             shadowOffset = 4.dp,
             shadowBlur = 8.dp,
+            isLightNeumorphism = isLightNeu,
         )
-        isLightNeu -> Modifier.neumorphicSurface(
+    } else {
+        Modifier.neumorphicSurface(
             cornerRadius = 16.dp,
-            surfaceColor = LightNeuBase,
+            surfaceColor = AshGrayBase,
             borderWidth = 0.dp,
             shadowOffset = 5.dp,
             shadowBlur = 10.dp,
-            isLightNeumorphism = true,
-        )
-        else -> Modifier.neumorphicSurface(
-            cornerRadius = 14.dp,
-            surfaceColor = CementGrayBase,
-            borderColor = EnergyOrange,
-            borderWidth = 1.dp,
-            shadowOffset = 3.dp,
-            shadowBlur = 6.dp,
-            isActiveGlow = isActive,
+            isLightNeumorphism = isLightNeu,
         )
     }
 
@@ -740,7 +699,7 @@ private fun QuickMenuActionButton(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(
-                    color = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight,
+                    color = if (isLightNeu) LightNeuAccentOrange else AshGrayAccentEmerald,
                 ),
                 role = Role.Button,
                 onClick = onClick,
@@ -750,8 +709,8 @@ private fun QuickMenuActionButton(
     ) {
         if (isLoading) {
             CircularProgressIndicator(
-                color = if (isLightNeu) LightNeuAccentOrange else EnergyOrangeLight,
-                trackColor = if (isLightNeu) LightNeuShadow else EnergyOrangeSubtle,
+                color = if (isLightNeu) LightNeuAccentOrange else AshGrayAccentEmerald,
+                trackColor = if (isLightNeu) LightNeuShadow else AshGrayShadowLight,
                 strokeWidth = 2.dp,
                 modifier = Modifier.size(18.dp),
             )
@@ -762,8 +721,8 @@ private fun QuickMenuActionButton(
                 tint = when {
                     isLightNeu && isActive -> LightNeuAccentOrange
                     isLightNeu -> LightNeuTextPrimary
-                    isActive -> EnergyOrangeLight
-                    else -> EnergyOrange
+                    isActive -> AshGrayAccentAmber
+                    else -> AshGrayAccentEmerald
                 },
                 modifier = Modifier.size(20.dp),
             )
@@ -780,8 +739,8 @@ private fun QuickMenuActionButton(
             color = when {
                 isLightNeu && isActive -> LightNeuAccentOrange
                 isLightNeu -> LightNeuTextPrimary
-                isActive -> EnergyOrangeLight
-                else -> TextPrimary
+                isActive -> AshGrayAccentAmber
+                else -> AshGrayTextPrimary
             },
             maxLines = 1,
             softWrap = false,
@@ -798,7 +757,11 @@ private fun QuickMenuActionButton(
                     .background(
                         if (isActive) {
                             Brush.radialGradient(
-                                colors = listOf(Color(0xFFFFD166), EnergyOrange),
+                                colors = if (isLightNeu) {
+                                    listOf(Color(0xFFFFD166), LightNeuAccentOrange)
+                                } else {
+                                    listOf(Color(0xFFFDE68A), AshGrayAccentAmber)
+                                },
                             )
                         } else if (isLightNeu) {
                             Brush.radialGradient(
@@ -806,18 +769,7 @@ private fun QuickMenuActionButton(
                             )
                         } else {
                             Brush.radialGradient(
-                                colors = listOf(TextMuted.copy(alpha = 0.45f), CementGrayDark),
-                            )
-                        },
-                    )
-                    .then(
-                        if (isLightNeu) {
-                            Modifier
-                        } else {
-                            Modifier.border(
-                                width = 1.dp,
-                                color = if (isActive) EnergyOrangeLight else TextMuted.copy(alpha = 0.5f),
-                                shape = CircleShape,
+                                colors = listOf(AshGrayTextMuted.copy(alpha = 0.45f), AshGrayShadowDark),
                             )
                         },
                     )

@@ -20,7 +20,7 @@ android {
     minSdk = 24
     targetSdk = 37
     versionCode = buildNumber
-    versionName = if (githubRunNumber != null) "2.2.$githubRunNumber" else "2.2"
+    versionName = if (githubRunNumber != null) "2.3.$githubRunNumber" else "2.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

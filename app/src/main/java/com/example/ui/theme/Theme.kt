@@ -10,29 +10,29 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.dp
 
-val LocalSolarThemeMode = staticCompositionLocalOf { SolarThemeMode.DARK_ORANGE_GRAY }
+val LocalSolarThemeMode = staticCompositionLocalOf { SolarThemeMode.LIGHT_NEUMORPHISM }
 
-private val VTSolarDarkColorScheme = darkColorScheme(
-    primary = EnergyOrange,
-    onPrimary = TextPrimary,
-    primaryContainer = EnergyOrangeSubtle,
-    onPrimaryContainer = EnergyOrangeLight,
-    secondary = EnergyOrangeLight,
-    onSecondary = CementGrayDark,
-    secondaryContainer = CementGrayElevated,
-    onSecondaryContainer = TextPrimary,
-    tertiary = StatusLiveGreen,
-    onTertiary = CementGrayDark,
-    background = CementGrayBase,
-    onBackground = TextPrimary,
-    surface = CementGrayBase,
-    onSurface = TextPrimary,
-    surfaceVariant = CementGrayElevated,
-    onSurfaceVariant = TextSecondary,
-    outline = EnergyOrange,
-    outlineVariant = DividerSubtle,
-    error = ErrorCrimson,
-    onError = TextPrimary,
+private val VTSolarAshGrayColorScheme = darkColorScheme(
+    primary = AshGrayAccentEmerald,
+    onPrimary = AshGrayShadowDark,
+    primaryContainer = AshGrayBase,
+    onPrimaryContainer = AshGrayAccentEmerald,
+    secondary = AshGrayAccentAmber,
+    onSecondary = AshGrayShadowDark,
+    secondaryContainer = AshGrayBase,
+    onSecondaryContainer = AshGrayTextPrimary,
+    tertiary = AshGrayAccentBlue,
+    onTertiary = AshGrayShadowDark,
+    background = AshGrayBase,
+    onBackground = AshGrayTextPrimary,
+    surface = AshGrayBase,
+    onSurface = AshGrayTextPrimary,
+    surfaceVariant = AshGrayBase,
+    onSurfaceVariant = AshGrayTextSecondary,
+    outline = AshGrayShadowLight,
+    outlineVariant = AshGrayShadowDark,
+    error = AshGrayErrorCoral,
+    onError = AshGrayShadowDark,
 )
 
 private val VTSolarLightNeuColorScheme = lightColorScheme(
@@ -60,20 +60,20 @@ private val VTSolarLightNeuColorScheme = lightColorScheme(
 
 private val VTSolarShapes = Shapes(
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(30.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 @Composable
 fun VTSolarTheme(
-    themeMode: SolarThemeMode = SolarThemeMode.DARK_ORANGE_GRAY,
+    themeMode: SolarThemeMode = SolarThemeMode.LIGHT_NEUMORPHISM,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = if (themeMode.isLightShell) {
         VTSolarLightNeuColorScheme
     } else {
-        VTSolarDarkColorScheme
+        VTSolarAshGrayColorScheme
     }
 
     CompositionLocalProvider(LocalSolarThemeMode provides themeMode) {

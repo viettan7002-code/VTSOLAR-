@@ -54,10 +54,10 @@ class MainActivity : ComponentActivity() {
                 isAppearanceLightNavigationBars = true
             }
         } else {
-            val cementGrayArgb = Color.parseColor("#2A2D32")
+            val ashGrayArgb = Color.parseColor("#32363D")
             enableEdgeToEdge(
-                statusBarStyle = SystemBarStyle.dark(cementGrayArgb),
-                navigationBarStyle = SystemBarStyle.dark(cementGrayArgb),
+                statusBarStyle = SystemBarStyle.dark(ashGrayArgb),
+                navigationBarStyle = SystemBarStyle.dark(ashGrayArgb),
             )
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 isAppearanceLightStatusBars = false

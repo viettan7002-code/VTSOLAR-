@@ -5,19 +5,22 @@ import com.example.ui.theme.SolarThemeMode
 import org.json.JSONObject
 
 /**
- * Multi-theme CSS/JS injector for https://manhquansolar.io.vn/ (v2.2).
+ * Multi-theme CSS/JS injector for https://manhquansolar.io.vn/ (v2.3).
  *
  * Supports:
- * - [SolarThemeMode.DARK_ORANGE_GRAY]: Cement Gray (#2A2D32 / #2E3238) + 1px #FF6B00 borders
  * - [SolarThemeMode.LIGHT_NEUMORPHISM]: Borderless High-Elevation Light Gray (#E0E5EC) with deep
  *   convex (#B8BFC9 / #FFFFFF) and concave inset shadows + high-contrast dark charcoal & vivid
  *   solar metric typography (#1E242B, #4A5568, #E65100, #00695C, #1565C0)
- * - [SolarThemeMode.ORIGINAL_WEB]: Clean removal of all injected styles and DOM markers
+ * - [SolarThemeMode.ASH_GRAY_3D]: Borderless Deep 3D Ash Gray (#32363D) with sculpted dual
+ *   shadows (#22252A / #424750), luminous silver-white typography (#F1F5F9, #94A3B8), and emerald
+ *   (#34D399) / warm amber (#FBBF24) energy highlights
+ * - [SolarThemeMode.ORIGINAL_WEB]: Clean removal of all injected styles, DOM markers, and SVG
+ *   inverter overlays so original device photos and website styling appear untouched
  *
- * Includes v2.2 responsive & contrast fixes (21px right-aligned power readout separated >=12px
- * from wrapped <=72% status row, deep #00695C savings typography on Light Neumorphism, 0.92 zoom
- * scale, unclipped TIỀN TIẾT KIỆM / Sản lượng hôm nay, MQ -> VT branding, and Google Play promo
- * dismissal).
+ * Replaces raw inverter device photos (`<img>`) on both the Home device cards and the ENERGY FLOW
+ * diagram with a theme-synchronized minimalist Solar Inverter SVG icon (rounded chassis, LCD sine
+ * wave, dual status LEDs, lightning/solar emblem), while preserving v2.2 non-overlapping layouts,
+ * MQ -> VT branding, and Google Play promo dismissal.
  */
 object SolarThemeInjector {
 
@@ -27,20 +30,20 @@ object SolarThemeInjector {
                 removeTheme(webView)
                 replaceMqBadgeWithVt(webView)
             }
-            SolarThemeMode.DARK_ORANGE_GRAY -> {
-                replaceMqBadgeWithVt(webView)
-                injectTheme(
-                    webView = webView,
-                    modeKey = "dark",
-                    cssText = SolarThemeCss.DARK_ORANGE_GRAY_CSS,
-                )
-            }
             SolarThemeMode.LIGHT_NEUMORPHISM -> {
                 replaceMqBadgeWithVt(webView)
                 injectTheme(
                     webView = webView,
                     modeKey = "light",
                     cssText = SolarThemeCss.LIGHT_NEUMORPHISM_CSS,
+                )
+            }
+            SolarThemeMode.ASH_GRAY_3D -> {
+                replaceMqBadgeWithVt(webView)
+                injectTheme(
+                    webView = webView,
+                    modeKey = "ash",
+                    cssText = SolarThemeCss.ASH_GRAY_3D_CSS,
                 )
             }
         }
@@ -60,9 +63,30 @@ object SolarThemeInjector {
                     var CSS_TEXT = $quotedCss;
                     var STYLE_ID = 'vtsolar-neumorphic-theme';
 
+                    // Minimalist Solar Inverter SVG (rounded chassis, LCD sine wave, dual LEDs, lightning bolt)
+                    // Colors automatically sync with active theme via CSS custom properties.
+                    var INVERTER_SVG_MARKUP =
+                        '<svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+                            '<rect x="9" y="5" width="30" height="36" rx="6" stroke="var(--inv-stroke)" stroke-width="2.3" />' +
+                            '<rect x="14" y="10" width="20" height="12" rx="3" fill="var(--inv-screen)" stroke="var(--inv-stroke)" stroke-width="1.6" />' +
+                            '<path d="M16.5 16 C18.1 12.2, 20.1 12.2, 21.8 16 C23.5 19.8, 25.5 19.8, 27.2 16 C28.2 13.7, 29.9 13.4, 31.5 16" stroke="var(--inv-teal)" stroke-width="2" stroke-linecap="round" fill="none" />' +
+                            '<circle cx="17" cy="27.5" r="2.1" fill="var(--inv-teal)" />' +
+                            '<circle cx="22.5" cy="27.5" r="1.6" fill="var(--inv-accent)" />' +
+                            '<line x1="15" y1="34" x2="21.5" y2="34" stroke="var(--inv-stroke)" stroke-width="1.8" stroke-linecap="round" opacity="0.65" />' +
+                            '<path d="M30.6 24.4 L26.3 31.1 H29.9 L28.1 37.2 L33.5 29.6 H29.8 Z" fill="var(--inv-accent)" />' +
+                            '<line x1="16" y1="41" x2="16" y2="44.2" stroke="var(--inv-stroke)" stroke-width="2.2" stroke-linecap="round" />' +
+                            '<line x1="24" y1="41" x2="24" y2="44.2" stroke="var(--inv-stroke)" stroke-width="2.2" stroke-linecap="round" />' +
+                            '<line x1="32" y1="41" x2="32" y2="44.2" stroke="var(--inv-stroke)" stroke-width="2.2" stroke-linecap="round" />' +
+                        '</svg>';
+
                     // Reset stale contrast markers when switching themes
                     if (window.__vtsolarThemeMode && window.__vtsolarThemeMode !== MODE) {
-                        var resetAttrs = ['data-vtsolar-light-text', 'data-vtsolar-light-icon'];
+                        var resetAttrs = [
+                            'data-vtsolar-light-text',
+                            'data-vtsolar-light-icon',
+                            'data-vtsolar-ash-text',
+                            'data-vtsolar-ash-icon'
+                        ];
                         for (var r = 0; r < resetAttrs.length; r++) {
                             var oldNodes = document.querySelectorAll('[' + resetAttrs[r] + ']');
                             for (var k = 0; k < oldNodes.length; k++) {
@@ -127,6 +151,14 @@ object SolarThemeInjector {
                         return lum < 68 && (maxC - minC) < 52;
                     }
 
+                    function isLightOrWhiteBg(rgb) {
+                        if (!rgb) return false;
+                        var maxC = Math.max(rgb.r, rgb.g, rgb.b);
+                        var minC = Math.min(rgb.r, rgb.g, rgb.b);
+                        var lum = 0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b;
+                        return lum >= 200 && (maxC - minC) < 36;
+                    }
+
                     function isTintedTileBg(rgb) {
                         if (!rgb) return false;
                         var lum = 0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b;
@@ -139,13 +171,16 @@ object SolarThemeInjector {
                             var dLight = Math.abs(rgb.r - 224) + Math.abs(rgb.g - 229) + Math.abs(rgb.b - 236);
                             return dLight <= 12;
                         }
-                        var d1 = Math.abs(rgb.r - 42) + Math.abs(rgb.g - 45) + Math.abs(rgb.b - 50);
-                        var d2 = Math.abs(rgb.r - 46) + Math.abs(rgb.g - 50) + Math.abs(rgb.b - 56);
-                        return d1 <= 12 || d2 <= 12;
+                        var dAsh = Math.abs(rgb.r - 50) + Math.abs(rgb.g - 54) + Math.abs(rgb.b - 61);
+                        return dAsh <= 12;
                     }
 
                     function isChartSubtree(el) {
                         return !!(el.closest && el.closest('canvas, .recharts-wrapper, .echarts, [class*="chart-container"], [class*="apexcharts"]'));
+                    }
+
+                    function isInverterSvgSubtree(el) {
+                        return !!(el.closest && el.closest('[data-vtsolar-inverter-icon="1"]'));
                     }
 
                     function isMetricSubcardLabel(upperTxt) {
@@ -203,6 +238,126 @@ object SolarThemeInjector {
                             upperTxt.indexOf('CHO HOAT DONG') !== -1 ||
                             upperTxt.indexOf('ĐANG SẠC') !== -1 ||
                             upperTxt.indexOf('DANG SAC') !== -1;
+                    }
+
+                    function mountInverterSvgForImage(img, ctx) {
+                        if (!img || img.tagName !== 'IMG') return;
+                        img.setAttribute('data-vtsolar-inverter-img', '1');
+
+                        var existingNext = img.nextElementSibling;
+                        if (existingNext && existingNext.getAttribute('data-vtsolar-inverter-icon') === '1') {
+                            if (ctx && existingNext.getAttribute('data-vtsolar-inverter-ctx') !== ctx) {
+                                existingNext.setAttribute('data-vtsolar-inverter-ctx', ctx);
+                            }
+                            return;
+                        }
+
+                        var iconBox = document.createElement('span');
+                        iconBox.setAttribute('data-vtsolar-inverter-icon', '1');
+                        iconBox.setAttribute('data-vtsolar-inverter-ctx', ctx || 'card');
+                        iconBox.setAttribute('aria-hidden', 'true');
+                        iconBox.innerHTML = INVERTER_SVG_MARKUP;
+
+                        if (img.parentNode) {
+                            img.insertAdjacentElement('afterend', iconBox);
+                            var host = img.parentElement;
+                            if (host && host.tagName !== 'BODY' && host.tagName !== 'MAIN' &&
+                                !host.hasAttribute('data-vtsolar-card') &&
+                                !host.hasAttribute('data-vtsolar-device-header')) {
+                                var hostText = (host.textContent || '').trim();
+                                var hostRect = host.getBoundingClientRect();
+                                if (hostText === '' && hostRect.width <= 120 && hostRect.height <= 120) {
+                                    host.setAttribute('data-vtsolar-inverter-host', '1');
+                                    host.removeAttribute('data-vtsolar-subcard');
+                                    host.removeAttribute('data-vtsolar-orange-btn');
+                                }
+                            }
+                        }
+                    }
+
+                    function detectAndReplaceInverterImages(winW) {
+                        var imgs = document.querySelectorAll('img');
+                        var pageTextUpper = document.body ? (document.body.textContent || '').toUpperCase() : '';
+                        var onEnergyFlowPage = pageTextUpper.indexOf('ENERGY FLOW') !== -1;
+
+                        for (var i = 0; i < imgs.length; i++) {
+                            var img = imgs[i];
+                            if (!img || img.getAttribute('data-vtsolar-promo-hidden') === '1') continue;
+                            if (img.closest && img.closest('[data-vtsolar-promo-hidden="1"], [data-vtsolar-bottom-nav="1"]')) continue;
+
+                            // If already tagged, ensure sibling SVG icon is still mounted after SPA re-renders
+                            if (img.getAttribute('data-vtsolar-inverter-img') === '1') {
+                                var prevCtx = (img.nextElementSibling && img.nextElementSibling.getAttribute('data-vtsolar-inverter-ctx')) ||
+                                    (img.hasAttribute('data-vtsolar-device-thumb') ? 'card' : 'flow');
+                                mountInverterSvgForImage(img, prevCtx);
+                                continue;
+                            }
+
+                            var rect = img.getBoundingClientRect();
+                            if (rect.width < 16 || rect.height < 16 || rect.width > 160 || rect.height > 160) continue;
+
+                            var srcAlt = ((img.getAttribute('src') || '') + ' ' +
+                                (img.getAttribute('alt') || '') + ' ' +
+                                (typeof img.className === 'string' ? img.className : '')).toLowerCase();
+
+                            // Exclude unrelated icons (solar panel, battery, grid tower, house, avatars, play store badges)
+                            if (/(avatar|user|profile|google|play[-_]?store|flag|qr|banner|solar[-_]?panel|battery|grid[-_]?tower|house|home[-_]?icon)/i.test(srcAlt)) {
+                                continue;
+                            }
+
+                            // 1. Home device list thumbnail (already detected inside device card header)
+                            if (img.getAttribute('data-vtsolar-device-thumb') === '1' ||
+                                (img.closest && img.closest('[data-vtsolar-device-header="1"]'))) {
+                                mountInverterSvgForImage(img, 'card');
+                                continue;
+                            }
+
+                            // 2. ENERGY FLOW center inverter / MPPT node ("MPPT 34 W" / "INV 204 W")
+                            var matchedFlow = false;
+                            if (onEnergyFlowPage) {
+                                var cur = img.parentElement;
+                                for (var d = 0; d < 3 && cur; d++) {
+                                    if (cur.tagName === 'BODY' || cur.tagName === 'MAIN' || cur.tagName === 'HTML') break;
+                                    var cr = cur.getBoundingClientRect();
+                                    var cUpper = (cur.textContent || '').trim().toUpperCase();
+                                    if (cr.width <= winW * 0.62 && cr.height <= 220 && cUpper.length <= 80) {
+                                        var hasInvLabel = /\b(MPPT|INV|INVERTER|HYBRID|GTIL|CHG)\b/.test(cUpper);
+                                        var isOtherFlowNode = /\b(SOLAR|BATTERY|GRID|HOME)\b/.test(cUpper) && !hasInvLabel;
+                                        if (hasInvLabel && !isOtherFlowNode) {
+                                            matchedFlow = true;
+                                            break;
+                                        }
+                                    }
+                                    cur = cur.parentElement;
+                                }
+                            }
+                            if (matchedFlow) {
+                                mountInverterSvgForImage(img, 'flow');
+                                continue;
+                            }
+
+                            // 3. Fallback: explicit inverter/MPPT asset URL/alt OR top-left photo inside a device card
+                            if (/(inverter|mppt|gtil|chg|hybrid|grid[-_]?tie|controller|device)/i.test(srcAlt)) {
+                                mountInverterSvgForImage(img, onEnergyFlowPage ? 'flow' : 'card');
+                                continue;
+                            }
+
+                            var cardAncestor = img.parentElement;
+                            for (var cd = 0; cd < 5 && cardAncestor; cd++) {
+                                if (cardAncestor.tagName === 'BODY' || cardAncestor.tagName === 'MAIN') break;
+                                var cardUpper = (cardAncestor.textContent || '').toUpperCase();
+                                if (cardUpper.indexOf('CÔNG SUẤT') !== -1 &&
+                                    (cardUpper.indexOf('ĐẦU VÀO PV') !== -1 || cardUpper.indexOf('ĐẦU VÀO DC') !== -1)) {
+                                    var cardRect = cardAncestor.getBoundingClientRect();
+                                    if (rect.left - cardRect.left <= cardRect.width * 0.35 &&
+                                        rect.top - cardRect.top <= 120) {
+                                        mountInverterSvgForImage(img, 'card');
+                                    }
+                                    break;
+                                }
+                                cardAncestor = cardAncestor.parentElement;
+                            }
+                        }
                     }
 
                     function findEnclosingTile(labelEl, winW, maxWidthRatio) {
@@ -264,11 +419,12 @@ object SolarThemeInjector {
                         for (var i = 0; i < children.length; i++) {
                             var sib = children[i];
                             if (!sib || sib === cardEl) continue;
-                            if (sib.tagName === 'BUTTON' || sib.tagName === 'NAV' || isChartSubtree(sib)) continue;
+                            if (sib.tagName === 'BUTTON' || sib.tagName === 'NAV' || isChartSubtree(sib) || isInverterSvgSubtree(sib)) continue;
                             if (sib.hasAttribute('data-vtsolar-top-stat') || sib.hasAttribute('data-vtsolar-card') ||
                                 sib.hasAttribute('data-vtsolar-fab-plus') || sib.hasAttribute('data-vtsolar-fab-wrapper') ||
                                 sib.hasAttribute('data-vtsolar-status-pill') || sib.hasAttribute('data-vtsolar-power-col') ||
-                                sib.hasAttribute('data-vtsolar-device-header') || sib.hasAttribute('data-vtsolar-device-thumb-wrap')) continue;
+                                sib.hasAttribute('data-vtsolar-device-header') || sib.hasAttribute('data-vtsolar-device-thumb-wrap') ||
+                                sib.hasAttribute('data-vtsolar-inverter-host') || sib.hasAttribute('data-vtsolar-inverter-icon')) continue;
                             var r = sib.getBoundingClientRect();
                             if (r.width >= 68 && r.width <= winW * 0.62 && r.height >= 34 && r.height <= 200) {
                                 sib.setAttribute('data-vtsolar-subcard', '1');
@@ -358,6 +514,8 @@ object SolarThemeInjector {
                         if (!headerRow || !powerCol) return;
 
                         headerRow.setAttribute('data-vtsolar-device-header', '1');
+                        headerRow.removeAttribute('data-vtsolar-card');
+                        headerRow.removeAttribute('data-vtsolar-subcard');
                         powerCol.setAttribute('data-vtsolar-power-col', '1');
                         powerCol.removeAttribute('data-vtsolar-card');
                         powerCol.removeAttribute('data-vtsolar-subcard');
@@ -392,7 +550,7 @@ object SolarThemeInjector {
                         var headerDividers = headerRow.querySelectorAll('hr, div, span');
                         for (var hd = 0; hd < headerDividers.length; hd++) {
                             var hdEl = headerDividers[hd];
-                            if (!hdEl || hdEl === powerCol || hdEl.contains(powerCol)) continue;
+                            if (!hdEl || hdEl === powerCol || hdEl.contains(powerCol) || isInverterSvgSubtree(hdEl)) continue;
                             var hdTxt = (hdEl.textContent || '').trim();
                             var hdRect = hdEl.getBoundingClientRect();
                             if (hdEl.tagName === 'HR' ||
@@ -411,18 +569,20 @@ object SolarThemeInjector {
                             }
                         }
 
-                        // Tag left thumbnail & middle title/status column inside the same header row
+                        // Tag & replace left device thumbnail with Modern Solar Inverter SVG Icon
                         var imgs = headerRow.querySelectorAll('img');
                         for (var i = 0; i < imgs.length; i++) {
                             var img = imgs[i];
                             if (!img || powerCol.contains(img)) continue;
+                            var alreadyReplaced = img.getAttribute('data-vtsolar-inverter-img') === '1';
                             var ir = img.getBoundingClientRect();
-                            if (ir.width >= 16 && ir.width <= 110 && ir.height >= 16 && ir.height <= 120) {
+                            if (alreadyReplaced || (ir.width >= 16 && ir.width <= 120 && ir.height >= 16 && ir.height <= 120)) {
                                 img.setAttribute('data-vtsolar-device-thumb', '1');
+                                mountInverterSvgForImage(img, 'card');
                                 var wrap = img.parentElement;
-                                if (wrap && wrap !== headerRow && wrap.children.length === 1) {
-                                    var wr = wrap.getBoundingClientRect();
-                                    if (wr.width <= 110 && wr.height <= 120) {
+                                if (wrap && wrap !== headerRow && (wrap.children.length <= 2)) {
+                                    var wrapTxt = (wrap.textContent || '').trim();
+                                    if (wrapTxt === '') {
                                         wrap.setAttribute('data-vtsolar-device-thumb-wrap', '1');
                                         wrap.removeAttribute('data-vtsolar-card');
                                         wrap.removeAttribute('data-vtsolar-subcard');
@@ -438,16 +598,22 @@ object SolarThemeInjector {
                             if (!kid || kid === powerCol) continue;
                             if (kid.hasAttribute('data-vtsolar-device-thumb') ||
                                 kid.hasAttribute('data-vtsolar-device-thumb-wrap') ||
+                                kid.hasAttribute('data-vtsolar-inverter-icon') ||
                                 kid.hasAttribute('data-vtsolar-header-divider')) continue;
-                            if (kid.querySelector && kid.querySelector('[data-vtsolar-device-thumb="1"]')) {
+                            kid.removeAttribute('data-vtsolar-card');
+                            kid.removeAttribute('data-vtsolar-subcard');
+                            if (kid.querySelector && kid.querySelector('[data-vtsolar-device-thumb="1"], [data-vtsolar-inverter-icon="1"]')) {
                                 kid.setAttribute('data-vtsolar-header-left', '1');
                                 var innerKids = kid.children;
                                 for (var k = 0; k < innerKids.length; k++) {
                                     var ik = innerKids[k];
                                     if (ik && !ik.hasAttribute('data-vtsolar-device-thumb') &&
                                         !ik.hasAttribute('data-vtsolar-device-thumb-wrap') &&
-                                        !(ik.querySelector && ik.querySelector('[data-vtsolar-device-thumb="1"]'))) {
+                                        !ik.hasAttribute('data-vtsolar-inverter-icon') &&
+                                        !(ik.querySelector && ik.querySelector('[data-vtsolar-device-thumb="1"], [data-vtsolar-inverter-icon="1"]'))) {
                                         ik.setAttribute('data-vtsolar-header-mid', '1');
+                                        ik.removeAttribute('data-vtsolar-card');
+                                        ik.removeAttribute('data-vtsolar-subcard');
                                     }
                                 }
                             } else {
@@ -492,13 +658,19 @@ object SolarThemeInjector {
 
                         if (matchedRow) {
                             matchedRow.setAttribute('data-vtsolar-status-row', '1');
+                            matchedRow.removeAttribute('data-vtsolar-card');
+                            matchedRow.removeAttribute('data-vtsolar-subcard');
                             if (matchedRow.parentElement && matchedRow.parentElement.tagName !== 'BODY' &&
                                 !matchedRow.parentElement.hasAttribute('data-vtsolar-device-header')) {
                                 matchedRow.parentElement.setAttribute('data-vtsolar-header-mid', '1');
+                                matchedRow.parentElement.removeAttribute('data-vtsolar-card');
+                                matchedRow.parentElement.removeAttribute('data-vtsolar-subcard');
                             }
                         } else if (pill.parentElement && pill.parentElement.tagName !== 'BODY' &&
                             !pill.parentElement.hasAttribute('data-vtsolar-device-header')) {
                             pill.parentElement.setAttribute('data-vtsolar-header-mid', '1');
+                            pill.parentElement.removeAttribute('data-vtsolar-card');
+                            pill.parentElement.removeAttribute('data-vtsolar-subcard');
                         }
                     }
 
@@ -594,6 +766,7 @@ object SolarThemeInjector {
 
                     function applyLightContrastIfNeeded(el, tag, style, textRgb) {
                         if (window.__vtsolarThemeMode !== 'light') return;
+                        if (isInverterSvgSubtree(el)) return;
                         if (el.hasAttribute('data-vtsolar-light-text') || el.hasAttribute('data-vtsolar-light-icon')) return;
                         if (el.hasAttribute('data-vtsolar-stat-label') || el.hasAttribute('data-vtsolar-active') ||
                             el.hasAttribute('data-vtsolar-green-accent') || el.hasAttribute('data-vtsolar-orange-btn') ||
@@ -623,17 +796,14 @@ object SolarThemeInjector {
                         var lum = 0.299 * textRgb.r + 0.587 * textRgb.g + 0.114 * textRgb.b;
 
                         if (sat < 36) {
-                            // White / Light-gray text -> Deep Charcoal #1E242B or Deep Slate #4A5568
                             if (lum >= 182) {
                                 el.setAttribute('data-vtsolar-light-text', 'primary');
                             } else if (lum >= 115) {
                                 el.setAttribute('data-vtsolar-light-text', 'secondary');
                             }
                         } else if (textRgb.g >= 95 && (textRgb.g - textRgb.r) >= 16 && lum > 78) {
-                            // All light/medium green & mint/teal text (e.g. "144 đ", "Tiền tiết kiệm") -> Deep Teal #00695C
                             el.setAttribute('data-vtsolar-light-text', 'teal');
                         } else if (lum > 112) {
-                            // Bright neon electrical readings -> Rich high-contrast accents on #E0E5EC
                             if (textRgb.r >= 170 && textRgb.g >= 85 && textRgb.b < 145) {
                                 el.setAttribute('data-vtsolar-light-text', 'orange');
                             } else if (textRgb.b >= 135 && (textRgb.b - textRgb.r) >= 20) {
@@ -641,6 +811,59 @@ object SolarThemeInjector {
                             } else if (textRgb.r >= 180 && (textRgb.r - textRgb.g) >= 55) {
                                 el.setAttribute('data-vtsolar-light-text', 'red');
                             }
+                        }
+                    }
+
+                    function applyAshContrastIfNeeded(el, tag, style, textRgb) {
+                        if (window.__vtsolarThemeMode !== 'ash') return;
+                        if (isInverterSvgSubtree(el)) return;
+                        if (el.hasAttribute('data-vtsolar-ash-text') || el.hasAttribute('data-vtsolar-ash-icon')) return;
+                        if (el.hasAttribute('data-vtsolar-stat-label') || el.hasAttribute('data-vtsolar-active') ||
+                            el.hasAttribute('data-vtsolar-green-accent') || el.hasAttribute('data-vtsolar-orange-btn') ||
+                            el.hasAttribute('data-vtsolar-fab-plus') || el.hasAttribute('data-vtsolar-mq-badge') ||
+                            el.hasAttribute('data-vtsolar-vt-brand') || el.hasAttribute('data-vtsolar-status-pill') ||
+                            el.hasAttribute('data-vtsolar-savings-label') || el.hasAttribute('data-vtsolar-savings-value') ||
+                            (el.closest && el.closest('[data-vtsolar-mq-badge="1"], [data-vtsolar-vt-brand="1"], [data-vtsolar-status-pill="1"]'))) return;
+
+                        if (tag === 'SVG' || tag === 'PATH') {
+                            if (isChartSubtree(el)) return;
+                            var strokeRgb = parseSingleRgb(style.stroke);
+                            var targetRgb = strokeRgb || textRgb;
+                            if (targetRgb) {
+                                var iconSat = Math.max(targetRgb.r, targetRgb.g, targetRgb.b) - Math.min(targetRgb.r, targetRgb.g, targetRgb.b);
+                                var iconLum = 0.299 * targetRgb.r + 0.587 * targetRgb.g + 0.114 * targetRgb.b;
+                                if (iconSat < 34 && iconLum <= 115) {
+                                    el.setAttribute('data-vtsolar-ash-icon', '1');
+                                }
+                            }
+                            return;
+                        }
+
+                        if (!textRgb) return;
+                        var maxC = Math.max(textRgb.r, textRgb.g, textRgb.b);
+                        var minC = Math.min(textRgb.r, textRgb.g, textRgb.b);
+                        var sat = maxC - minC;
+                        var lum = 0.299 * textRgb.r + 0.587 * textRgb.g + 0.114 * textRgb.b;
+
+                        if (sat < 36) {
+                            // Dark charcoal/black text on #32363D -> Bright Silver White #F1F5F9 or Silver Gray #94A3B8
+                            if (lum <= 85) {
+                                el.setAttribute('data-vtsolar-ash-text', 'primary');
+                            } else if (lum <= 135) {
+                                el.setAttribute('data-vtsolar-ash-text', 'secondary');
+                            }
+                        } else if (textRgb.g >= 65 && (textRgb.g - textRgb.r) >= 16) {
+                            // Green / Emerald / Teal accents -> Luminous Emerald #34D399
+                            el.setAttribute('data-vtsolar-ash-text', 'emerald');
+                        } else if (textRgb.r >= 150 && textRgb.g >= 70 && textRgb.b < 120) {
+                            // Orange / Amber / Solar PV accents -> Warm Amber Gold #FBBF24
+                            el.setAttribute('data-vtsolar-ash-text', 'amber');
+                        } else if (textRgb.b >= 110 && (textRgb.b - textRgb.r) >= 20 && lum < 145) {
+                            // Dark blue readings -> Crisp Sky Blue #60A5FA
+                            el.setAttribute('data-vtsolar-ash-text', 'blue');
+                        } else if (textRgb.r >= 150 && (textRgb.r - textRgb.g) >= 55 && lum < 145) {
+                            // Dark red readings -> Crisp Coral Red #F87171
+                            el.setAttribute('data-vtsolar-ash-text', 'red');
                         }
                     }
 
@@ -661,6 +884,7 @@ object SolarThemeInjector {
                                 tag === 'META' || tag === 'LINK' || tag === 'TITLE' || tag === 'CANVAS' || tag === 'IMG') {
                                 continue;
                             }
+                            if (isInverterSvgSubtree(el)) continue;
 
                             var style = window.getComputedStyle(el);
                             if (!style || style.display === 'none' || style.visibility === 'hidden') continue;
@@ -676,8 +900,9 @@ object SolarThemeInjector {
                             var upperTxt = txt.toUpperCase();
                             var position = style.position;
 
-                            // Ensure crisp dark typography & rich metric colors in Light Gray Neumorphism mode
+                            // Ensure crisp contrast & vivid solar metrics in both Light and Ash Gray 3D modes
                             applyLightContrastIfNeeded(el, tag, style, textRgb);
+                            applyAshContrastIfNeeded(el, tag, style, textRgb);
 
                             // A. Fixed/Sticky Bottom Navigation Bar (compatible with zoom: 0.92)
                             if ((position === 'fixed' || position === 'sticky') &&
@@ -738,7 +963,7 @@ object SolarThemeInjector {
                                 continue;
                             }
 
-                            // D2. Device Card Header: "CÔNG SUẤT" Column, Thumbnail & "TRỰC TUYẾN / ĐANG HOẠT ĐỘNG" Pill
+                            // D2. Device Card Header: "CÔNG SUẤT" Column, Inverter SVG & "TRỰC TUYẾN / ĐANG HOẠT ĐỘNG" Pill
                             if (el.children.length === 0 && (upperTxt === 'CÔNG SUẤT' || upperTxt === 'CONG SUAT') && rect.height <= 36) {
                                 tagDeviceHeaderFromPowerLabel(el, winW);
                                 continue;
@@ -862,9 +1087,11 @@ object SolarThemeInjector {
                                 el.setAttribute('data-vtsolar-green-accent', '1');
                             }
 
-                            // K. Outer Dark-Black Page Backgrounds & Rounded Dark/Tinted Metric Cards
+                            // K. Outer Page Backgrounds & Rounded Metric Cards (both Dark & Light source cards)
                             if (bgRgb && !isAlreadyThemedSurface(bgRgb) && !isChartSubtree(el)) {
-                                if (isDarkOrBlackBg(bgRgb)) {
+                                var isBackdropColor = isDarkOrBlackBg(bgRgb) ||
+                                    (window.__vtsolarThemeMode === 'ash' && isLightOrWhiteBg(bgRgb));
+                                if (isBackdropColor) {
                                     var isFullBackdrop = rect.width >= winW * 0.84 && (rect.height >= winH * 0.42 || tag === 'BODY' || tag === 'MAIN');
                                     var isScroller = (style.overflowY === 'auto' || style.overflowY === 'scroll') && rect.height >= winH * 0.42;
                                     if (isFullBackdrop || isScroller) {
@@ -875,9 +1102,11 @@ object SolarThemeInjector {
 
                                 var radius = parseFloat(style.borderTopLeftRadius) || 0;
                                 var hasBorder = (parseFloat(style.borderTopWidth) || 0) > 0;
+                                var isCardColor = isDarkOrBlackBg(bgRgb) || isTintedTileBg(bgRgb) ||
+                                    (window.__vtsolarThemeMode === 'ash' && isLightOrWhiteBg(bgRgb));
                                 if (!isInteractive && rect.width >= 72 && rect.height >= 40 && rect.width <= winW * 0.96 &&
                                     (radius >= 8 || hasBorder || style.boxShadow !== 'none') &&
-                                    (isDarkOrBlackBg(bgRgb) || isTintedTileBg(bgRgb))) {
+                                    isCardColor) {
                                     if (!el.hasAttribute('data-vtsolar-top-stat') &&
                                         !el.hasAttribute('data-vtsolar-subcard') &&
                                         !el.hasAttribute('data-vtsolar-fab-wrapper') &&
@@ -888,13 +1117,18 @@ object SolarThemeInjector {
                                         !el.hasAttribute('data-vtsolar-header-left') &&
                                         !el.hasAttribute('data-vtsolar-header-mid') &&
                                         !el.hasAttribute('data-vtsolar-header-divider') &&
-                                        !el.hasAttribute('data-vtsolar-device-thumb-wrap')) {
+                                        !el.hasAttribute('data-vtsolar-device-thumb-wrap') &&
+                                        !el.hasAttribute('data-vtsolar-inverter-host') &&
+                                        !el.hasAttribute('data-vtsolar-inverter-icon')) {
                                         el.setAttribute('data-vtsolar-card', '1');
                                         propagateSubcardToSiblings(el, winW);
                                     }
                                 }
                             }
                         }
+
+                        // L. Replace Inverter / MPPT device photos (Home cards + ENERGY FLOW) with themed SVG icon
+                        detectAndReplaceInverterImages(winW);
                     }
 
                     window.__vtsolarScanDom = scanDom;
@@ -981,6 +1215,13 @@ object SolarThemeInjector {
                     if (styleEl && styleEl.parentNode) {
                         styleEl.parentNode.removeChild(styleEl);
                     }
+                    // Restore original inverter images by removing injected SVG overlays
+                    var svgIcons = document.querySelectorAll('[data-vtsolar-inverter-icon="1"]');
+                    for (var s = 0; s < svgIcons.length; s++) {
+                        if (svgIcons[s] && svgIcons[s].parentNode) {
+                            svgIcons[s].parentNode.removeChild(svgIcons[s]);
+                        }
+                    }
                     document.documentElement.removeAttribute('data-vtsolar-theme');
                     document.documentElement.removeAttribute('data-vtsolar-themed');
                     var attrs = [
@@ -1000,6 +1241,8 @@ object SolarThemeInjector {
                         'data-vtsolar-status-row',
                         'data-vtsolar-device-thumb',
                         'data-vtsolar-device-thumb-wrap',
+                        'data-vtsolar-inverter-img',
+                        'data-vtsolar-inverter-host',
                         'data-vtsolar-status-pill',
                         'data-vtsolar-power-col',
                         'data-vtsolar-power-row',
@@ -1028,7 +1271,9 @@ object SolarThemeInjector {
                         'data-vtsolar-green-accent',
                         'data-vtsolar-orange-dot',
                         'data-vtsolar-light-text',
-                        'data-vtsolar-light-icon'
+                        'data-vtsolar-light-icon',
+                        'data-vtsolar-ash-text',
+                        'data-vtsolar-ash-icon'
                     ];
                     for (var i = 0; i < attrs.length; i++) {
                         var nodes = document.querySelectorAll('[' + attrs[i] + ']');
@@ -1277,13 +1522,7 @@ object SolarThemeInjector {
 
     /**
      * Continuously replaces exact "MQ" (case-insensitive) header badge text with crisp bold "VT"
-     * across ALL 3 theme modes (Cam-Xám tối, Xám sáng nổi, and Web gốc).
-     *
-     * - Tags the enclosing circular badge with `data-vtsolar-vt-brand="1"` (persistent across mode
-     *   switches) and `data-vtsolar-mq-badge="1"` (styled by active Dark/Light CSS, untouched in
-     *   Original Web mode so the original button background & colors remain intact).
-     * - Uses MutationObserver (childList + subtree + characterData) + a lightweight 400ms fallback
-     *   interval so dynamic SPA re-renders never revert "VT" back to "MQ".
+     * across ALL 3 theme modes (Xám sáng nổi, Xám tro 3D, and Web gốc).
      */
     fun replaceMqBadgeWithVt(webView: WebView) {
         val quotedBrandCss = JSONObject.quote(SolarThemeCss.VT_BRAND_BADGE_CSS)

@@ -971,13 +971,31 @@ object SolarThemeInjector {
                             applyAshContrastIfNeeded(el, tag, style, textRgb);
                             applyIceContrastIfNeeded(el, tag, style, textRgb);
 
-                            // A. Fixed/Sticky Bottom Navigation Bar (compatible with zoom: 0.92)
-                            if ((position === 'fixed' || position === 'sticky') &&
-                                rect.bottom >= winH * 0.84 &&
-                                rect.top > winH * 0.65 &&
-                                rect.height >= 36 && rect.height <= 112 &&
-                                rect.width >= winW * 0.64) {
+                            // A. Fixed/Sticky or Semantic Bottom Navigation Bar ("Home / Plants / Support / Profile")
+                            var navKeywordHits = 0;
+                            if (upperTxt.length >= 12 && upperTxt.length <= 80 && rect.height >= 36 && rect.height <= 140 && rect.width >= winW * 0.55) {
+                                if (upperTxt.indexOf('HOME') !== -1 || upperTxt.indexOf('TRANG CHỦ') !== -1) navKeywordHits++;
+                                if (upperTxt.indexOf('PLANTS') !== -1 || upperTxt.indexOf('THIẾT BỊ') !== -1) navKeywordHits++;
+                                if (upperTxt.indexOf('SUPPORT') !== -1 || upperTxt.indexOf('HỖ TRỢ') !== -1) navKeywordHits++;
+                                if (upperTxt.indexOf('PROFILE') !== -1 || upperTxt.indexOf('CÁ NHÂN') !== -1) navKeywordHits++;
+                            }
+                            var isSemanticBottomNav = navKeywordHits >= 3 && rect.top >= winH * 0.52;
+                            var isFixedBottomNav = (position === 'fixed' || position === 'sticky') &&
+                                rect.bottom >= winH * 0.72 &&
+                                rect.top > winH * 0.55 &&
+                                rect.height >= 36 && rect.height <= 135 &&
+                                rect.width >= winW * 0.60;
+                            if (isSemanticBottomNav || isFixedBottomNav) {
                                 el.setAttribute('data-vtsolar-bottom-nav', '1');
+                                var navParent = el.parentElement;
+                                if (navParent && navParent.tagName !== 'BODY' && navParent.tagName !== 'HTML') {
+                                    var npStyle = window.getComputedStyle(navParent);
+                                    var npRect = navParent.getBoundingClientRect();
+                                    if (npStyle && (npStyle.position === 'fixed' || npStyle.position === 'sticky') &&
+                                        npRect.height >= 36 && npRect.height <= 155 && npRect.width >= winW * 0.60) {
+                                        navParent.setAttribute('data-vtsolar-bottom-nav-host', '1');
+                                    }
+                                }
                                 continue;
                             }
 
@@ -1196,6 +1214,27 @@ object SolarThemeInjector {
 
                         // L. Replace Inverter / MPPT device photos (Home cards + ENERGY FLOW) with themed SVG icon
                         detectAndReplaceInverterImages(winW);
+
+                        // M. Clamp excessive (>90px) bottom padding on main scroll containers to 72px
+                        var scrollTargets = document.querySelectorAll('main, #root, #app, #root > div, #app > div, #root > div > div');
+                        for (var stIdx = 0; stIdx < scrollTargets.length; stIdx++) {
+                            var scEl = scrollTargets[stIdx];
+                            if (!scEl || scEl.hasAttribute('data-vtsolar-bottom-nav') || scEl.hasAttribute('data-vtsolar-bottom-nav-host')) continue;
+                            var scStyle = window.getComputedStyle(scEl);
+                            if (!scStyle) continue;
+                            var pbVal = parseFloat(scStyle.paddingBottom) || 0;
+                            if (pbVal > 90) {
+                                scEl.setAttribute('data-vtsolar-compact-bottom', '1');
+                            }
+                        }
+                        var mainEl = document.querySelector('main');
+                        if (mainEl && document.querySelector('[data-vtsolar-bottom-nav="1"]')) {
+                            var mStyle = window.getComputedStyle(mainEl);
+                            var mPb = mStyle ? (parseFloat(mStyle.paddingBottom) || 0) : 0;
+                            if (mPb > 82 || mPb < 60) {
+                                mainEl.setAttribute('data-vtsolar-compact-bottom', '1');
+                            }
+                        }
                     }
 
                     window.__vtsolarScanDom = scanDom;
@@ -1735,6 +1774,60 @@ object SolarThemeInjector {
                                 }
                             } else {
                                 el.setAttribute('data-vtsolar-vt-brand', '1');
+                            }
+                        }
+
+                        // Universal v3.2 bottom-bar pin & scroll-container bottom-padding cleanup (all 4 themes)
+                        var winW2 = window.innerWidth || 360;
+                        var winH2 = window.innerHeight || 640;
+                        var navCandidates = document.querySelectorAll('nav, footer, div');
+                        var foundBottomNav = null;
+                        for (var nc = 0; nc < navCandidates.length; nc++) {
+                            var cand = navCandidates[nc];
+                            if (!cand || cand.nodeType !== 1 || cand.getAttribute('data-vtsolar-promo-hidden') === '1') continue;
+                            var cRect = cand.getBoundingClientRect();
+                            if (cRect.width < winW2 * 0.55 || cRect.height < 36 || cRect.height > 140 || cRect.top < winH2 * 0.52) continue;
+                            var cUpper = (cand.textContent || '').trim().toUpperCase();
+                            var hits = 0;
+                            if (cUpper.length >= 12 && cUpper.length <= 80) {
+                                if (cUpper.indexOf('HOME') !== -1 || cUpper.indexOf('TRANG CHỦ') !== -1) hits++;
+                                if (cUpper.indexOf('PLANTS') !== -1 || cUpper.indexOf('THIẾT BỊ') !== -1) hits++;
+                                if (cUpper.indexOf('SUPPORT') !== -1 || cUpper.indexOf('HỖ TRỢ') !== -1) hits++;
+                                if (cUpper.indexOf('PROFILE') !== -1 || cUpper.indexOf('CÁ NHÂN') !== -1) hits++;
+                            }
+                            if (hits >= 3) {
+                                foundBottomNav = cand;
+                                if (cand.tagName === 'NAV' || cand.tagName === 'FOOTER') break;
+                            }
+                        }
+                        if (foundBottomNav) {
+                            foundBottomNav.setAttribute('data-vtsolar-bottom-nav', '1');
+                            var pNav = foundBottomNav.parentElement;
+                            if (pNav && pNav.tagName !== 'BODY' && pNav.tagName !== 'HTML') {
+                                var pNavStyle = window.getComputedStyle(pNav);
+                                var pNavRect = pNav.getBoundingClientRect();
+                                if (pNavStyle && (pNavStyle.position === 'fixed' || pNavStyle.position === 'sticky') &&
+                                    pNavRect.height >= 36 && pNavRect.height <= 155 && pNavRect.width >= winW2 * 0.55) {
+                                    pNav.setAttribute('data-vtsolar-bottom-nav-host', '1');
+                                }
+                            }
+                        }
+
+                        var layoutContainers = document.querySelectorAll('main, #root, #app, #root > div, #app > div, #root > div > div');
+                        for (var lc = 0; lc < layoutContainers.length; lc++) {
+                            var lcEl = layoutContainers[lc];
+                            if (!lcEl || lcEl.hasAttribute('data-vtsolar-bottom-nav') || lcEl.hasAttribute('data-vtsolar-bottom-nav-host')) continue;
+                            var lcStyle = window.getComputedStyle(lcEl);
+                            if (lcStyle && (parseFloat(lcStyle.paddingBottom) || 0) > 90) {
+                                lcEl.setAttribute('data-vtsolar-compact-bottom', '1');
+                            }
+                        }
+                        var mainNode = document.querySelector('main');
+                        if (mainNode && foundBottomNav) {
+                            var mainStyle = window.getComputedStyle(mainNode);
+                            var mainPb = mainStyle ? (parseFloat(mainStyle.paddingBottom) || 0) : 0;
+                            if (mainPb > 82 || mainPb < 60) {
+                                mainNode.setAttribute('data-vtsolar-compact-bottom', '1');
                             }
                         }
                     }

@@ -20,10 +20,11 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -34,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
@@ -54,6 +56,8 @@ import com.example.ui.components.TopEnergyProgressBar
 import com.example.ui.components.UpdateAvailableDialog
 import com.example.ui.components.UpdateCheckErrorDialog
 import com.example.ui.theme.AshGrayBase
+import com.example.ui.theme.IceSkyBgBottom
+import com.example.ui.theme.IceSkyBgMid
 import com.example.ui.theme.IceSkyStatusBar
 import com.example.ui.theme.LightNeuBase
 import com.example.ui.theme.SolarThemeMode
@@ -87,10 +91,14 @@ fun SolarMonitorScreen(
     }
     var pendingApkToInstall by remember { mutableStateOf<DownloadedApk?>(null) }
 
-    val rootBackgroundColor = when (uiState.themeMode) {
-        SolarThemeMode.ICE_SKY_BLUE_3D -> IceSkyStatusBar
-        SolarThemeMode.LIGHT_NEUMORPHISM -> LightNeuBase
-        SolarThemeMode.ASH_GRAY_3D, SolarThemeMode.ORIGINAL_WEB -> AshGrayBase
+    val rootBackgroundModifier = when (uiState.themeMode) {
+        SolarThemeMode.ICE_SKY_BLUE_3D -> Modifier.background(
+            Brush.verticalGradient(
+                colors = listOf(IceSkyStatusBar, IceSkyBgMid, IceSkyBgBottom),
+            ),
+        )
+        SolarThemeMode.LIGHT_NEUMORPHISM -> Modifier.background(LightNeuBase)
+        SolarThemeMode.ASH_GRAY_3D, SolarThemeMode.ORIGINAL_WEB -> Modifier.background(AshGrayBase)
     }
 
     fun openSystemApkInstaller(downloadedApk: DownloadedApk) {
@@ -355,9 +363,9 @@ fun SolarMonitorScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(rootBackgroundColor)
+            .then(rootBackgroundModifier)
             .statusBarsPadding()
-            .navigationBarsPadding()
+            .windowInsetsPadding(WindowInsets.navigationBars)
             .testTag("solar_monitor_root"),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -396,8 +404,8 @@ fun SolarMonitorScreen(
                     }
                 },
                 modifier = Modifier
+                    .fillMaxSize()
                     .weight(1f)
-                    .fillMaxWidth()
                     .testTag("solar_webview"),
             )
         }

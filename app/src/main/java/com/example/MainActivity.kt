@@ -48,41 +48,51 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun applySystemBarAppearance(themeMode: SolarThemeMode) {
+        val statusBarArgb: Int
+        val navBarArgb: Int
+        val useLightBars: Boolean
+
         when (themeMode) {
             SolarThemeMode.ICE_SKY_BLUE_3D -> {
-                val iceSkyArgb = Color.parseColor("#EBF8FF")
-                enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.light(iceSkyArgb, iceSkyArgb),
-                    navigationBarStyle = SystemBarStyle.light(iceSkyArgb, iceSkyArgb),
-                )
-                WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = true
-                    isAppearanceLightNavigationBars = true
-                }
+                statusBarArgb = Color.parseColor("#EBF8FF")
+                navBarArgb = Color.parseColor("#A5DFFF")
+                useLightBars = true
             }
             SolarThemeMode.LIGHT_NEUMORPHISM -> {
-                val lightGrayArgb = Color.parseColor("#E0E5EC")
-                enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.light(lightGrayArgb, lightGrayArgb),
-                    navigationBarStyle = SystemBarStyle.light(lightGrayArgb, lightGrayArgb),
-                )
-                WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = true
-                    isAppearanceLightNavigationBars = true
-                }
+                statusBarArgb = Color.parseColor("#E0E5EC")
+                navBarArgb = Color.parseColor("#E0E5EC")
+                useLightBars = true
             }
             SolarThemeMode.ASH_GRAY_3D, SolarThemeMode.ORIGINAL_WEB -> {
-                val ashGrayArgb = Color.parseColor("#32363D")
-                enableEdgeToEdge(
-                    statusBarStyle = SystemBarStyle.dark(ashGrayArgb),
-                    navigationBarStyle = SystemBarStyle.dark(ashGrayArgb),
-                )
-                WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = false
-                    isAppearanceLightNavigationBars = false
-                }
+                statusBarArgb = Color.parseColor("#32363D")
+                navBarArgb = Color.parseColor("#32363D")
+                useLightBars = false
             }
+        }
+
+        if (useLightBars) {
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.light(statusBarArgb, statusBarArgb),
+                navigationBarStyle = SystemBarStyle.light(navBarArgb, navBarArgb),
+            )
+        } else {
+            enableEdgeToEdge(
+                statusBarStyle = SystemBarStyle.dark(statusBarArgb),
+                navigationBarStyle = SystemBarStyle.dark(navBarArgb),
+            )
+        }
+
+        window.statusBarColor = statusBarArgb
+        window.navigationBarColor = navBarArgb
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
+
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = useLightBars
+            isAppearanceLightNavigationBars = useLightBars
         }
     }
 

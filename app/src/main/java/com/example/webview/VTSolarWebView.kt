@@ -66,7 +66,7 @@ class VTSolarWebView @JvmOverloads constructor(
 
     internal fun applyWebViewSurfaceColor(mode: SolarThemeMode) {
         val hex = when (mode) {
-            SolarThemeMode.ICE_SKY_BLUE_3D -> "#EBF8FF"
+            SolarThemeMode.ICE_SKY_BLUE_3D -> "#A5DFFF"
             SolarThemeMode.LIGHT_NEUMORPHISM -> "#E0E5EC"
             SolarThemeMode.ASH_GRAY_3D, SolarThemeMode.ORIGINAL_WEB -> "#32363D"
         }
@@ -111,7 +111,7 @@ fun VTSolarWebView.configureForManhQuanSolar(
         setSupportZoom(true)
         builtInZoomControls = true
         displayZoomControls = false
-        textZoom = 90
+        textZoom = 88
         layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
 
         // Caching & media

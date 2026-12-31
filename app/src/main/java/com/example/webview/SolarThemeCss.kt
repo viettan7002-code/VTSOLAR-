@@ -9,9 +9,12 @@ package com.example.webview
 internal object SolarThemeCss {
 
     val ASH_GRAY_3D_CSS: String = """
-        /* 1. Main Page & Outer Containers -> Modern Ash Gray #32363D, Silver White Typography */
+        /* 1. Main Page & Outer Containers -> Modern Ash Gray #32363D, Full-Height Edge-to-Edge */
         html[data-vtsolar-theme="ash"] {
-            zoom: 0.92 !important;
+            height: 100% !important;
+            min-height: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
             overflow-x: hidden !important;
         }
 
@@ -41,6 +44,10 @@ internal object SolarThemeCss {
         }
 
         html[data-vtsolar-theme="ash"] body {
+            min-height: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            padding-bottom: 0px !important;
             overflow-x: hidden !important;
         }
 
@@ -527,13 +534,25 @@ internal object SolarThemeCss {
             margin-right: 4px !important;
         }
 
-        /* 6. Bottom Navigation Bar -> Borderless Elevated #32363D */
+        /* 6. Bottom Navigation Bar -> Borderless Elevated #32363D, Flush to Viewport Bottom */
         html[data-vtsolar-theme="ash"] [data-vtsolar-bottom-nav="1"],
         html[data-vtsolar-theme="ash"] nav[class*="bottom"],
+        html[data-vtsolar-theme="ash"] footer[class*="bottom"],
         html[data-vtsolar-theme="ash"] [class*="bottom-nav"],
         html[data-vtsolar-theme="ash"] [class*="bottomNav"],
         html[data-vtsolar-theme="ash"] [class*="tabbar"],
         html[data-vtsolar-theme="ash"] [class*="tab-bar"] {
+            position: fixed !important;
+            left: 0 !important;
+            right: 0 !important;
+            top: auto !important;
+            bottom: 0px !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            padding-bottom: 6px !important;
+            margin-bottom: 0px !important;
+            box-sizing: border-box !important;
+            overflow: visible !important;
             background: #32363D !important;
             background-color: #32363D !important;
             background-image: none !important;
@@ -808,9 +827,12 @@ internal object SolarThemeCss {
     """.trimIndent()
 
     val LIGHT_NEUMORPHISM_CSS: String = """
-        /* 1. Main Page & Outer Containers -> Modern Light Gray #E0E5EC, High-Contrast Charcoal Text */
+        /* 1. Main Page & Outer Containers -> Modern Light Gray #E0E5EC, Full-Height Edge-to-Edge */
         html[data-vtsolar-theme="light"] {
-            zoom: 0.92 !important;
+            height: 100% !important;
+            min-height: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
             overflow-x: hidden !important;
         }
 
@@ -837,6 +859,10 @@ internal object SolarThemeCss {
         }
 
         html[data-vtsolar-theme="light"] body {
+            min-height: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            padding-bottom: 0px !important;
             overflow-x: hidden !important;
         }
 
@@ -1311,13 +1337,25 @@ internal object SolarThemeCss {
             margin-right: 4px !important;
         }
 
-        /* 6. Bottom Navigation Bar -> Borderless Elevated #E0E5EC */
+        /* 6. Bottom Navigation Bar -> Borderless Elevated #E0E5EC, Flush to Viewport Bottom */
         html[data-vtsolar-theme="light"] [data-vtsolar-bottom-nav="1"],
         html[data-vtsolar-theme="light"] nav[class*="bottom"],
+        html[data-vtsolar-theme="light"] footer[class*="bottom"],
         html[data-vtsolar-theme="light"] [class*="bottom-nav"],
         html[data-vtsolar-theme="light"] [class*="bottomNav"],
         html[data-vtsolar-theme="light"] [class*="tabbar"],
         html[data-vtsolar-theme="light"] [class*="tab-bar"] {
+            position: fixed !important;
+            left: 0 !important;
+            right: 0 !important;
+            top: auto !important;
+            bottom: 0px !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            padding-bottom: 6px !important;
+            margin-bottom: 0px !important;
+            box-sizing: border-box !important;
+            overflow: visible !important;
             background: #E0E5EC !important;
             background-color: #E0E5EC !important;
             background-image: none !important;
@@ -1591,8 +1629,11 @@ internal object SolarThemeCss {
     """.trimIndent()
 
     /**
-     * Lightweight style kept active across all modes (including "Web gốc") so the replaced "VT"
-     * badge text stays crisp and bold without modifying the original button background or colors.
+     * Lightweight style kept active across ALL 4 modes (including "Web gốc") so:
+     * 1. Replaced "VT" badge text stays crisp and bold.
+     * 2. The web bottom navigation bar ("Home / Plants / + / Support / Profile") always stays
+     *    pinned flush to the bottom edge (bottom: 0px; padding-bottom: 6px; margin-bottom: 0px)
+     *    with compact 72px scroll-container bottom clearance on tall 20:9 displays.
      */
     val VT_BRAND_BADGE_CSS: String = """
         [data-vtsolar-vt-brand="1"],
@@ -1600,6 +1641,39 @@ internal object SolarThemeCss {
             font-weight: 800 !important;
             letter-spacing: 0.4px !important;
             -webkit-font-smoothing: antialiased !important;
+        }
+
+        [data-vtsolar-bottom-nav-host="1"] {
+            position: fixed !important;
+            left: 0 !important;
+            right: 0 !important;
+            top: auto !important;
+            bottom: 0px !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            padding-bottom: 0px !important;
+            margin-bottom: 0px !important;
+            overflow: visible !important;
+            box-sizing: border-box !important;
+        }
+
+        [data-vtsolar-bottom-nav="1"] {
+            position: fixed !important;
+            left: 0 !important;
+            right: 0 !important;
+            top: auto !important;
+            bottom: 0px !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            padding-bottom: 6px !important;
+            margin-bottom: 0px !important;
+            overflow: visible !important;
+            box-sizing: border-box !important;
+        }
+
+        [data-vtsolar-compact-bottom="1"] {
+            padding-bottom: 72px !important;
+            margin-bottom: 0px !important;
         }
     """.trimIndent()
 }

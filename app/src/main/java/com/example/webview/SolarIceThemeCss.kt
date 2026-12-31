@@ -48,9 +48,12 @@ internal object SolarIceThemeCss {
             "%3C/svg%3E\")"
 
     val ICE_SKY_BLUE_3D_CSS: String = """
-        /* 1. Root Sky-Blue Luminous Light-Wave Background & 92% Comfortable Mobile Scale */
+        /* 1. Root Sky-Blue Luminous Light-Wave Background — Full-Height Edge-to-Edge */
         html[data-vtsolar-theme="ice"] {
-            zoom: 0.92 !important;
+            height: 100% !important;
+            min-height: 100% !important;
+            margin: 0 !important;
+            padding: 0 !important;
             overflow-x: hidden !important;
             background-color: #D2F0FF !important;
             background-image: $ICE_LIGHT_WAVE_SVG_DATA_URI, linear-gradient(160deg, #F0FAFF 0%, #D2F0FF 45%, #A5DFFF 100%) !important;
@@ -64,6 +67,9 @@ internal object SolarIceThemeCss {
 
         html[data-vtsolar-theme="ice"] body {
             overflow-x: hidden !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            padding-bottom: 0px !important;
             background-color: transparent !important;
             background-image: $ICE_LIGHT_WAVE_SVG_DATA_URI, linear-gradient(160deg, #F0FAFF 0%, #D2F0FF 45%, #A5DFFF 100%) !important;
             background-attachment: fixed !important;
@@ -71,7 +77,7 @@ internal object SolarIceThemeCss {
             background-position: center center !important;
             background-repeat: no-repeat !important;
             color: #0C2D48 !important;
-            min-height: 100vh !important;
+            min-height: 100% !important;
         }
 
         /* Keep outer page wrappers transparent so frosted glass cards genuinely blur the sky waves */
@@ -583,13 +589,25 @@ internal object SolarIceThemeCss {
             margin-right: 4px !important;
         }
 
-        /* 6. Bottom Navigation Bar -> Frosted Ice Glass Panel */
+        /* 6. Bottom Navigation Bar -> Frosted Ice Glass Panel, Flush to Viewport Bottom */
         html[data-vtsolar-theme="ice"] [data-vtsolar-bottom-nav="1"],
         html[data-vtsolar-theme="ice"] nav[class*="bottom"],
+        html[data-vtsolar-theme="ice"] footer[class*="bottom"],
         html[data-vtsolar-theme="ice"] [class*="bottom-nav"],
         html[data-vtsolar-theme="ice"] [class*="bottomNav"],
         html[data-vtsolar-theme="ice"] [class*="tabbar"],
         html[data-vtsolar-theme="ice"] [class*="tab-bar"] {
+            position: fixed !important;
+            left: 0 !important;
+            right: 0 !important;
+            top: auto !important;
+            bottom: 0px !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            padding-bottom: 6px !important;
+            margin-bottom: 0px !important;
+            box-sizing: border-box !important;
+            overflow: visible !important;
             background: rgba(240, 250, 255, 0.84) !important;
             background-color: rgba(240, 250, 255, 0.84) !important;
             background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.86) 0%, rgba(224, 244, 255, 0.80) 100%) !important;

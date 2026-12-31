@@ -2,10 +2,13 @@ package com.example.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.ValueCallback
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,6 +47,7 @@ import com.example.ui.components.InitialLoadingOverlay
 import com.example.ui.components.NeumorphicStatusToast
 import com.example.ui.components.OfflineErrorOverlay
 import com.example.ui.components.QuickControlOverlay
+import com.example.ui.components.SolarAiAssistantDialog
 import com.example.ui.components.SolarForecastDialog
 import com.example.ui.components.SolarInfoHeaderBar
 import com.example.ui.components.TopEnergyProgressBar
@@ -159,23 +163,33 @@ fun SolarMonitorScreen(
         pendingFileChooserCallback = null
     }
 
-    // Gentle coarse location permission request for local weather; seamlessly falls back to default Vietnam coordinates if denied
-    val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
+    // Runtime permission launcher for optional coarse location & Android 13+ high-priority solar alerts
+    val runtimePermissionsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { results ->
+        if (results[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
             viewModel.refreshWeather(force = true)
         }
     }
 
     LaunchedEffect(Unit) {
-        if (SolarWeatherService.hasCoarseLocationPermission(context)) {
-            viewModel.refreshWeather()
-        } else {
-            // Immediately fetch weather with fallback coordinates while requesting optional coarse location
-            viewModel.refreshWeather()
+        viewModel.refreshWeather()
+        val permissionsToRequest = buildList {
+            if (!SolarWeatherService.hasCoarseLocationPermission(context)) {
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (permissionsToRequest.isNotEmpty()) {
             runCatching {
-                locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
+                runtimePermissionsLauncher.launch(permissionsToRequest.toTypedArray())
             }
         }
     }
@@ -216,6 +230,10 @@ fun SolarMonitorScreen(
         webViewRef?.syncInjectedTheme(uiState.themeMode)
     }
 
+    LaunchedEffect(uiState.themeMode, uiState.aiReport.hasAlert, webViewRef) {
+        webViewRef?.syncAiAlertIndicator(uiState.themeMode, uiState.aiReport.hasAlert)
+    }
+
     LaunchedEffect(uiState.statusBannerMessage) {
         if (uiState.statusBannerMessage != null) {
             delay(2800L)
@@ -225,6 +243,7 @@ fun SolarMonitorScreen(
 
     BackHandler(enabled = true) {
         when {
+            uiState.showAiAssistantDialog -> viewModel.dismissAiAssistantDialog()
             uiState.showForecastDialog -> viewModel.dismissForecastDialog()
             uiState.isMenuExpanded -> viewModel.closeMenu()
             webViewRef?.canGoBack() == true -> webViewRef?.goBack()
@@ -252,6 +271,14 @@ fun SolarMonitorScreen(
 
             override fun onStatusMessage(message: String) {
                 viewModel.showStatusMessage(message)
+            }
+
+            override fun onOpenAiAssistant() {
+                viewModel.openAiAssistantDialog()
+            }
+
+            override fun onTelemetryJson(rawJson: String) {
+                viewModel.onWebTelemetryReceived(rawJson)
             }
 
             override fun onShowFileChooser(
@@ -380,6 +407,7 @@ fun SolarMonitorScreen(
                 isExpanded = uiState.isMenuExpanded,
                 keepScreenOn = uiState.keepScreenOn,
                 showInfoHeaderBar = uiState.showInfoHeaderBar,
+                alertSettings = uiState.alertSettings,
                 themeMode = uiState.themeMode,
                 isCheckingUpdate = uiState.isCheckingUpdate,
                 onToggleMenu = { viewModel.toggleMenu() },
@@ -396,6 +424,24 @@ fun SolarMonitorScreen(
                     viewModel.toggleShowInfoHeaderBar(
                         shownMsg = context.getString(R.string.status_info_header_shown),
                         hiddenMsg = context.getString(R.string.status_info_header_hidden),
+                    )
+                },
+                onSelectLowBatteryThreshold = { volts ->
+                    viewModel.updateLowBatteryThreshold(
+                        volts = volts,
+                        savedMsg = context.getString(R.string.status_ai_threshold_saved),
+                    )
+                },
+                onAdjustHighTempThreshold = { tempC ->
+                    viewModel.updateHighTempThreshold(
+                        tempC = tempC,
+                        savedMsg = context.getString(R.string.status_ai_threshold_saved),
+                    )
+                },
+                onToggleVoiceAlerts = {
+                    viewModel.toggleVoiceAlerts(
+                        enabledMsg = context.getString(R.string.status_ai_voice_enabled),
+                        disabledMsg = context.getString(R.string.status_ai_voice_disabled),
                     )
                 },
                 onSelectThemeMode = { selectedMode ->
@@ -453,6 +499,22 @@ fun SolarMonitorScreen(
                     viewModel.loadTenDayForecast(force = true)
                 },
                 onDismiss = { viewModel.dismissForecastDialog() },
+            )
+        }
+
+        if (uiState.showAiAssistantDialog) {
+            SolarAiAssistantDialog(
+                themeMode = uiState.themeMode,
+                telemetry = uiState.latestTelemetry,
+                weatherInfo = uiState.weatherInfo,
+                report = uiState.aiReport,
+                isSpeaking = uiState.isAiSpeaking,
+                onRefreshScan = {
+                    webViewRef?.requestTelemetryScan()
+                    viewModel.refreshWeather(force = true)
+                },
+                onToggleSpeakReport = { viewModel.toggleSpeakAiReport() },
+                onDismiss = { viewModel.dismissAiAssistantDialog() },
             )
         }
 

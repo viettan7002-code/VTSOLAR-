@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.ai.SolarAlertSettings
 import com.example.ui.theme.SolarThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -17,6 +18,9 @@ import java.io.IOException
 private const val THEME_SHARED_PREFS_NAME = "vtsolar_theme_prefs"
 private const val KEY_SELECTED_THEME_MODE = "selected_theme_mode"
 private const val KEY_SHOW_INFO_HEADER_BAR = "show_info_header_bar"
+private const val KEY_AI_LOW_BATTERY_V = "ai_low_battery_threshold_v"
+private const val KEY_AI_HIGH_TEMP_C = "ai_high_temp_threshold_c"
+private const val KEY_AI_VOICE_ALERTS_ENABLED = "ai_voice_alerts_enabled"
 
 private val Context.solarDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "vtsolar_preferences",
@@ -26,6 +30,7 @@ data class SolarUserPreferences(
     val keepScreenOn: Boolean = false,
     val themeMode: SolarThemeMode = SolarThemeMode.LIGHT_NEUMORPHISM,
     val showInfoHeaderBar: Boolean = true,
+    val alertSettings: SolarAlertSettings = SolarAlertSettings(),
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
 )
@@ -81,6 +86,22 @@ class SolarPreferencesRepository(
             .apply()
     }
 
+    fun getAlertSettings(): SolarAlertSettings {
+        return SolarAlertSettings(
+            lowBatteryThresholdV = themePrefs.getFloat(KEY_AI_LOW_BATTERY_V, 11.5f),
+            highTempThresholdC = themePrefs.getInt(KEY_AI_HIGH_TEMP_C, 55).coerceIn(40, 80),
+            voiceAlertsEnabled = themePrefs.getBoolean(KEY_AI_VOICE_ALERTS_ENABLED, true),
+        )
+    }
+
+    fun saveAlertSettings(settings: SolarAlertSettings) {
+        themePrefs.edit()
+            .putFloat(KEY_AI_LOW_BATTERY_V, settings.lowBatteryThresholdV)
+            .putInt(KEY_AI_HIGH_TEMP_C, settings.highTempThresholdC.coerceIn(40, 80))
+            .putBoolean(KEY_AI_VOICE_ALERTS_ENABLED, settings.voiceAlertsEnabled)
+            .apply()
+    }
+
     val preferencesFlow: Flow<SolarUserPreferences> = context.solarDataStore.data
         .catch { exception ->
             if (exception is IOException) {
@@ -107,6 +128,7 @@ class SolarPreferencesRepository(
                 keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
                 themeMode = resolvedTheme,
                 showInfoHeaderBar = getShowInfoHeaderBar(),
+                alertSettings = getAlertSettings(),
                 fabVerticalFraction = (prefs[Keys.FAB_VERTICAL_FRACTION] ?: 0.04f)
                     .coerceIn(0.02f, 0.88f),
                 fabAnchoredRight = prefs[Keys.FAB_ANCHORED_RIGHT] ?: true,

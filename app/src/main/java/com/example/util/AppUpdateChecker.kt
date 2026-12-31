@@ -114,8 +114,9 @@ sealed interface UpdateDownloadState {
 object AppUpdateChecker {
 
     /**
-     * Bước A: Kiểm tra bản phát hành mới nhất từ GitHub Releases API trong Dispatchers.IO.
-     * Bắt lỗi chi tiết (HTTP 404, 403, timeout, mất mạng, lỗi JSON...) thay vì im lặng.
+     * Bước A (Chuẩn không lỗi 403): Kiểm tra bản phát hành mới nhất trực tiếp qua trang
+     * https://github.com/viettan7002-code/VTSOLAR-/releases/latest (đọc header Location redirect
+     * sang /releases/tag/<tag> mà KHÔNG gọi api.github.com nên không bao giờ bị giới hạn HTTP 403).
      */
     suspend fun checkLatestRelease(
         currentVersionName: String = BuildConfig.VERSION_NAME,
@@ -123,71 +124,47 @@ object AppUpdateChecker {
     ): UpdateCheckResult = withContext(Dispatchers.IO) {
         var connection: HttpURLConnection? = null
         try {
-            val url = URL(UpdateConfig.LATEST_RELEASE_API_URL)
-            connection = (url.openConnection() as HttpURLConnection).apply {
+            val latestUrl = URL(UpdateConfig.RELEASES_PAGE_URL)
+            connection = (latestUrl.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                instanceFollowRedirects = true
+                instanceFollowRedirects = false
                 connectTimeout = 15_000
                 readTimeout = 15_000
-                setRequestProperty("Accept", UpdateConfig.GITHUB_ACCEPT_HEADER)
                 setRequestProperty("User-Agent", UpdateConfig.USER_AGENT)
+                setRequestProperty("Accept", "text/html,application/xhtml+xml")
             }
 
             val code = connection.responseCode
-            if (code == HttpURLConnection.HTTP_NOT_FOUND) {
-                return@withContext UpdateCheckResult.Error(
-                    "HTTP 404: Không tìm thấy bản phát hành mới nhất. Hãy kiểm tra kho GitHub đã đặt Công khai (Public) và có mục Releases hay chưa.",
-                )
-            }
-            if (code == HttpURLConnection.HTTP_FORBIDDEN) {
-                return@withContext UpdateCheckResult.Error(
-                    "HTTP 403: GitHub API tạm giới hạn truy cập hoặc từ chối kết nối. Vui lòng thử lại sau ít phút.",
-                )
-            }
-            if (code !in 200..299) {
-                val errSnippet = readErrorSnippet(connection)
-                return@withContext UpdateCheckResult.Error(
-                    buildString {
-                        append("Lỗi máy chủ GitHub (HTTP $code)")
-                        if (errSnippet.isNotBlank()) {
-                            append(": ")
-                            append(errSnippet)
-                        }
-                    },
-                )
-            }
-
-            val bodyText = BufferedReader(InputStreamReader(connection.inputStream)).use { reader ->
-                reader.readText()
-            }
-            val json = JSONObject(bodyText)
-            val tagName = json.optString("tag_name", "").trim()
-            if (tagName.isBlank()) {
-                return@withContext UpdateCheckResult.Error(
-                    "Dữ liệu GitHub Release không có thẻ phiên bản (tag_name).",
-                )
-            }
-
-            val htmlUrl = json.optString("html_url", UpdateConfig.RELEASES_PAGE_URL)
-                .ifBlank { UpdateConfig.RELEASES_PAGE_URL }
-            val releaseNotes = json.optString("body", "").trim()
-
-            // Duyệt mảng assets để tìm tệp .apk và lấy browser_download_url
-            var apkDownloadUrl: String? = null
-            var apkAssetName: String? = null
-            val assets = json.optJSONArray("assets")
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val asset = assets.optJSONObject(i) ?: continue
-                    val name = asset.optString("name", "").trim()
-                    val downloadUrl = asset.optString("browser_download_url", "").trim()
-                    if (name.endsWith(".apk", ignoreCase = true) && downloadUrl.startsWith("https://")) {
-                        apkDownloadUrl = downloadUrl
-                        apkAssetName = name
-                        break
-                    }
+            val resolvedTagUrl = when (code) {
+                HttpURLConnection.HTTP_MOVED_PERM,
+                HttpURLConnection.HTTP_MOVED_TEMP,
+                HttpURLConnection.HTTP_SEE_OTHER,
+                307,
+                308,
+                -> connection.getHeaderField("Location").orEmpty().trim()
+                HttpURLConnection.HTTP_NOT_FOUND -> {
+                    return@withContext UpdateCheckResult.Error(
+                        "HTTP 404: Không tìm thấy bản phát hành mới nhất trên GitHub Releases.",
+                    )
+                }
+                HttpURLConnection.HTTP_OK -> connection.url.toString()
+                else -> {
+                    return@withContext UpdateCheckResult.Error(
+                        "Không thể kiểm tra phiên bản mới từ GitHub (HTTP $code).",
+                    )
                 }
             }
+
+            val tagMatch = Regex("/releases/tag/([^/?#\\s]+)").find(resolvedTagUrl)
+            val tagName = tagMatch?.groupValues?.getOrNull(1)?.trim().orEmpty()
+            if (tagName.isBlank()) {
+                return@withContext UpdateCheckResult.Error(
+                    "Chưa tìm thấy thẻ phát hành (Release tag) nào trên kho GitHub.",
+                )
+            }
+
+            val releasePageUrl = "https://github.com/${UpdateConfig.GITHUB_REPO}/releases/tag/$tagName"
+            val (apkDownloadUrl, apkAssetName) = resolveApkAssetForTag(tagName)
 
             if (isNewerVersion(
                     latestTag = tagName,
@@ -200,10 +177,10 @@ object AppUpdateChecker {
                         currentVersion = currentVersionName,
                         currentVersionCode = currentVersionCode,
                         latestTag = tagName,
-                        releaseNotes = releaseNotes,
+                        releaseNotes = "",
                         apkDownloadUrl = apkDownloadUrl,
                         apkAssetName = apkAssetName,
-                        releasePageUrl = htmlUrl,
+                        releasePageUrl = releasePageUrl,
                     ),
                 )
             } else {
@@ -218,6 +195,47 @@ object AppUpdateChecker {
             UpdateCheckResult.Error(formatDetailedError("Kiểm tra cập nhật thất bại", e))
         } finally {
             connection?.disconnect()
+        }
+    }
+
+    /**
+     * Đọc danh sách tệp đính kèm trực tiếp từ GitHub HTML expanded_assets (không tốn quota API),
+     * đồng thời dự phòng đường dẫn tải trực tiếp chuẩn VTSOLAR-<tag>.apk nếu cần.
+     */
+    private fun resolveApkAssetForTag(tagName: String): Pair<String, String> {
+        val defaultAssetName = "VTSOLAR-$tagName.apk"
+        val defaultDownloadUrl =
+            "https://github.com/${UpdateConfig.GITHUB_REPO}/releases/download/$tagName/$defaultAssetName"
+
+        return runCatching {
+            val assetsUrl = URL(
+                "https://github.com/${UpdateConfig.GITHUB_REPO}/releases/expanded_assets/$tagName",
+            )
+            val conn = (assetsUrl.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                instanceFollowRedirects = true
+                connectTimeout = 12_000
+                readTimeout = 12_000
+                setRequestProperty("User-Agent", UpdateConfig.USER_AGENT)
+                setRequestProperty("Accept", "text/html")
+            }
+            try {
+                if (conn.responseCode in 200..299) {
+                    val html = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+                    val apkHrefRegex = Regex("""href="(/[^"]+/releases/download/[^"]+\.apk)"""", RegexOption.IGNORE_CASE)
+                    val matchedPath = apkHrefRegex.find(html)?.groupValues?.getOrNull(1)
+                    if (!matchedPath.isNullOrBlank()) {
+                        val fullUrl = "https://github.com$matchedPath"
+                        val fileName = matchedPath.substringAfterLast('/').ifBlank { defaultAssetName }
+                        return@runCatching fullUrl to fileName
+                    }
+                }
+            } finally {
+                conn.disconnect()
+            }
+            defaultDownloadUrl to defaultAssetName
+        }.getOrElse {
+            defaultDownloadUrl to defaultAssetName
         }
     }
 

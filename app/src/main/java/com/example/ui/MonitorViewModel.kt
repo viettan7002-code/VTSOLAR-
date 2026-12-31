@@ -3,6 +3,11 @@ package com.example.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ai.SolarAiAnalysisReport
+import com.example.ai.SolarAiEngine
+import com.example.ai.SolarAlertManager
+import com.example.ai.SolarAlertSettings
+import com.example.ai.SolarTelemetrySnapshot
 import com.example.data.SolarPreferencesRepository
 import com.example.ui.theme.SolarThemeMode
 import com.example.util.ApkDownloadResult
@@ -49,6 +54,11 @@ data class MonitorUiState(
     val tenDayForecast: List<DailyWeatherForecast> = emptyList(),
     val isForecastLoading: Boolean = false,
     val forecastError: String? = null,
+    val alertSettings: SolarAlertSettings = SolarAlertSettings(),
+    val latestTelemetry: SolarTelemetrySnapshot? = null,
+    val aiReport: SolarAiAnalysisReport = SolarAiEngine.analyze(null, null, SolarAlertSettings()),
+    val showAiAssistantDialog: Boolean = false,
+    val isAiSpeaking: Boolean = false,
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
     val statusBannerMessage: String? = null,
@@ -59,11 +69,15 @@ class MonitorViewModel(
 ) : AndroidViewModel(application) {
 
     private val preferencesRepository = SolarPreferencesRepository(application)
+    private val alertManager = SolarAlertManager(application)
 
+    private val initialAlertSettings = preferencesRepository.getAlertSettings()
     private val _uiState = MutableStateFlow(
         MonitorUiState(
             themeMode = preferencesRepository.getSavedThemeMode(),
             showInfoHeaderBar = preferencesRepository.getShowInfoHeaderBar(),
+            alertSettings = initialAlertSettings,
+            aiReport = SolarAiEngine.analyze(null, null, initialAlertSettings),
         ),
     )
     val uiState: StateFlow<MonitorUiState> = _uiState.asStateFlow()
@@ -76,14 +90,27 @@ class MonitorViewModel(
         viewModelScope.launch {
             preferencesRepository.preferencesFlow.collect { prefs ->
                 _uiState.update { state ->
+                    val refreshedReport = SolarAiEngine.analyze(
+                        telemetry = state.latestTelemetry,
+                        weather = state.weatherInfo,
+                        settings = prefs.alertSettings,
+                    )
                     state.copy(
                         keepScreenOn = prefs.keepScreenOn,
                         themeMode = prefs.themeMode,
                         showInfoHeaderBar = prefs.showInfoHeaderBar,
+                        alertSettings = prefs.alertSettings,
+                        aiReport = refreshedReport,
                         fabVerticalFraction = prefs.fabVerticalFraction,
                         fabAnchoredRight = prefs.fabAnchoredRight,
                     )
                 }
+            }
+        }
+
+        viewModelScope.launch {
+            alertManager.isSpeaking.collect { speaking ->
+                _uiState.update { it.copy(isAiSpeaking = speaking) }
             }
         }
 
@@ -219,8 +246,15 @@ class MonitorViewModel(
         weatherJob = viewModelScope.launch {
             val latest = SolarWeatherService.fetchCurrentWeather(getApplication())
             _uiState.update { state ->
+                val resolvedWeather = latest ?: state.weatherInfo
+                val refreshedReport = SolarAiEngine.analyze(
+                    telemetry = state.latestTelemetry,
+                    weather = resolvedWeather,
+                    settings = state.alertSettings,
+                )
                 state.copy(
-                    weatherInfo = latest ?: state.weatherInfo,
+                    weatherInfo = resolvedWeather,
+                    aiReport = refreshedReport,
                     isWeatherLoading = false,
                     statusBannerMessage = if (latest != null && successToastMsg != null) {
                         successToastMsg
@@ -229,6 +263,109 @@ class MonitorViewModel(
                     },
                 )
             }
+        }
+    }
+
+    fun onWebTelemetryReceived(rawJson: String) {
+        val snapshot = SolarTelemetrySnapshot.fromJson(rawJson) ?: return
+        val currentState = _uiState.value
+        val report = SolarAiEngine.analyze(
+            telemetry = snapshot,
+            weather = currentState.weatherInfo,
+            settings = currentState.alertSettings,
+        )
+        _uiState.update { state ->
+            state.copy(
+                latestTelemetry = snapshot,
+                aiReport = report,
+            )
+        }
+        if (report.activeAlerts.isNotEmpty()) {
+            alertManager.dispatchAlertsIfNeeded(
+                alerts = report.activeAlerts,
+                voiceAlertsEnabled = currentState.alertSettings.voiceAlertsEnabled,
+            )
+        }
+    }
+
+    fun openAiAssistantDialog() {
+        _uiState.update { state ->
+            val freshReport = SolarAiEngine.analyze(
+                telemetry = state.latestTelemetry,
+                weather = state.weatherInfo,
+                settings = state.alertSettings,
+            )
+            state.copy(
+                showAiAssistantDialog = true,
+                isMenuExpanded = false,
+                aiReport = freshReport,
+            )
+        }
+        if (_uiState.value.weatherInfo == null) {
+            refreshWeather()
+        }
+    }
+
+    fun dismissAiAssistantDialog() {
+        alertManager.stopSpeaking()
+        _uiState.update { it.copy(showAiAssistantDialog = false) }
+    }
+
+    fun toggleSpeakAiReport() {
+        if (_uiState.value.isAiSpeaking) {
+            alertManager.stopSpeaking()
+        } else {
+            val report = _uiState.value.aiReport
+            alertManager.speakNow(report.spokenFullReport)
+        }
+    }
+
+    fun updateLowBatteryThreshold(
+        volts: Float,
+        savedMsg: String,
+    ) {
+        val updated = _uiState.value.alertSettings.copy(lowBatteryThresholdV = volts)
+        preferencesRepository.saveAlertSettings(updated)
+        _uiState.update { state ->
+            state.copy(
+                alertSettings = updated,
+                aiReport = SolarAiEngine.analyze(state.latestTelemetry, state.weatherInfo, updated),
+                statusBannerMessage = "$savedMsg (${SolarAiEngine.formatOneDecimal(volts.toDouble())}V)",
+            )
+        }
+    }
+
+    fun updateHighTempThreshold(
+        tempC: Int,
+        savedMsg: String,
+    ) {
+        val clamped = tempC.coerceIn(45, 75)
+        val updated = _uiState.value.alertSettings.copy(highTempThresholdC = clamped)
+        preferencesRepository.saveAlertSettings(updated)
+        _uiState.update { state ->
+            state.copy(
+                alertSettings = updated,
+                aiReport = SolarAiEngine.analyze(state.latestTelemetry, state.weatherInfo, updated),
+                statusBannerMessage = "$savedMsg (${clamped}°C)",
+            )
+        }
+    }
+
+    fun toggleVoiceAlerts(
+        enabledMsg: String,
+        disabledMsg: String,
+    ) {
+        val next = !_uiState.value.alertSettings.voiceAlertsEnabled
+        val updated = _uiState.value.alertSettings.copy(voiceAlertsEnabled = next)
+        preferencesRepository.saveAlertSettings(updated)
+        if (!next) {
+            alertManager.stopSpeaking()
+        }
+        _uiState.update { state ->
+            state.copy(
+                alertSettings = updated,
+                statusBannerMessage = if (next) enabledMsg else disabledMsg,
+            )
         }
     }
 
@@ -496,6 +633,7 @@ class MonitorViewModel(
         downloadJob?.cancel()
         weatherJob?.cancel()
         forecastJob?.cancel()
+        alertManager.release()
     }
 
     companion object {

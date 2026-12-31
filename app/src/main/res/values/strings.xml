@@ -47,11 +47,34 @@
     <string name="forecast_dialog_subtitle">Lịch Âm Việt Nam • Bức xạ nắng PV (MJ/m²)</string>
     <string name="forecast_loading">Đang tải dự báo thời tiết 10 ngày…</string>
 
+    <!-- Offline AI Energy Monitor & Smart Alert Assistant (v2.9) -->
+    <string name="ai_dialog_title">Trợ lý AI VTSOLAR</string>
+    <string name="ai_dialog_subtitle">Phân tích năng lượng 100% Offline • Không cần API Key</string>
+    <string name="ai_section_overview">Đánh giá tổng quan tức thì</string>
+    <string name="ai_section_recommendations">Gợi ý sử dụng tải thông minh</string>
+    <string name="ai_metric_pv">Thu PV</string>
+    <string name="ai_metric_grid">Hòa lưới</string>
+    <string name="ai_metric_battery">Pin lưu trữ</string>
+    <string name="ai_metric_temp">Nhiệt độ</string>
+    <string name="ai_weather_footer">Thời tiết đối chiếu (Open-Meteo): %1$d°C • %2$s</string>
+    <string name="ai_action_speak_report">Đọc báo cáo bằng giọng nói</string>
+    <string name="ai_action_stop_speaking">Dừng đọc báo cáo</string>
+    <string name="ai_action_rescan">Quét lại thông số</string>
+    <string name="ai_settings_title">Cảnh báo AI thông minh</string>
+    <string name="ai_settings_low_battery_label">Ngưỡng pin yếu</string>
+    <string name="ai_settings_high_temp_label">Biến tần quá nhiệt</string>
+    <string name="ai_settings_voice_alerts">Giọng nói cảnh báo (Tiếng Việt)</string>
+    <string name="status_ai_voice_enabled">Đã bật giọng nói cảnh báo tiếng Việt</string>
+    <string name="status_ai_voice_disabled">Đã tắt giọng nói cảnh báo tiếng Việt</string>
+    <string name="status_ai_threshold_saved">Đã lưu ngưỡng cảnh báo AI mới</string>
+    <string name="cd_decrease_temp_threshold">Giảm ngưỡng nhiệt độ cảnh báo</string>
+    <string name="cd_increase_temp_threshold">Tăng ngưỡng nhiệt độ cảnh báo</string>
+
     <!-- Update Checker & In-App OTA Dialog -->
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Bổ sung cơ chế chạm để chuyển đổi mượt mà Dương lịch ⇄ Âm lịch (kèm năm Can Chi) trên thanh Header, tách bạch thoáng rộng hoàn toàn khỏi phần Thời tiết.</string>
+    <string name="update_default_notes">Tích hợp Trợ lý AI Giám sát Năng lượng &amp; Cảnh báo Thông minh 100% Offline ngay cạnh vòng tròn VT (hỗ trợ thông báo đẩy, giọng nói Tiếng Việt TTS, gợi ý sử dụng tải và cài đặt ngưỡng pin/nhiệt độ).</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

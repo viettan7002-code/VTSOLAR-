@@ -44,10 +44,24 @@ class VTSolarWebView @JvmOverloads constructor(
     @Volatile
     var currentThemeMode: SolarThemeMode = SolarThemeMode.LIGHT_NEUMORPHISM
 
+    @Volatile
+    var currentHasAiAlert: Boolean = false
+
     fun syncInjectedTheme(mode: SolarThemeMode) {
         currentThemeMode = mode
         applyWebViewSurfaceColor(mode)
         SolarThemeInjector.applyTheme(this, mode)
+        SolarAiBridgeInjector.installAndSync(this, mode, currentHasAiAlert)
+    }
+
+    fun syncAiAlertIndicator(mode: SolarThemeMode, hasAlert: Boolean) {
+        currentThemeMode = mode
+        currentHasAiAlert = hasAlert
+        SolarAiBridgeInjector.syncAiButtonState(this, mode, hasAlert)
+    }
+
+    fun requestTelemetryScan() {
+        SolarAiBridgeInjector.requestImmediateTelemetryScan(this)
     }
 
     internal fun applyWebViewSurfaceColor(mode: SolarThemeMode) {
@@ -66,13 +80,15 @@ interface SolarWebViewCallbacks {
     fun onProgressChanged(progress: Int)
     fun onMainFrameError(description: String)
     fun onStatusMessage(message: String)
+    fun onOpenAiAssistant()
+    fun onTelemetryJson(rawJson: String)
     fun onShowFileChooser(
         filePathCallback: ValueCallback<Array<Uri>>,
         acceptTypes: Array<String>,
     ): Boolean
 }
 
-@SuppressLint("SetJavaScriptEnabled")
+@SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
 @Suppress("DEPRECATION")
 fun VTSolarWebView.configureForManhQuanSolar(
     callbacks: SolarWebViewCallbacks,
@@ -105,6 +121,16 @@ fun VTSolarWebView.configureForManhQuanSolar(
         allowContentAccess = true
         mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
     }
+
+    // Native Android <-> WebView bridge for injected AI button & 15s live telemetry scraper
+    removeJavascriptInterface("VTSolarBridge")
+    addJavascriptInterface(
+        VTSolarJsBridge(
+            onOpenAiAssistant = callbacks::onOpenAiAssistant,
+            onTelemetryJson = callbacks::onTelemetryJson,
+        ),
+        "VTSolarBridge",
+    )
 
     // Persistent cookies (1st-party + 3rd-party)
     val cookieManager = CookieManager.getInstance()
@@ -146,6 +172,7 @@ fun VTSolarWebView.configureForManhQuanSolar(
             if (currentThemeMode != SolarThemeMode.ORIGINAL_WEB) {
                 SolarThemeInjector.applyTheme(view, currentThemeMode)
             }
+            SolarAiBridgeInjector.installAndSync(view, currentThemeMode, currentHasAiAlert)
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
@@ -154,6 +181,7 @@ fun VTSolarWebView.configureForManhQuanSolar(
             SolarThemeInjector.dismissGooglePlayPromoOverlay(view)
             SolarThemeInjector.replaceMqBadgeWithVt(view)
             SolarThemeInjector.applyTheme(view, currentThemeMode)
+            SolarAiBridgeInjector.installAndSync(view, currentThemeMode, currentHasAiAlert)
             callbacks.onPageFinished(
                 url = url ?: SolarPortalConfig.HOME_URL,
                 title = view.title,

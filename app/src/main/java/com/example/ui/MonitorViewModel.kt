@@ -50,7 +50,8 @@ data class MonitorUiState(
     val availableUpdate: UpdateInfo? = null,
     val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     val keepScreenOn: Boolean = false,
-    val themeMode: SolarThemeMode = SolarThemeMode.LIGHT_NEUMORPHISM,
+    val themeMode: SolarThemeMode = SolarThemeMode.ICE_SKY_BLUE_3D,
+    val autoDayNightTheme: Boolean = true,
     val showInfoHeaderBar: Boolean = true,
     val weatherInfo: SolarWeatherInfo? = null,
     val isWeatherLoading: Boolean = false,
@@ -89,9 +90,12 @@ class MonitorViewModel(
     private val initialVoiceGender = preferencesRepository.getAiVoiceGender()
     private val initialSystemProfile = preferencesRepository.getSystemProfile()
     private val initialGeminiApiKey = preferencesRepository.getGeminiApiKey()
+    private val initialAutoDayNight = preferencesRepository.getAutoDayNightTheme()
+    private val initialThemeMode = preferencesRepository.resolveEffectiveThemeMode()
     private val _uiState = MutableStateFlow(
         MonitorUiState(
-            themeMode = preferencesRepository.getSavedThemeMode(),
+            themeMode = initialThemeMode,
+            autoDayNightTheme = initialAutoDayNight,
             showInfoHeaderBar = preferencesRepository.getShowInfoHeaderBar(),
             alertSettings = initialAlertSettings,
             aiVoiceGender = initialVoiceGender,
@@ -124,6 +128,7 @@ class MonitorViewModel(
                     state.copy(
                         keepScreenOn = prefs.keepScreenOn,
                         themeMode = prefs.themeMode,
+                        autoDayNightTheme = prefs.autoDayNightTheme,
                         showInfoHeaderBar = prefs.showInfoHeaderBar,
                         alertSettings = prefs.alertSettings,
                         aiVoiceGender = prefs.aiVoiceGender,
@@ -140,6 +145,14 @@ class MonitorViewModel(
         viewModelScope.launch {
             alertManager.isSpeaking.collect { speaking ->
                 _uiState.update { it.copy(isAiSpeaking = speaking) }
+            }
+        }
+
+        // Auto-check Day/Night theme every 60 seconds (06:00-17:59 -> Ice Sky Blue, 18:00-05:59 -> Ash Gray 3D)
+        viewModelScope.launch {
+            while (isActive) {
+                delay(AUTO_THEME_CHECK_INTERVAL_MS)
+                syncAutoDayNightThemeNow()
             }
         }
 
@@ -237,13 +250,57 @@ class MonitorViewModel(
         mode: SolarThemeMode,
         statusMessage: String,
     ) {
-        if (_uiState.value.themeMode == mode) return
+        val wasAutoEnabled = _uiState.value.autoDayNightTheme
+        if (_uiState.value.themeMode == mode && !wasAutoEnabled) return
+        preferencesRepository.saveAutoDayNightTheme(false)
         preferencesRepository.saveThemeMode(mode)
         _uiState.update {
             it.copy(
                 themeMode = mode,
+                autoDayNightTheme = false,
                 statusBannerMessage = statusMessage,
             )
+        }
+    }
+
+    fun toggleAutoDayNightTheme(
+        enabledDayMsg: String,
+        enabledNightMsg: String,
+        disabledMsg: String,
+    ) {
+        val nextEnabled = !_uiState.value.autoDayNightTheme
+        preferencesRepository.saveAutoDayNightTheme(nextEnabled)
+        if (nextEnabled) {
+            val autoMode = SolarPreferencesRepository.resolveAutoDayNightThemeMode()
+            preferencesRepository.saveThemeMode(autoMode)
+            val statusMsg = if (autoMode == SolarThemeMode.ICE_SKY_BLUE_3D) {
+                enabledDayMsg
+            } else {
+                enabledNightMsg
+            }
+            _uiState.update {
+                it.copy(
+                    autoDayNightTheme = true,
+                    themeMode = autoMode,
+                    statusBannerMessage = statusMsg,
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    autoDayNightTheme = false,
+                    statusBannerMessage = disabledMsg,
+                )
+            }
+        }
+    }
+
+    fun syncAutoDayNightThemeNow() {
+        if (!_uiState.value.autoDayNightTheme) return
+        val expectedMode = SolarPreferencesRepository.resolveAutoDayNightThemeMode()
+        if (_uiState.value.themeMode != expectedMode) {
+            preferencesRepository.saveThemeMode(expectedMode)
+            _uiState.update { it.copy(themeMode = expectedMode) }
         }
     }
 
@@ -852,6 +909,7 @@ class MonitorViewModel(
     }
 
     companion object {
+        private const val AUTO_THEME_CHECK_INTERVAL_MS = 60L * 1_000L
         private const val WEATHER_AUTO_REFRESH_INTERVAL_MS = 30L * 60L * 1_000L
     }
 }

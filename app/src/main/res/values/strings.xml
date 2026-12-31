@@ -12,6 +12,8 @@
     <string name="action_keep_screen_on">Giữ sáng</string>
     <string name="action_show_info_header">Hiển thị Đồng hồ &amp; Thời tiết</string>
     <string name="theme_selector_title">Chủ đề giao diện</string>
+    <string name="theme_auto_day_night_label">Tự động Sáng/Tối</string>
+    <string name="theme_auto_day_night_sublabel">06–18h: Xanh băng • Tối: Xám tro 3D</string>
     <string name="theme_mode_light_neu">Xám sáng</string>
     <string name="theme_mode_ash_gray_3d">Xám tro 3D</string>
     <string name="theme_mode_ice_sky_blue_3d">Xanh băng</string>
@@ -30,6 +32,9 @@
     <string name="status_info_header_shown">Đã bật thanh Đồng hồ &amp; Thời tiết</string>
     <string name="status_info_header_hidden">Đã ẩn thanh Đồng hồ &amp; Thời tiết</string>
     <string name="status_weather_refreshed">Đã cập nhật thời tiết mới nhất</string>
+    <string name="status_auto_theme_day_active">Tự động Sáng/Tối: Đang dùng Xanh băng (ban ngày)</string>
+    <string name="status_auto_theme_night_active">Tự động Sáng/Tối: Đang dùng Xám tro 3D (ban đêm)</string>
+    <string name="status_auto_theme_disabled">Đã tắt tự động chuyển Sáng/Tối</string>
     <string name="status_theme_light_neu">Đã bật giao diện Xám sáng nổi không viền</string>
     <string name="status_theme_ash_gray_3d">Đã bật giao diện Xám tro nổi khối 3D</string>
     <string name="status_theme_ice_sky_blue_3d">Đã bật giao diện Xanh băng 3D kính mờ</string>
@@ -121,7 +126,7 @@
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Bản v3.6 bổ sung nút Mở Trợ lý AI ngay trong Menu Cài đặt nổi để dùng ở mọi màn hình, tự động đọc toàn bộ thông số chi tiết trang HÒA LƯỚI (ENERGY FLOW) / Bộ sạc 12V gửi Gemini phân tích chuyên sâu, và thêm tùy chọn Giọng đọc Nữ (Bả) / Nam (Ổng).</string>
+    <string name="update_default_notes">Bản v3.7 rút gọn Menu Cài đặt vừa vặn màn hình (xóa nút Làm mới trang, hiển thị rõ Footer Phát triển bởi: Tân Nguyễn) và bổ sung chế độ Tự động Sáng/Tối (06:00–17:59 Xanh băng, 18:00–05:59 Xám tro 3D).</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

@@ -33,11 +33,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -116,14 +117,15 @@ fun QuickControlOverlay(
     keepScreenOn: Boolean,
     showInfoHeaderBar: Boolean,
     themeMode: SolarThemeMode,
+    autoDayNightTheme: Boolean,
     isCheckingUpdate: Boolean,
     onToggleMenu: () -> Unit,
     onCloseMenu: () -> Unit,
     onOpenAiAssistant: () -> Unit,
-    onRefresh: () -> Unit,
     onGoHome: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
     onToggleShowInfoHeaderBar: () -> Unit,
+    onToggleAutoDayNightTheme: () -> Unit,
     onSelectThemeMode: (SolarThemeMode) -> Unit,
     onCaptureAndShare: () -> Unit,
     onCheckUpdate: () -> Unit,
@@ -185,16 +187,24 @@ fun QuickControlOverlay(
 
         val menuWidthDp = 316.dp.coerceAtMost((maxWidth - 20.dp).coerceAtLeast(272.dp))
         val menuWidthPx = with(density) { menuWidthDp.toPx() }
-        val maxMenuHeightDp = (maxHeight - 28.dp).coerceAtLeast(280.dp)
-        val estimatedMenuHeightPx = with(density) { 560.dp.toPx().coerceAtMost(maxMenuHeightDp.toPx()) }
+        val maxMenuHeightDp = (maxHeight - 20.dp).coerceAtLeast(280.dp)
+        val maxMenuHeightPx = with(density) { maxMenuHeightDp.toPx() }
+        var measuredMenuHeightPx by remember { mutableFloatStateOf(0f) }
+        val effectiveMenuHeightPx = if (measuredMenuHeightPx > 0f) {
+            measuredMenuHeightPx.coerceAtMost(maxMenuHeightPx)
+        } else {
+            with(density) { 640.dp.toPx().coerceAtMost(maxMenuHeightPx) }
+        }
 
         val menuX = if (isOnRightHalf) {
             (containerWidthPx - horizontalMarginPx - menuWidthPx).coerceAtLeast(horizontalMarginPx)
         } else {
             horizontalMarginPx
         }
-        val maxMenuY = (containerHeightPx - estimatedMenuHeightPx - bottomMarginPx).coerceAtLeast(minY)
-        val menuY = offsetY.coerceIn(minY, maxMenuY)
+        val safeTopY = with(density) { 10.dp.toPx() }
+        val safeBottomMarginPx = with(density) { 10.dp.toPx() }
+        val maxMenuY = (containerHeightPx - effectiveMenuHeightPx - safeBottomMarginPx).coerceAtLeast(safeTopY)
+        val menuY = offsetY.coerceIn(safeTopY, maxMenuY)
 
         // Scrim to dismiss settings menu when tapping outside
         AnimatedVisibility(
@@ -221,7 +231,7 @@ fun QuickControlOverlay(
             )
         }
 
-        // Expanded Settings Menu anchored smartly near the FAB within safe bounds
+        // Expanded Settings Menu anchored smartly near the FAB within safe bounds (never clipped)
         AnimatedVisibility(
             visible = isExpanded,
             enter = fadeIn() + scaleIn(
@@ -250,15 +260,12 @@ fun QuickControlOverlay(
                 keepScreenOn = keepScreenOn,
                 showInfoHeaderBar = showInfoHeaderBar,
                 themeMode = themeMode,
+                autoDayNightTheme = autoDayNightTheme,
                 isCheckingUpdate = isCheckingUpdate,
                 onClose = onCloseMenu,
                 onOpenAiAssistant = {
                     onCloseMenu()
                     onOpenAiAssistant()
-                },
-                onRefresh = {
-                    onCloseMenu()
-                    onRefresh()
                 },
                 onGoHome = {
                     onCloseMenu()
@@ -266,12 +273,18 @@ fun QuickControlOverlay(
                 },
                 onToggleKeepScreenOn = onToggleKeepScreenOn,
                 onToggleShowInfoHeaderBar = onToggleShowInfoHeaderBar,
+                onToggleAutoDayNightTheme = onToggleAutoDayNightTheme,
                 onSelectThemeMode = onSelectThemeMode,
                 onCaptureAndShare = onCaptureAndShare,
                 onCheckUpdate = onCheckUpdate,
                 modifier = Modifier
                     .width(menuWidthDp)
-                    .heightIn(max = maxMenuHeightDp),
+                    .heightIn(max = maxMenuHeightDp)
+                    .onSizeChanged { size ->
+                        if (size.height > 0) {
+                            measuredMenuHeightPx = size.height.toFloat()
+                        }
+                    },
             )
         }
 
@@ -378,13 +391,14 @@ private fun QuickMenuCard(
     keepScreenOn: Boolean,
     showInfoHeaderBar: Boolean,
     themeMode: SolarThemeMode,
+    autoDayNightTheme: Boolean,
     isCheckingUpdate: Boolean,
     onClose: () -> Unit,
     onOpenAiAssistant: () -> Unit,
-    onRefresh: () -> Unit,
     onGoHome: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
     onToggleShowInfoHeaderBar: () -> Unit,
+    onToggleAutoDayNightTheme: () -> Unit,
     onSelectThemeMode: (SolarThemeMode) -> Unit,
     onCaptureAndShare: () -> Unit,
     onCheckUpdate: () -> Unit,
@@ -400,6 +414,11 @@ private fun QuickMenuCard(
         themeMode.isLightNeu -> LightNeuAccentOrange
         else -> AshGrayAccentAmber
     }
+    val primaryTextColor = when {
+        themeMode.isIceGlass -> IceSkyTextPrimary
+        themeMode.isLightNeu -> LightNeuTextPrimary
+        else -> AshGrayTextPrimary
+    }
     val subtitleColor = when {
         themeMode.isIceGlass -> IceSkyTextSecondary
         themeMode.isLightNeu -> LightNeuTextSecondary
@@ -412,7 +431,7 @@ private fun QuickMenuCard(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
         modifier = modifier
             .solarThemeSurface(
                 themeMode = themeMode,
@@ -423,7 +442,7 @@ private fun QuickMenuCard(
             )
             .background(glassNeumorphicBrush(themeMode = themeMode))
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 14.dp)
+            .padding(horizontal = 13.dp, vertical = 10.dp)
             .testTag("quick_menu_panel"),
     ) {
         // Header Row with integrated Close (X) button
@@ -434,10 +453,10 @@ private fun QuickMenuCard(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(30.dp)
                     .solarThemeInsetSurface(
                         themeMode = themeMode,
-                        cornerRadius = 10.dp,
+                        cornerRadius = 9.dp,
                         shadowOffset = 3.dp,
                         shadowBlur = 6.dp,
                         isActive = true,
@@ -447,7 +466,7 @@ private fun QuickMenuCard(
                     imageVector = Icons.Rounded.Bolt,
                     contentDescription = null,
                     tint = boltColor,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(17.dp),
                 )
             }
 
@@ -463,7 +482,7 @@ private fun QuickMenuCard(
                 )
                 Text(
                     text = stringResource(R.string.quick_menu_title),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = subtitleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -483,7 +502,7 @@ private fun QuickMenuCard(
             }
         }
 
-        // 0. Mở Trợ lý AI (hoạt động ở mọi màn hình: Trang chủ, Hòa lưới, Bộ sạc 12V)
+        // 1. Mở Trợ lý AI (hoạt động ở mọi màn hình: Trang chủ, Hòa lưới, Bộ sạc 12V)
         QuickMenuActionButton(
             label = stringResource(R.string.action_open_ai_assistant),
             icon = Icons.Rounded.AutoAwesome,
@@ -493,18 +512,6 @@ private fun QuickMenuCard(
             themeMode = themeMode,
             testTag = "quick_action_open_ai",
             onClick = onOpenAiAssistant,
-        )
-
-        // 1. Làm mới trang
-        QuickMenuActionButton(
-            label = stringResource(R.string.action_refresh),
-            icon = Icons.Rounded.Refresh,
-            isActive = false,
-            showStatusLed = false,
-            isLoading = false,
-            themeMode = themeMode,
-            testTag = "quick_action_refresh",
-            onClick = onRefresh,
         )
 
         // 2. Trang chủ
@@ -539,13 +546,15 @@ private fun QuickMenuCard(
             onToggle = onToggleShowInfoHeaderBar,
         )
 
-        // 5. 2x2 Theme Selector Grid (Xám sáng | Xám tro 3D / Xanh băng | Web gốc)
+        // 5. Chủ đề giao diện + Công tắc Tự động Sáng/Tối + Lưới 2x2
         QuickMenuThemeSelector(
             selectedMode = themeMode,
+            autoDayNightTheme = autoDayNightTheme,
+            onToggleAutoDayNight = onToggleAutoDayNightTheme,
             onSelectMode = onSelectThemeMode,
         )
 
-        // 5. Chụp & Chia sẻ
+        // 6. Chụp & Chia sẻ
         QuickMenuActionButton(
             label = stringResource(R.string.action_capture_share),
             icon = Icons.Rounded.Share,
@@ -557,7 +566,7 @@ private fun QuickMenuCard(
             onClick = onCaptureAndShare,
         )
 
-        // 6. Kiểm tra cập nhật (GitHub Releases API + In-App OTA)
+        // 7. Kiểm tra cập nhật (GitHub Releases API + In-App OTA)
         QuickMenuActionButton(
             label = stringResource(
                 if (isCheckingUpdate) R.string.action_checking_update else R.string.action_check_update,
@@ -571,11 +580,11 @@ private fun QuickMenuCard(
             onClick = onCheckUpdate,
         )
 
-        // Footer Divider & Developer / Dynamic Version Info
-        Spacer(modifier = Modifier.height(2.dp))
+        // Footer Divider & Dignified Developer / Version Info
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(top = 2.dp)
                 .height(1.dp)
                 .background(
                     Brush.horizontalGradient(
@@ -593,21 +602,27 @@ private fun QuickMenuCard(
             verticalArrangement = Arrangement.spacedBy(2.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 2.dp)
+                .padding(top = 3.dp, bottom = 2.dp)
                 .testTag("quick_menu_developer_footer"),
         ) {
             Text(
-                text = stringResource(R.string.footer_app_version, BuildConfig.VERSION_NAME),
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = titleColor,
+                text = stringResource(R.string.footer_developer),
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = primaryTextColor,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = stringResource(R.string.footer_developer),
-                style = MaterialTheme.typography.labelMedium,
-                color = subtitleColor,
+                text = stringResource(R.string.footer_app_version, BuildConfig.VERSION_NAME),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = titleColor,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -619,6 +634,8 @@ private fun QuickMenuCard(
 @Composable
 private fun QuickMenuThemeSelector(
     selectedMode: SolarThemeMode,
+    autoDayNightTheme: Boolean,
+    onToggleAutoDayNight: () -> Unit,
     onSelectMode: (SolarThemeMode) -> Unit,
 ) {
     val rows = listOf(
@@ -637,9 +654,24 @@ private fun QuickMenuThemeSelector(
         selectedMode.isLightNeu -> LightNeuAccentOrange
         else -> AshGrayAccentEmerald
     }
+    val accentColor = when {
+        selectedMode.isIceGlass -> IceSkyAccentOcean
+        selectedMode.isLightNeu -> LightNeuAccentOrange
+        else -> AshGrayAccentAmber
+    }
+    val primaryText = when {
+        selectedMode.isIceGlass -> IceSkyTextPrimary
+        selectedMode.isLightNeu -> LightNeuTextPrimary
+        else -> AshGrayTextPrimary
+    }
+    val secondaryText = when {
+        selectedMode.isIceGlass -> IceSkyTextSecondary
+        selectedMode.isLightNeu -> LightNeuTextSecondary
+        else -> AshGrayTextSecondary
+    }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
             .fillMaxWidth()
             .solarThemeSurface(
@@ -648,41 +680,112 @@ private fun QuickMenuThemeSelector(
                 shadowOffset = 5.dp,
                 shadowBlur = 10.dp,
             )
-            .padding(horizontal = 10.dp, vertical = 10.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
             .testTag("quick_action_theme_selector"),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Palette,
                 contentDescription = null,
-                tint = when {
-                    selectedMode.isIceGlass -> IceSkyAccentOcean
-                    selectedMode.isLightNeu -> LightNeuAccentOrange
-                    else -> AshGrayAccentAmber
-                },
-                modifier = Modifier.size(18.dp),
+                tint = accentColor,
+                modifier = Modifier.size(16.dp),
             )
             Text(
                 text = stringResource(R.string.theme_selector_title),
                 style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
-                color = when {
-                    selectedMode.isIceGlass -> IceSkyTextPrimary
-                    selectedMode.isLightNeu -> LightNeuTextPrimary
-                    else -> AshGrayTextPrimary
-                },
+                color = primaryText,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        // Công tắc "Tự động Sáng/Tối" (06:00–17:59 Xanh băng | 18:00–05:59 Xám tro 3D)
+        val autoRowModifier = if (autoDayNightTheme) {
+            Modifier.solarThemeInsetSurface(
+                themeMode = selectedMode,
+                cornerRadius = 12.dp,
+                shadowOffset = 3.dp,
+                shadowBlur = 6.dp,
+                isActive = true,
+            )
+        } else {
+            Modifier.solarThemeSurface(
+                themeMode = selectedMode,
+                cornerRadius = 12.dp,
+                shadowOffset = 3.dp,
+                shadowBlur = 6.dp,
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .then(autoRowModifier)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(color = rippleColor),
+                    role = Role.Switch,
+                    onClick = onToggleAutoDayNight,
+                )
+                .padding(start = 9.dp, end = 6.dp, top = 2.dp, bottom = 2.dp)
+                .testTag("quick_action_auto_day_night"),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.BrightnessAuto,
+                contentDescription = null,
+                tint = if (autoDayNightTheme) accentColor else secondaryText,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(7.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.theme_auto_day_night_label),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 12.sp,
+                        fontWeight = if (autoDayNightTheme) FontWeight.Bold else FontWeight.SemiBold,
+                    ),
+                    color = if (autoDayNightTheme) accentColor else primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.theme_auto_day_night_sublabel),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = secondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Switch(
+                checked = autoDayNightTheme,
+                onCheckedChange = { onToggleAutoDayNight() },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = accentColor,
+                    uncheckedThumbColor = secondaryText,
+                    uncheckedTrackColor = when {
+                        selectedMode.isIceGlass -> IceSkyBgMid
+                        selectedMode.isLightNeu -> LightNeuShadow.copy(alpha = 0.65f)
+                        else -> AshGrayShadowDark
+                    },
+                    uncheckedBorderColor = Color.Transparent,
+                ),
+                modifier = Modifier.testTag("switch_auto_day_night_theme"),
             )
         }
 
         Column(
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
             rows.forEach { rowOptions ->
@@ -956,10 +1059,11 @@ private fun QuickMenuHeaderSwitchRow(
 
         Spacer(modifier = Modifier.width(10.dp))
 
+        var rowFontSize by remember(label) { mutableStateOf(12.5.sp) }
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = 13.sp,
+                fontSize = rowFontSize,
                 fontWeight = if (checked) FontWeight.Bold else FontWeight.SemiBold,
             ),
             color = when {
@@ -970,8 +1074,14 @@ private fun QuickMenuHeaderSwitchRow(
                 checked -> AshGrayAccentAmber
                 else -> AshGrayTextPrimary
             },
-            maxLines = 2,
+            maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
+            onTextLayout = { layoutResult ->
+                if (layoutResult.hasVisualOverflow && rowFontSize > 10.sp) {
+                    rowFontSize = (rowFontSize.value - 0.5f).coerceAtLeast(10f).sp
+                }
+            },
             modifier = Modifier.weight(1f),
         )
 

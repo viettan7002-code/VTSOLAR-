@@ -220,7 +220,10 @@ fun SolarMonitorScreen(
     DisposableEffect(lifecycleOwner, webViewRef) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> webViewRef?.onResume()
+                Lifecycle.Event.ON_RESUME -> {
+                    webViewRef?.onResume()
+                    viewModel.syncAutoDayNightThemeNow()
+                }
                 Lifecycle.Event.ON_PAUSE -> {
                     flushPersistentCookies()
                     webViewRef?.onPause()
@@ -433,6 +436,7 @@ fun SolarMonitorScreen(
                 keepScreenOn = uiState.keepScreenOn,
                 showInfoHeaderBar = uiState.showInfoHeaderBar,
                 themeMode = uiState.themeMode,
+                autoDayNightTheme = uiState.autoDayNightTheme,
                 isCheckingUpdate = uiState.isCheckingUpdate,
                 onToggleMenu = { viewModel.toggleMenu() },
                 onCloseMenu = { viewModel.closeMenu() },
@@ -442,7 +446,6 @@ fun SolarMonitorScreen(
                     }
                     viewModel.openAiAssistantDialog()
                 },
-                onRefresh = { triggerRefresh() },
                 onGoHome = { triggerGoHome() },
                 onToggleKeepScreenOn = {
                     viewModel.toggleKeepScreenOn(
@@ -454,6 +457,13 @@ fun SolarMonitorScreen(
                     viewModel.toggleShowInfoHeaderBar(
                         shownMsg = context.getString(R.string.status_info_header_shown),
                         hiddenMsg = context.getString(R.string.status_info_header_hidden),
+                    )
+                },
+                onToggleAutoDayNightTheme = {
+                    viewModel.toggleAutoDayNightTheme(
+                        enabledDayMsg = context.getString(R.string.status_auto_theme_day_active),
+                        enabledNightMsg = context.getString(R.string.status_auto_theme_night_active),
+                        disabledMsg = context.getString(R.string.status_auto_theme_disabled),
                     )
                 },
                 onSelectThemeMode = { selectedMode ->

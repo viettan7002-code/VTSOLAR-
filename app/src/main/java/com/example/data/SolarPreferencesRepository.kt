@@ -20,6 +20,7 @@ import kotlin.math.roundToInt
 
 private const val THEME_SHARED_PREFS_NAME = "vtsolar_theme_prefs"
 private const val KEY_SELECTED_THEME_MODE = "selected_theme_mode"
+private const val KEY_AUTO_DAY_NIGHT_THEME = "auto_day_night_theme_enabled"
 private const val KEY_SHOW_INFO_HEADER_BAR = "show_info_header_bar"
 private const val KEY_AI_LOW_BATTERY_12V = "ai_low_battery_12v_threshold_v"
 private const val KEY_AI_LOW_BATTERY_24V = "ai_low_battery_24v_threshold_v"
@@ -35,7 +36,8 @@ private val Context.solarDataStore: DataStore<Preferences> by preferencesDataSto
 
 data class SolarUserPreferences(
     val keepScreenOn: Boolean = false,
-    val themeMode: SolarThemeMode = SolarThemeMode.LIGHT_NEUMORPHISM,
+    val themeMode: SolarThemeMode = SolarThemeMode.ICE_SKY_BLUE_3D,
+    val autoDayNightTheme: Boolean = true,
     val showInfoHeaderBar: Boolean = true,
     val alertSettings: SolarAlertSettings = SolarAlertSettings(),
     val aiVoiceGender: SolarAiVoiceGender = SolarAiVoiceGender.FEMALE,
@@ -69,6 +71,24 @@ class SolarPreferencesRepository(
         themePrefs.edit()
             .putString(KEY_SELECTED_THEME_MODE, mode.storageKey)
             .apply()
+    }
+
+    fun getAutoDayNightTheme(): Boolean {
+        return themePrefs.getBoolean(KEY_AUTO_DAY_NIGHT_THEME, true)
+    }
+
+    fun saveAutoDayNightTheme(enabled: Boolean) {
+        themePrefs.edit()
+            .putBoolean(KEY_AUTO_DAY_NIGHT_THEME, enabled)
+            .apply()
+    }
+
+    fun resolveEffectiveThemeMode(): SolarThemeMode {
+        return if (getAutoDayNightTheme()) {
+            resolveAutoDayNightThemeMode()
+        } else {
+            getSavedThemeMode()
+        }
     }
 
     fun getShowInfoHeaderBar(): Boolean {
@@ -149,8 +169,11 @@ class SolarPreferencesRepository(
             }
         }
         .map { prefs ->
+            val autoDayNight = getAutoDayNightTheme()
             val savedKey = themePrefs.getString(KEY_SELECTED_THEME_MODE, null)
-            val resolvedTheme = if (savedKey != null) {
+            val resolvedTheme = if (autoDayNight) {
+                resolveAutoDayNightThemeMode()
+            } else if (savedKey != null) {
                 SolarThemeMode.fromStorageKey(savedKey)
             } else {
                 val legacyEnabled = prefs[Keys.ORANGE_GRAY_THEME_ENABLED]
@@ -164,6 +187,7 @@ class SolarPreferencesRepository(
             SolarUserPreferences(
                 keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false,
                 themeMode = resolvedTheme,
+                autoDayNightTheme = autoDayNight,
                 showInfoHeaderBar = getShowInfoHeaderBar(),
                 alertSettings = getAlertSettings(),
                 aiVoiceGender = getAiVoiceGender(),
@@ -192,4 +216,19 @@ class SolarPreferencesRepository(
     }
 
     private fun roundOneDecimal(value: Float): Float = (value * 10f).roundToInt() / 10f
+
+    companion object {
+        /**
+         * Auto Day/Night schedule:
+         * - 06:00 .. 17:59 (Daytime) -> Ice Sky Blue 3D ("Xanh băng")
+         * - 18:00 .. 05:59 (Nighttime) -> Ash Gray 3D ("Xám tro 3D")
+         */
+        fun resolveAutoDayNightThemeMode(hourOfDay: Int = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)): SolarThemeMode {
+            return if (hourOfDay in 6..17) {
+                SolarThemeMode.ICE_SKY_BLUE_3D
+            } else {
+                SolarThemeMode.ASH_GRAY_3D
+            }
+        }
+    }
 }

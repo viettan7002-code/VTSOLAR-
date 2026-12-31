@@ -51,7 +51,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Base APK (Auto versionCode & versionName = 3.6.run_number)
+      - name: Build Base APK (Auto versionCode & versionName = 3.7.run_number)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleDebug --no-daemon
@@ -150,7 +150,7 @@ jobs:
           WORK_APK="${RUNNER_TEMP}/vtsolar-unsigned.apk"
           ALIGNED_APK="${RUNNER_TEMP}/vtsolar-aligned.apk"
           OUT_DIR="app/build/outputs/apk/signed"
-          FINAL_APK="${OUT_DIR}/VTSOLAR-v3.6.${{ github.run_number }}.apk"
+          FINAL_APK="${OUT_DIR}/VTSOLAR-v3.7.${{ github.run_number }}.apk"
 
           mkdir -p "$OUT_DIR"
           cp "$APK_SOURCE" "$WORK_APK"
@@ -186,26 +186,28 @@ jobs:
       - name: Upload VTSOLAR APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTSOLAR-APK-v3.6.${{ github.run_number }}
-          path: app/build/outputs/apk/signed/VTSOLAR-v3.6.${{ github.run_number }}.apk
+          name: VTSOLAR-APK-v3.7.${{ github.run_number }}
+          path: app/build/outputs/apk/signed/VTSOLAR-v3.7.${{ github.run_number }}.apk
           retention-days: 30
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.6.${{ github.run_number }}
-          name: VTSOLAR v3.6.${{ github.run_number }}
+          tag_name: v3.7.${{ github.run_number }}
+          name: VTSOLAR v3.7.${{ github.run_number }}
           body: |
-            Bản phát hành tự động **VTSOLAR v3.6.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
-            - **Gọi Trợ lý AI ở mọi màn hình:** Bổ sung nút **"Mở Trợ lý AI"** ngay trong Menu Cài đặt nổi kéo thả để mở hộp thoại AI tức thì kể cả khi đang xem sâu trong trang chi tiết Biến tần Hòa lưới hoặc Bộ sạc MPPT 12V.
-            - **Đọc toàn bộ thông số chi tiết trang hiện tại gửi Gemini AI:** Tự động trích xuất nội dung hiển thị thực tế (`document.body.innerText`, tối đa 2500 ký tự) + tiêu đề trang và tự nhận diện ngữ cảnh:
-              + **Trang chi tiết HÒA LƯỚI (`ENERGY FLOW`):** Phân tích luồng năng lượng `SOLAR / INV / GRID / HOME`, hiệu suất chuyển đổi, tỷ lệ tự cung cấp điện mặt trời hôm nay & trong tháng này và chất lượng điện áp lưới (`GRID Volt`).
-              + **Trang chi tiết BỘ SẠC 12V (`HỆ CỎ 12V`):** Phân tích đầu vào PV, dòng/áp sạc vào cụm 3 bình Yamato 90Ah, giai đoạn sạc, nhiệt độ bộ sạc và sản lượng ngày.
-              + **Trang chủ:** Phân tích song song cả 2 hệ 12V và Hòa lưới 24V như trước.
-            - **Tùy chọn Giọng đọc "Nữ (Bả)" / "Nam (Ổng)":** Chọn trực tiếp trong Cài đặt (⚙️) của hộp thoại AI (lưu `SharedPreferences`), tự động điều chỉnh giọng đọc TTS Tiếng Việt (`pitch 1.08f` cho Nữ / `0.85f` cho Nam) đồng bộ với phong cách trả lời của Gemini AI.
-            - **Giữ nguyên toàn bộ tính năng v3.5:** Mô hình `gemini-3.5-flash-lite` + dự phòng HTTP 404 (`gemini-3.5-flash` → `gemini-2.5-flash-lite`), hộp nhập Gemini API Key (Dán Key / Lưu & Kết nối), Hồ sơ hệ thống mặc định, ngưỡng bảo vệ 12V (`11.7V`) / 24V (`24.0V`) / quá nhiệt (`55°C`), thanh điều hướng sát đáy màn hình 20:9, thanh Đồng hồ • Dương/Âm lịch • Thời tiết 10 ngày (`MJ/m²`), 4 chủ đề giao diện, đổi `MQ` → `VT` và cập nhật OTA.
+            Bản phát hành tự động **VTSOLAR v3.7.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
+            - **Làm gọn bảng Menu Cài đặt & khôi phục chân trang (Footer):**
+              + Xóa nút **"Làm mới trang"** khỏi bảng Menu Cài đặt, tinh gọn khoảng cách dọc và tự động căn khung theo chiều cao thực tế để toàn bộ Menu hiển thị vừa vặn trên màn hình không bị cắt đầu/đuôi.
+              + Khôi phục hiển thị rõ ràng, trang trọng ở phần chân bảng Menu: **Phát triển bởi: Tân Nguyễn** và **Ứng dụng: VTSOLAR v3.7.${{ github.run_number }}**.
+            - **Thêm chế độ "Tự động Sáng/Tối" (mặc định BẬT, lưu `SharedPreferences`):**
+              + Kiểm tra giờ thiết bị mỗi khi mở/quay lại ứng dụng và định kỳ mỗi phút:
+                * **06:00 – 17:59 (Ban ngày):** Tự động chuyển sang giao diện **"Xanh băng"**.
+                * **18:00 – 05:59 (Ban đêm):** Tự động chuyển sang giao diện **"Xám tro 3D"**.
+              + Khi người dùng bấm chọn thủ công bất kỳ chủ đề nào (`Xám sáng`, `Xám tro 3D`, `Xanh băng`, `Web gốc`), công tắc **"Tự động Sáng/Tối"** tự động tắt để giữ cố định giao diện vừa chọn.
+            - **Giữ nguyên toàn bộ tính năng v3.6:** Nút **Mở Trợ lý AI** trong Menu Cài đặt hoạt động ở mọi màn hình, đọc toàn bộ nội dung trang chi tiết **HÒA LƯỚI (`ENERGY FLOW`)** / **Bộ sạc 12V** gửi **Gemini AI** (`gemini-3.5-flash-lite` + dự phòng HTTP 404), tùy chọn giọng đọc **Nữ (Bả)** / **Nam (Ổng)**, hộp nhập Gemini API Key, Hồ sơ hệ thống mặc định, ngưỡng bảo vệ 12V (`11.7V`) / 24V (`24.0V`) / quá nhiệt (`55°C`), thanh điều hướng sát đáy màn hình 20:9, thanh Đồng hồ • Dương/Âm lịch • Thời tiết 10 ngày (`MJ/m²`), 4 chủ đề giao diện, đổi `MQ` → `VT` và cập nhật OTA.
           files: |
-            app/build/outputs/apk/signed/VTSOLAR-v3.6.${{ github.run_number }}.apk
+            app/build/outputs/apk/signed/VTSOLAR-v3.7.${{ github.run_number }}.apk
           draft: false
           prerelease: false
           make_latest: true

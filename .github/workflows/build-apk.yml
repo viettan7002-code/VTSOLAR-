@@ -51,7 +51,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Base APK (Auto versionCode & versionName = 1.8.run_number)
+      - name: Build Base APK (Auto versionCode & versionName = 2.1.run_number)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleDebug --no-daemon
@@ -150,7 +150,7 @@ jobs:
           WORK_APK="${RUNNER_TEMP}/vtsolar-unsigned.apk"
           ALIGNED_APK="${RUNNER_TEMP}/vtsolar-aligned.apk"
           OUT_DIR="app/build/outputs/apk/signed"
-          FINAL_APK="${OUT_DIR}/VTSOLAR-v1.8.${{ github.run_number }}.apk"
+          FINAL_APK="${OUT_DIR}/VTSOLAR-v2.1.${{ github.run_number }}.apk"
 
           mkdir -p "$OUT_DIR"
           cp "$APK_SOURCE" "$WORK_APK"
@@ -186,22 +186,23 @@ jobs:
       - name: Upload VTSOLAR APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTSOLAR-APK-v1.8.${{ github.run_number }}
-          path: app/build/outputs/apk/signed/VTSOLAR-v1.8.${{ github.run_number }}.apk
+          name: VTSOLAR-APK-v2.1.${{ github.run_number }}
+          path: app/build/outputs/apk/signed/VTSOLAR-v2.1.${{ github.run_number }}.apk
           retention-days: 30
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.8.${{ github.run_number }}
-          name: VTSOLAR v1.8.${{ github.run_number }}
+          tag_name: v2.1.${{ github.run_number }}
+          name: VTSOLAR v2.1.${{ github.run_number }}
           body: |
-            Bản phát hành tự động **VTSOLAR v1.8.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
-            - Không cần GitHub Secrets hay lưu keystore trong kho mã nguồn; mọi bản build về sau dùng chung 1 chữ ký duy nhất để cài đè trực tiếp không xung đột gói.
-            - Giữ nguyên tải cập nhật OTA chuẩn Android 14 (`MediaStore.Downloads` → `Downloads/VTSOLAR-update.apk`) và tự động mở trình cài đặt.
-            - Giữ nguyên 3 chế độ giao diện (**Cam-Xám tối**, **Xám sáng nổi** không viền, **Web gốc**), nút Cài đặt nổi kéo thả tự do, tự bỏ qua hộp thoại Google Play và lưu đăng nhập vĩnh viễn.
+            Bản phát hành tự động **VTSOLAR v2.1.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
+            - Thu nhỏ nhẹ tỷ lệ hiển thị WebView (`textZoom = 90`, `zoom: 0.92`) giúp bố cục rộng thoáng hơn trên màn hình điện thoại.
+            - Sửa triệt để lỗi đè gạch ngang lên số công suất (`W`), rớt dòng badge `ĐANG HOẠT ĐỘNG` / `TRỰC TUYẾN`, tràn số Volt/Amp và cắt chữ `TIỀN TIẾT KIỆM`.
+            - Đồng bộ tiền tố phiên bản `v2.1` để tính năng Kiểm tra & Tải cập nhật OTA chuẩn Android 14 (`Downloads/VTSOLAR-update.apk`) nhận diện bản mới chính xác.
+            - Giữ nguyên 3 chế độ giao diện (**Cam-Xám tối**, **Xám sáng nổi** không viền, **Web gốc**), đổi `MQ` → `VT`, nút Cài đặt nổi kéo thả tự do, tự bỏ qua hộp thoại Google Play và lưu đăng nhập vĩnh viễn.
           files: |
-            app/build/outputs/apk/signed/VTSOLAR-v1.8.${{ github.run_number }}.apk
+            app/build/outputs/apk/signed/VTSOLAR-v2.1.${{ github.run_number }}.apk
           draft: false
           prerelease: false
           make_latest: true

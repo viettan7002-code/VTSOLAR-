@@ -90,7 +90,7 @@ fun VTSolarWebView.configureForManhQuanSolar(
         setSupportZoom(true)
         builtInZoomControls = true
         displayZoomControls = false
-        textZoom = 100
+        textZoom = 90
         layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
 
         // Caching & media

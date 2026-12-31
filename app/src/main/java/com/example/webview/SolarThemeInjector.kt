@@ -5,7 +5,7 @@ import com.example.ui.theme.SolarThemeMode
 import org.json.JSONObject
 
 /**
- * Multi-theme CSS/JS injector for https://manhquansolar.io.vn/ (v1.7).
+ * Multi-theme CSS/JS injector for https://manhquansolar.io.vn/ (v2.1).
  *
  * Supports:
  * - [SolarThemeMode.DARK_ORANGE_GRAY]: Cement Gray (#2A2D32 / #2E3238) + 1px #FF6B00 borders
@@ -14,9 +14,10 @@ import org.json.JSONObject
  *   solar metric typography (#1E242B, #4A5568, #E65100, #00796B, #1565C0)
  * - [SolarThemeMode.ORIGINAL_WEB]: Clean removal of all injected styles and DOM markers
  *
- * Preserves all v1.6 layout fixes (zero overflow on THU PV / HÒA LƯỚI / TIỀN TIẾT KIỆM,
- * Volt/Amp spacing 40.1V  1.6A, ultra-slim 2px scrollbars, clean circular "+" FAB, and
- * continuous auto-dismissal of the Google Play interstitial modal).
+ * Includes v2.1 responsive fixes (0.92 zoom scale, single-line ĐANG HOẠT ĐỘNG / TRỰC TUYẾN pills,
+ * clean CÔNG SUẤT column without overlapping dividers, compact 16px Volt/Amp values with horizontal
+ * labels, unclipped TIỀN TIẾT KIỆM / Sản lượng hôm nay labels, MQ -> VT branding, and Google Play
+ * promo dismissal).
  */
 object SolarThemeInjector {
 
@@ -192,8 +193,16 @@ object SolarThemeInjector {
                     function isDeviceStatusPillText(upperTxt) {
                         return upperTxt.indexOf('TRỰC TUYẾN') !== -1 ||
                             upperTxt.indexOf('TRUC TUYEN') !== -1 ||
+                            upperTxt.indexOf('ĐANG HOẠT ĐỘNG') !== -1 ||
+                            upperTxt.indexOf('DANG HOAT DONG') !== -1 ||
                             upperTxt.indexOf('NGOẠI TUYẾN') !== -1 ||
-                            upperTxt.indexOf('NGOAI TUYEN') !== -1;
+                            upperTxt.indexOf('NGOAI TUYEN') !== -1 ||
+                            upperTxt.indexOf('MẤT KẾT NỐI') !== -1 ||
+                            upperTxt.indexOf('MAT KET NOI') !== -1 ||
+                            upperTxt.indexOf('CHỜ HOẠT ĐỘNG') !== -1 ||
+                            upperTxt.indexOf('CHO HOAT DONG') !== -1 ||
+                            upperTxt.indexOf('ĐANG SẠC') !== -1 ||
+                            upperTxt.indexOf('DANG SAC') !== -1;
                     }
 
                     function findEnclosingTile(labelEl, winW, maxWidthRatio) {
@@ -270,6 +279,15 @@ object SolarThemeInjector {
                     function markFooterStatAndSiblings(tile, winW) {
                         if (!tile) return;
                         tile.setAttribute('data-vtsolar-footer-stat', '1');
+                        var labelLeaves = tile.querySelectorAll('span, div, p, small, label');
+                        for (var l = 0; l < labelLeaves.length; l++) {
+                            var leaf = labelLeaves[l];
+                            if (!leaf || leaf.children.length > 0) continue;
+                            var lt = (leaf.textContent || '').trim().toUpperCase();
+                            if (isDeviceFooterStatLabel(lt)) {
+                                leaf.setAttribute('data-vtsolar-footer-label', '1');
+                            }
+                        }
                         var parent = tile.parentElement;
                         if (!parent) return;
                         var pStyle = window.getComputedStyle(parent);
@@ -285,8 +303,17 @@ object SolarThemeInjector {
                                     var sib = kids[i];
                                     if (!sib || sib.tagName === 'BUTTON' || sib.tagName === 'NAV') continue;
                                     var r = sib.getBoundingClientRect();
-                                    if (r.width >= 68 && r.width <= winW * 0.72 && r.height >= 30 && r.height <= 170) {
+                                    if (r.width >= 60 && r.width <= winW * 0.72 && r.height >= 28 && r.height <= 170) {
                                         sib.setAttribute('data-vtsolar-footer-stat', '1');
+                                        var sibLeaves = sib.querySelectorAll('span, div, p, small, label');
+                                        for (var sl = 0; sl < sibLeaves.length; sl++) {
+                                            var slNode = sibLeaves[sl];
+                                            if (!slNode || slNode.children.length > 0) continue;
+                                            var slt = (slNode.textContent || '').trim().toUpperCase();
+                                            if (isDeviceFooterStatLabel(slt)) {
+                                                slNode.setAttribute('data-vtsolar-footer-label', '1');
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -309,7 +336,7 @@ object SolarThemeInjector {
                                     pStyle.display === 'grid'
                                 );
                                 if (r.width <= winW * 0.44 && r.height <= 110 &&
-                                    pr.width >= winW * 0.60 && pr.height <= 150 &&
+                                    pr.width >= winW * 0.52 && pr.height <= 150 &&
                                     p.children.length >= 2 && isRow) {
                                     powerCol = cur;
                                     headerRow = p;
@@ -327,13 +354,49 @@ object SolarThemeInjector {
                         powerCol.removeAttribute('data-vtsolar-subcard');
                         powerCol.removeAttribute('data-vtsolar-orange-btn');
 
+                        // Tag wattage readout inside powerCol & hide any overlapping thin horizontal dividers
+                        var powerNodes = powerCol.querySelectorAll('*');
+                        for (var pn = 0; pn < powerNodes.length; pn++) {
+                            var pNode = powerNodes[pn];
+                            if (!pNode || pNode.nodeType !== 1) continue;
+                            var pRect = pNode.getBoundingClientRect();
+                            var pTxt = (pNode.textContent || '').trim();
+                            if (pNode.tagName === 'HR' || (pTxt === '' && pRect.height <= 4 && pRect.width >= 16)) {
+                                pNode.setAttribute('data-vtsolar-header-divider', '1');
+                            } else if (pNode.children.length === 0 && /^-?\d+(?:[.,]\d+)?\s*(?:W|kW)$/i.test(pTxt)) {
+                                pNode.setAttribute('data-vtsolar-power-val', '1');
+                            }
+                        }
+
+                        var headerDividers = headerRow.querySelectorAll('hr, div, span');
+                        for (var hd = 0; hd < headerDividers.length; hd++) {
+                            var hdEl = headerDividers[hd];
+                            if (!hdEl || hdEl === powerCol || hdEl.contains(powerCol)) continue;
+                            var hdTxt = (hdEl.textContent || '').trim();
+                            var hdRect = hdEl.getBoundingClientRect();
+                            if (hdEl.tagName === 'HR' ||
+                                (hdTxt === '' && hdEl.children.length === 0 && hdRect.height > 0 && hdRect.height <= 3 && hdRect.width >= 32)) {
+                                hdEl.setAttribute('data-vtsolar-header-divider', '1');
+                            }
+                        }
+
+                        var nextSib = headerRow.nextElementSibling;
+                        if (nextSib) {
+                            var nsTxt = (nextSib.textContent || '').trim();
+                            var nsRect = nextSib.getBoundingClientRect();
+                            if (nextSib.tagName === 'HR' ||
+                                (nsTxt === '' && nextSib.children.length === 0 && nsRect.height > 0 && nsRect.height <= 3 && nsRect.width >= winW * 0.4)) {
+                                nextSib.setAttribute('data-vtsolar-header-divider', '1');
+                            }
+                        }
+
                         // Tag left thumbnail & middle title/status column inside the same header row
                         var imgs = headerRow.querySelectorAll('img');
                         for (var i = 0; i < imgs.length; i++) {
                             var img = imgs[i];
                             if (!img || powerCol.contains(img)) continue;
                             var ir = img.getBoundingClientRect();
-                            if (ir.width >= 18 && ir.width <= 110 && ir.height >= 18 && ir.height <= 120) {
+                            if (ir.width >= 16 && ir.width <= 110 && ir.height >= 16 && ir.height <= 120) {
                                 img.setAttribute('data-vtsolar-device-thumb', '1');
                                 var wrap = img.parentElement;
                                 if (wrap && wrap !== headerRow && wrap.children.length === 1) {
@@ -353,7 +416,8 @@ object SolarThemeInjector {
                             var kid = rowKids[c];
                             if (!kid || kid === powerCol) continue;
                             if (kid.hasAttribute('data-vtsolar-device-thumb') ||
-                                kid.hasAttribute('data-vtsolar-device-thumb-wrap')) continue;
+                                kid.hasAttribute('data-vtsolar-device-thumb-wrap') ||
+                                kid.hasAttribute('data-vtsolar-header-divider')) continue;
                             if (kid.querySelector && kid.querySelector('[data-vtsolar-device-thumb="1"]')) {
                                 kid.setAttribute('data-vtsolar-header-left', '1');
                                 var innerKids = kid.children;
@@ -378,7 +442,7 @@ object SolarThemeInjector {
                             var pr = p.getBoundingClientRect();
                             var pTxt = (p.textContent || '').trim().toUpperCase();
                             var eTxt = (el.textContent || '').trim().toUpperCase();
-                            if (pTxt === eTxt && pr.height <= 42 && pr.width <= 260) {
+                            if (pTxt === eTxt && pr.height <= 46 && pr.width <= 260) {
                                 pill = p;
                             }
                         }
@@ -387,8 +451,20 @@ object SolarThemeInjector {
                         pill.removeAttribute('data-vtsolar-card');
                         pill.removeAttribute('data-vtsolar-subcard');
                         pill.removeAttribute('data-vtsolar-active');
-                        if (pill.parentElement && pill.parentElement.tagName !== 'BODY') {
-                            pill.parentElement.setAttribute('data-vtsolar-header-mid', '1');
+
+                        var rowParent = pill.parentElement;
+                        if (rowParent && rowParent.tagName !== 'BODY' && rowParent.tagName !== 'HTML') {
+                            var rpRect = rowParent.getBoundingClientRect();
+                            var rpTxt = (rowParent.textContent || '').trim();
+                            if (rpRect.height <= 44 && rowParent.children.length >= 2 &&
+                                (rpTxt.indexOf('°C') !== -1 || rpTxt.indexOf('%') !== -1 || rpTxt.indexOf('•') !== -1)) {
+                                rowParent.setAttribute('data-vtsolar-status-row', '1');
+                                if (rowParent.parentElement && rowParent.parentElement.tagName !== 'BODY') {
+                                    rowParent.parentElement.setAttribute('data-vtsolar-header-mid', '1');
+                                }
+                            } else {
+                                rowParent.setAttribute('data-vtsolar-header-mid', '1');
+                            }
                         }
                     }
 
@@ -400,8 +476,12 @@ object SolarThemeInjector {
                             var cTxt = (cur.textContent || '').trim();
                             if (/\bvolt\b/i.test(cTxt) && /\bamp\b/i.test(cTxt)) {
                                 var r = cur.getBoundingClientRect();
-                                if (r.height > 0 && r.height <= 96 && cur.children.length >= 2 && cur.children.length <= 4) {
-                                    cur.setAttribute('data-vtsolar-volt-amp-labels', '1');
+                                if (r.height > 0 && r.height <= 110 && cur.children.length >= 2 && cur.children.length <= 4) {
+                                    if (!/\d/.test(cTxt)) {
+                                        cur.setAttribute('data-vtsolar-volt-amp-labels', '1');
+                                    } else {
+                                        cur.setAttribute('data-vtsolar-va-columns', '1');
+                                    }
                                     break;
                                 }
                             }
@@ -420,9 +500,19 @@ object SolarThemeInjector {
                                 alignVoltAmpLabelRow(node);
                             } else if (/^-?\d+(?:[.,]\d+)?\s*V$/i.test(t)) {
                                 node.setAttribute('data-vtsolar-va-volt', '1');
+                                node.setAttribute('data-vtsolar-va-value', '1');
                                 if (node.parentElement) {
                                     node.parentElement.setAttribute('data-vtsolar-va-row', '1');
                                 }
+                            } else if (/^-?\d+(?:[.,]\d+)?\s*A$/i.test(t)) {
+                                node.setAttribute('data-vtsolar-va-amp', '1');
+                                node.setAttribute('data-vtsolar-va-value', '1');
+                                if (node.parentElement) {
+                                    node.parentElement.setAttribute('data-vtsolar-va-row', '1');
+                                }
+                            } else if (/\d+(?:[.,]\d+)?\s*[Vv]\s*-?\d+(?:[.,]\d+)?\s*[Aa]/.test(t)) {
+                                node.setAttribute('data-vtsolar-va-combined', '1');
+                                node.setAttribute('data-vtsolar-va-value', '1');
                             }
                         }
 
@@ -435,6 +525,10 @@ object SolarThemeInjector {
                                 var spaced = val.replace(/(\d+(?:[.,]\d+)?\s*[Vv])\s*(-?\d+(?:[.,]\d+)?\s*[Aa])/g, '$1\u00A0\u00A0$2');
                                 if (spaced !== val) {
                                     textNode.nodeValue = spaced;
+                                }
+                                if (textNode.parentElement) {
+                                    textNode.parentElement.setAttribute('data-vtsolar-va-combined', '1');
+                                    textNode.parentElement.setAttribute('data-vtsolar-va-value', '1');
                                 }
                             }
                         }
@@ -549,21 +643,21 @@ object SolarThemeInjector {
                             // Ensure crisp dark typography & rich metric colors in Light Gray Neumorphism mode
                             applyLightContrastIfNeeded(el, tag, style, textRgb);
 
-                            // A. Fixed/Sticky Bottom Navigation Bar
+                            // A. Fixed/Sticky Bottom Navigation Bar (compatible with zoom: 0.92)
                             if ((position === 'fixed' || position === 'sticky') &&
-                                rect.bottom >= winH - 30 &&
-                                rect.top > winH * 0.72 &&
-                                rect.height >= 42 && rect.height <= 112 &&
-                                rect.width >= winW * 0.72) {
+                                rect.bottom >= winH * 0.84 &&
+                                rect.top > winH * 0.65 &&
+                                rect.height >= 36 && rect.height <= 112 &&
+                                rect.width >= winW * 0.64) {
                                 el.setAttribute('data-vtsolar-bottom-nav', '1');
                                 continue;
                             }
 
                             // B. Center Floating "+" Circular Button on Bottom Navigation Bar
-                            var isNearBottom = rect.bottom >= winH - 115 && rect.top >= winH * 0.70;
-                            var isCircularFab = Math.abs(rect.width - rect.height) <= 10 && rect.width >= 38 && rect.width <= 78;
+                            var isNearBottom = rect.bottom >= winH * 0.76 && rect.top >= winH * 0.62;
+                            var isCircularFab = Math.abs(rect.width - rect.height) <= 10 && rect.width >= 34 && rect.width <= 78;
                             if (isNearBottom && isCircularFab && (hasGreenBg || txt === '+' || el.querySelector('svg'))) {
-                                if (rect.left > winW * 0.28 && rect.right < winW * 0.72) {
+                                if (rect.left > winW * 0.22 && rect.right < winW * 0.78) {
                                     markBottomFabAndCleanWrappers(el);
                                     continue;
                                 }
@@ -587,7 +681,7 @@ object SolarThemeInjector {
                                 continue;
                             }
 
-                            // D. Top 3 Summary Cards (THU PV, HÒA LƯỚI, TIỀN TIẾT KIỆM) -> Compact & Zero Overflow
+                            // D. Top 3 Summary Cards (THU PV, HÒA LƯỚI, TIỀN TIẾT KIỆM) -> Compact & Zero Clipping
                             if ((upperTxt === 'THU PV' || upperTxt === 'HÒA LƯỚI' || upperTxt === 'TIỀN TIẾT KIỆM' ||
                                  upperTxt === 'HOA LUOI' || upperTxt === 'TIEN TIET KIEM') && rect.top < winH * 0.42) {
                                 el.setAttribute('data-vtsolar-stat-label', '1');
@@ -608,13 +702,13 @@ object SolarThemeInjector {
                                 continue;
                             }
 
-                            // D2. Device Card Header: "CÔNG SUẤT" Column, Thumbnail & "TRỰC TUYẾN • 28°C • 100%" Pill
+                            // D2. Device Card Header: "CÔNG SUẤT" Column, Thumbnail & "TRỰC TUYẾN / ĐANG HOẠT ĐỘNG" Pill
                             if (el.children.length === 0 && (upperTxt === 'CÔNG SUẤT' || upperTxt === 'CONG SUAT') && rect.height <= 36) {
                                 tagDeviceHeaderFromPowerLabel(el, winW);
                                 continue;
                             }
 
-                            if (upperTxt.length >= 6 && upperTxt.length <= 44 && rect.height <= 42 &&
+                            if (upperTxt.length >= 6 && upperTxt.length <= 44 && rect.height <= 46 &&
                                 isDeviceStatusPillText(upperTxt) && upperTxt.indexOf('CÔNG SUẤT') === -1) {
                                 var hasInnerStatus = false;
                                 for (var sc = 0; sc < el.children.length; sc++) {
@@ -641,21 +735,31 @@ object SolarThemeInjector {
                                             markFooterStatAndSiblings(tile, winW);
                                         }
                                         if (isVoltAmpCardLabel(upperTxt)) {
+                                            tile.setAttribute('data-vtsolar-va-card', '1');
                                             fixVoltAmpSpacing(tile);
                                         }
                                     }
                                 }
                             }
 
-                            // F. Direct Volt/Amp label alignment & numeric spacing scan
+                            // F. Direct Volt/Amp label alignment & numeric sizing/spacing scan
                             if (el.children.length === 0 && /^(volt|amp)$/i.test(txt)) {
                                 alignVoltAmpLabelRow(el);
                             } else if (el.children.length === 0 && /^-?\d+(?:[.,]\d+)?\s*V$/i.test(txt)) {
                                 el.setAttribute('data-vtsolar-va-volt', '1');
+                                el.setAttribute('data-vtsolar-va-value', '1');
+                                if (el.parentElement) {
+                                    el.parentElement.setAttribute('data-vtsolar-va-row', '1');
+                                }
+                            } else if (el.children.length === 0 && /^-?\d+(?:[.,]\d+)?\s*A$/i.test(txt)) {
+                                el.setAttribute('data-vtsolar-va-amp', '1');
+                                el.setAttribute('data-vtsolar-va-value', '1');
                                 if (el.parentElement) {
                                     el.parentElement.setAttribute('data-vtsolar-va-row', '1');
                                 }
                             } else if (el.children.length === 0 && /\d+(?:[.,]\d+)?\s*[Vv]\s*-?\d+(?:[.,]\d+)?\s*[Aa]/.test(txt)) {
+                                el.setAttribute('data-vtsolar-va-combined', '1');
+                                el.setAttribute('data-vtsolar-va-value', '1');
                                 fixVoltAmpSpacing(el);
                             }
 
@@ -722,8 +826,8 @@ object SolarThemeInjector {
                             // K. Outer Dark-Black Page Backgrounds & Rounded Dark/Tinted Metric Cards
                             if (bgRgb && !isAlreadyThemedSurface(bgRgb) && !isChartSubtree(el)) {
                                 if (isDarkOrBlackBg(bgRgb)) {
-                                    var isFullBackdrop = rect.width >= winW * 0.94 && (rect.height >= winH * 0.45 || tag === 'BODY' || tag === 'MAIN');
-                                    var isScroller = (style.overflowY === 'auto' || style.overflowY === 'scroll') && rect.height >= winH * 0.45;
+                                    var isFullBackdrop = rect.width >= winW * 0.84 && (rect.height >= winH * 0.42 || tag === 'BODY' || tag === 'MAIN');
+                                    var isScroller = (style.overflowY === 'auto' || style.overflowY === 'scroll') && rect.height >= winH * 0.42;
                                     if (isFullBackdrop || isScroller) {
                                         el.setAttribute('data-vtsolar-bg', '1');
                                         continue;
@@ -732,17 +836,19 @@ object SolarThemeInjector {
 
                                 var radius = parseFloat(style.borderTopLeftRadius) || 0;
                                 var hasBorder = (parseFloat(style.borderTopWidth) || 0) > 0;
-                                if (!isInteractive && rect.width >= 76 && rect.height >= 44 && rect.width <= winW * 0.96 &&
+                                if (!isInteractive && rect.width >= 72 && rect.height >= 40 && rect.width <= winW * 0.96 &&
                                     (radius >= 8 || hasBorder || style.boxShadow !== 'none') &&
                                     (isDarkOrBlackBg(bgRgb) || isTintedTileBg(bgRgb))) {
                                     if (!el.hasAttribute('data-vtsolar-top-stat') &&
                                         !el.hasAttribute('data-vtsolar-subcard') &&
                                         !el.hasAttribute('data-vtsolar-fab-wrapper') &&
                                         !el.hasAttribute('data-vtsolar-status-pill') &&
+                                        !el.hasAttribute('data-vtsolar-status-row') &&
                                         !el.hasAttribute('data-vtsolar-power-col') &&
                                         !el.hasAttribute('data-vtsolar-device-header') &&
                                         !el.hasAttribute('data-vtsolar-header-left') &&
                                         !el.hasAttribute('data-vtsolar-header-mid') &&
+                                        !el.hasAttribute('data-vtsolar-header-divider') &&
                                         !el.hasAttribute('data-vtsolar-device-thumb-wrap')) {
                                         el.setAttribute('data-vtsolar-card', '1');
                                         propagateSubcardToSiblings(el, winW);
@@ -844,22 +950,31 @@ object SolarThemeInjector {
                         'data-vtsolar-subcard',
                         'data-vtsolar-footer-row',
                         'data-vtsolar-footer-stat',
+                        'data-vtsolar-footer-label',
                         'data-vtsolar-device-header',
                         'data-vtsolar-header-left',
                         'data-vtsolar-header-mid',
+                        'data-vtsolar-header-divider',
+                        'data-vtsolar-status-row',
                         'data-vtsolar-device-thumb',
                         'data-vtsolar-device-thumb-wrap',
                         'data-vtsolar-status-pill',
                         'data-vtsolar-power-col',
+                        'data-vtsolar-power-val',
                         'data-vtsolar-hero',
                         'data-vtsolar-top-stat',
                         'data-vtsolar-top-stat-grid',
                         'data-vtsolar-stat-label',
                         'data-vtsolar-stat-value',
+                        'data-vtsolar-va-card',
+                        'data-vtsolar-va-columns',
                         'data-vtsolar-volt-amp-labels',
                         'data-vtsolar-volt-amp-leaf',
                         'data-vtsolar-va-row',
                         'data-vtsolar-va-volt',
+                        'data-vtsolar-va-amp',
+                        'data-vtsolar-va-value',
+                        'data-vtsolar-va-combined',
                         'data-vtsolar-bottom-nav',
                         'data-vtsolar-fab-plus',
                         'data-vtsolar-fab-wrapper',

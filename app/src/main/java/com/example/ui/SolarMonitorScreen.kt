@@ -24,8 +24,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -81,7 +79,7 @@ import com.example.ai.SolarSystemPage
 import com.example.ui.components.ExitConfirmationDialog
 import com.example.ui.components.InitialLoadingOverlay
 import com.example.ui.components.NeumorphicStatusToast
-import com.example.ui.components.OAuthPopupOverlay
+import com.example.ui.components.OAuthPopupDialog
 import com.example.ui.components.OfflineErrorOverlay
 import com.example.ui.components.QuickControlOverlay
 import com.example.ui.components.SolarAiAssistantDialog
@@ -135,8 +133,8 @@ fun SolarMonitorScreen(
     var solarIotWebViewRef by remember { mutableStateOf<VTSolarWebView?>(null) }
     var lastLoadedSolarIotUrl by remember { mutableStateOf("") }
 
-    // Lớp phủ cửa sổ popup Google OAuth (WebChromeClient.onCreateWindow) cho cả 2 WebView
-    var activePopupWebView by remember { mutableStateOf<VTSolarWebView?>(null) }
+    // Trạng thái WebView popup Google OAuth hiển thị trực tiếp trong Dialog toàn màn hình
+    var oauthPopupWebView by remember { mutableStateOf<VTSolarWebView?>(null) }
     var popupHostLabel by remember { mutableStateOf("accounts.google.com") }
     var popupProgress by remember { mutableIntStateOf(0) }
 
@@ -150,20 +148,29 @@ fun SolarMonitorScreen(
         SolarSystemPage.SOLAR_IOT -> solarIotWebViewRef
     }
 
-    fun closeOAuthPopup(reloadSolarIotUrl: String? = null) {
-        val currentPopup = activePopupWebView
-        activePopupWebView = null
+    fun closeOAuthPopup(
+        reloadSolarIot: Boolean = false,
+        reloadManhQuan: Boolean = false,
+    ) {
+        val currentPopup = oauthPopupWebView
+        oauthPopupWebView = null
         popupProgress = 0
         flushPersistentCookies()
         if (currentPopup != null) {
             runCatching {
                 (currentPopup.parent as? ViewGroup)?.removeView(currentPopup)
-                currentPopup.stopLoading()
-                currentPopup.destroy()
+            }
+            currentPopup.post {
+                runCatching {
+                    currentPopup.stopLoading()
+                    currentPopup.destroy()
+                }
             }
         }
-        if (!reloadSolarIotUrl.isNullOrBlank()) {
-            solarIotWebViewRef?.loadUrl(reloadSolarIotUrl)
+        if (reloadSolarIot) {
+            solarIotWebViewRef?.reload()
+        } else if (reloadManhQuan) {
+            manhQuanWebViewRef?.reload()
         }
         val targetWv = if (uiState.activeSystemPage == SolarSystemPage.SOLAR_IOT) {
             solarIotWebViewRef
@@ -188,22 +195,22 @@ fun SolarMonitorScreen(
             sourcePage = sourcePage,
             onTitleOrHostChanged = { host -> popupHostLabel = host },
             onProgressChanged = { progress -> popupProgress = progress },
-            onAutoReturnToParent = { returnUrl ->
+            onAutoReturnToParent = {
                 closeOAuthPopup(
-                    reloadSolarIotUrl = if (sourcePage == SolarSystemPage.SOLAR_IOT) {
-                        returnUrl ?: uiState.solarIotUrl.ifBlank { SolarPortalConfig.SOLAR_IOT_DEFAULT_URL }
-                    } else {
-                        null
-                    },
+                    reloadSolarIot = sourcePage == SolarSystemPage.SOLAR_IOT,
+                    reloadManhQuan = sourcePage == SolarSystemPage.MANH_QUAN,
                 )
             },
             onCloseRequested = {
-                closeOAuthPopup()
+                closeOAuthPopup(
+                    reloadSolarIot = sourcePage == SolarSystemPage.SOLAR_IOT,
+                    reloadManhQuan = sourcePage == SolarSystemPage.MANH_QUAN,
+                )
             },
         )
-        activePopupWebView = popupWv
         transport.webView = popupWv
         resultMsg.sendToTarget()
+        oauthPopupWebView = popupWv
         return true
     }
 
@@ -332,20 +339,20 @@ fun SolarMonitorScreen(
         }
     }
 
-    DisposableEffect(lifecycleOwner, manhQuanWebViewRef, solarIotWebViewRef, activePopupWebView) {
+    DisposableEffect(lifecycleOwner, manhQuanWebViewRef, solarIotWebViewRef, oauthPopupWebView) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     manhQuanWebViewRef?.onResume()
                     solarIotWebViewRef?.onResume()
-                    activePopupWebView?.onResume()
+                    oauthPopupWebView?.onResume()
                     viewModel.syncAutoDayNightThemeNow()
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     flushPersistentCookies()
                     manhQuanWebViewRef?.onPause()
                     solarIotWebViewRef?.onPause()
-                    activePopupWebView?.onPause()
+                    oauthPopupWebView?.onPause()
                 }
                 Lifecycle.Event.ON_STOP -> flushPersistentCookies()
                 else -> Unit
@@ -359,7 +366,7 @@ fun SolarMonitorScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            activePopupWebView?.let { popup ->
+            oauthPopupWebView?.let { popup ->
                 flushPersistentCookies()
                 runCatching {
                     (popup.parent as? ViewGroup)?.removeView(popup)
@@ -375,9 +382,9 @@ fun SolarMonitorScreen(
         uiState.activeSystemPage,
         manhQuanWebViewRef,
         solarIotWebViewRef,
-        activePopupWebView,
+        oauthPopupWebView,
     ) {
-        val popup = activePopupWebView
+        val popup = oauthPopupWebView
         if (popup != null) {
             manhQuanWebViewRef?.deactivateInputFocus()
             solarIotWebViewRef?.deactivateInputFocus()
@@ -398,7 +405,7 @@ fun SolarMonitorScreen(
         activeWv?.activateForInputFocus()
         // Xác nhận lại focus ngay sau khi hiệu ứng trượt 300ms kết thúc để bàn phím Android luôn bật bình thường
         delay(320L)
-        if (activePopupWebView == null) {
+        if (oauthPopupWebView == null) {
             activeWv?.activateForInputFocus()
         }
     }
@@ -452,7 +459,7 @@ fun SolarMonitorScreen(
     }
 
     BackHandler(enabled = true) {
-        val popup = activePopupWebView
+        val popup = oauthPopupWebView
         when {
             popup != null -> {
                 if (popup.canGoBack()) {
@@ -733,7 +740,7 @@ fun SolarMonitorScreen(
                         webView.visibility = if (isHidden) View.INVISIBLE else View.VISIBLE
                         if (isHidden) {
                             if (webView.isFocusable) webView.deactivateInputFocus()
-                        } else if (uiState.activeSystemPage == SolarSystemPage.MANH_QUAN && activePopupWebView == null) {
+                        } else if (uiState.activeSystemPage == SolarSystemPage.MANH_QUAN && oauthPopupWebView == null) {
                             if (!webView.isFocusable) webView.isFocusable = true
                             if (!webView.isFocusableInTouchMode) webView.isFocusableInTouchMode = true
                         }
@@ -778,7 +785,7 @@ fun SolarMonitorScreen(
                         webView.visibility = if (isHidden) View.INVISIBLE else View.VISIBLE
                         if (isHidden) {
                             if (webView.isFocusable) webView.deactivateInputFocus()
-                        } else if (uiState.activeSystemPage == SolarSystemPage.SOLAR_IOT && activePopupWebView == null) {
+                        } else if (uiState.activeSystemPage == SolarSystemPage.SOLAR_IOT && oauthPopupWebView == null) {
                             if (!webView.isFocusable) webView.isFocusable = true
                             if (!webView.isFocusableInTouchMode) webView.isFocusableInTouchMode = true
                         }
@@ -805,7 +812,7 @@ fun SolarMonitorScreen(
                 androidx.compose.animation.AnimatedVisibility(
                     visible = uiState.activeSystemPage == SolarSystemPage.SOLAR_IOT &&
                         !uiState.isCapturingShare &&
-                        activePopupWebView == null,
+                        oauthPopupWebView == null,
                     enter = fadeIn(tween(240)) + scaleIn(initialScale = 0.85f),
                     exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.85f),
                     modifier = Modifier
@@ -830,7 +837,7 @@ fun SolarMonitorScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
-        if (activeErrorMsg != null && activePopupWebView == null) {
+        if (activeErrorMsg != null && oauthPopupWebView == null) {
             OfflineErrorOverlay(
                 errorDetail = activeErrorMsg,
                 onRetry = { triggerRefresh() },
@@ -844,35 +851,26 @@ fun SolarMonitorScreen(
                 activeErrorMsg == null,
         )
 
-        // Lớp phủ Google OAuth Popup (giữ window.opener & chia sẻ Cookie đăng nhập vĩnh viễn)
-        val popupWebView = activePopupWebView
-        androidx.compose.animation.AnimatedVisibility(
-            visible = popupWebView != null,
-            enter = fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 12 },
-            exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 12 },
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(10f),
-        ) {
-            if (popupWebView != null) {
-                OAuthPopupOverlay(
-                    popupWebView = popupWebView,
-                    hostLabel = popupHostLabel,
-                    progress = popupProgress,
-                    themeMode = uiState.themeMode,
-                    onNavigateBack = {
-                        if (popupWebView.canGoBack()) {
-                            popupWebView.goBack()
-                        } else {
-                            closeOAuthPopup()
-                        }
-                    },
-                    onClose = { closeOAuthPopup() },
-                )
-            }
+        // Dialog toàn màn hình hiển thị trực tiếp popupWebView Google OAuth (có nút X đóng góc trên phải)
+        val currentOAuthPopup = oauthPopupWebView
+        if (currentOAuthPopup != null) {
+            OAuthPopupDialog(
+                popupWebView = currentOAuthPopup,
+                hostLabel = popupHostLabel,
+                progress = popupProgress,
+                themeMode = uiState.themeMode,
+                onNavigateBack = {
+                    if (currentOAuthPopup.canGoBack()) {
+                        currentOAuthPopup.goBack()
+                    } else {
+                        closeOAuthPopup()
+                    }
+                },
+                onClose = { closeOAuthPopup() },
+            )
         }
 
-        if (!uiState.isCapturingShare && activePopupWebView == null) {
+        if (!uiState.isCapturingShare && oauthPopupWebView == null) {
             QuickControlOverlay(
                 isExpanded = uiState.isMenuExpanded,
                 keepScreenOn = uiState.keepScreenOn,

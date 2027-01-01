@@ -342,7 +342,7 @@ fun VTSolarWebView.configureForManhQuanSolar(
 fun VTSolarWebView.configureForSolarIot(
     callbacks: SolarWebViewCallbacks,
 ) {
-    setBackgroundColor("#0F172A".toColorInt())
+    setBackgroundColor("#FFFFFF".toColorInt())
     isFocusable = true
     isFocusableInTouchMode = true
     overScrollMode = View.OVER_SCROLL_NEVER
@@ -538,9 +538,26 @@ fun createOAuthPopupWebView(
                 request: WebResourceRequest,
             ): Boolean {
                 val uri = request.url ?: return false
+                val rawUrl = uri.toString()
                 val scheme = uri.scheme?.lowercase().orEmpty()
-                // Strictly allow only HTTP/HTTPS inside the OAuth popup; block javascript:, file:, data:, content:
-                return scheme != "https" && scheme != "http"
+
+                // Allow about:blank initial window.open() bootstrap and HTTP/HTTPS inside the OAuth popup;
+                // block dangerous schemes (javascript:, file:, data:, content:, intent:)
+                if (rawUrl.equals("about:blank", ignoreCase = true)) {
+                    return false
+                }
+                if (scheme != "https" && scheme != "http") {
+                    return true
+                }
+
+                // If Google OAuth redirected back to solariot.net/app with no OAuth params remaining,
+                // flush cookies immediately, close popup, and reload the main SolarIOT WebView.
+                if (sourcePage == SolarSystemPage.SOLAR_IOT && isCompletedSolarIotAppUrl(rawUrl)) {
+                    CookieManager.getInstance().flush()
+                    onAutoReturnToParent(rawUrl)
+                    return true
+                }
+                return false
             }
 
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
@@ -555,26 +572,12 @@ fun createOAuthPopupWebView(
                 super.onPageFinished(view, url)
                 CookieManager.getInstance().flush()
                 val loadedUrl = url.orEmpty()
-                val parsed = runCatching { loadedUrl.toUri() }.getOrNull()
-                val host = parsed?.host?.lowercase().orEmpty()
-                val path = parsed?.path?.lowercase().orEmpty()
+                val host = runCatching { loadedUrl.toUri().host?.removePrefix("www.").orEmpty() }.getOrDefault("")
                 if (host.isNotBlank()) {
-                    onTitleOrHostChanged(host.removePrefix("www."))
+                    onTitleOrHostChanged(host)
                 }
 
-                // If the OAuth flow redirected the popup directly back into the target dashboard
-                // (not an auth callback/handler page that still needs to call window.opener.postMessage),
-                // close the popup and return seamlessly to the parent WebView.
-                val isAuthCallbackPath = path.contains("auth") ||
-                    path.contains("oauth") ||
-                    path.contains("callback") ||
-                    path.contains("login") ||
-                    path.contains("signin")
-                if (sourcePage == SolarSystemPage.SOLAR_IOT &&
-                    isSolarIotHost(host) &&
-                    path.startsWith("/app") &&
-                    !isAuthCallbackPath
-                ) {
+                if (sourcePage == SolarSystemPage.SOLAR_IOT && isCompletedSolarIotAppUrl(loadedUrl)) {
                     onAutoReturnToParent(loadedUrl)
                 }
             }
@@ -583,6 +586,7 @@ fun createOAuthPopupWebView(
                 view: WebView,
                 detail: RenderProcessGoneDetail,
             ): Boolean {
+                CookieManager.getInstance().flush()
                 onCloseRequested()
                 return true
             }
@@ -614,6 +618,37 @@ fun createOAuthPopupWebView(
             }
         }
     }
+}
+
+/**
+ * Returns true when the OAuth popup has redirected all the way back to `solariot.net/app`
+ * and no longer carries active OAuth handshake parameters (`code=`, `state=`, `token=`, etc.).
+ */
+private fun isCompletedSolarIotAppUrl(url: String): Boolean {
+    if (url.isBlank()) return false
+    val lower = url.lowercase()
+    if (!lower.contains("solariot.net/app")) return false
+    val parsed = runCatching { url.toUri() }.getOrNull() ?: return false
+    val host = parsed.host?.lowercase().orEmpty()
+    if (!isSolarIotHost(host)) return false
+    val queryAndFragment = buildString {
+        append(parsed.encodedQuery.orEmpty().lowercase())
+        append('&')
+        append(parsed.encodedFragment.orEmpty().lowercase())
+    }
+    val path = parsed.path?.lowercase().orEmpty()
+    val hasOAuthParams = queryAndFragment.contains("code=") ||
+        queryAndFragment.contains("state=") ||
+        queryAndFragment.contains("id_token=") ||
+        queryAndFragment.contains("access_token=") ||
+        queryAndFragment.contains("oauth") ||
+        queryAndFragment.contains("client_id=") ||
+        queryAndFragment.contains("redirect_uri=") ||
+        queryAndFragment.contains("credential=") ||
+        path.contains("/__/auth/") ||
+        path.contains("oauth") ||
+        path.contains("callback")
+    return !hasOAuthParams
 }
 
 private fun isInternalPortalHost(host: String): Boolean {

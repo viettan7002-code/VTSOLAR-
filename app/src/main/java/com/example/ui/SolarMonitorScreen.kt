@@ -410,9 +410,10 @@ fun SolarMonitorScreen(
         }
     }
 
-    // Đồng bộ chủ đề giao diện & nút AI/Solar IOT chỉ trên WebView Mạnh Quân Solar
-    LaunchedEffect(uiState.themeMode, manhQuanWebViewRef) {
+    // Đồng bộ chủ đề giao diện & chế độ Tự động Sáng/Tối cho CẢ 2 WebView (Mạnh Quân Solar + SolarIOT)
+    LaunchedEffect(uiState.themeMode, manhQuanWebViewRef, solarIotWebViewRef) {
         manhQuanWebViewRef?.syncInjectedTheme(uiState.themeMode)
+        solarIotWebViewRef?.syncSolarIotTheme(uiState.themeMode)
     }
 
     LaunchedEffect(uiState.themeMode, uiState.aiReport.hasAlert, manhQuanWebViewRef) {
@@ -763,7 +764,7 @@ fun SolarMonitorScreen(
                         .testTag("solar_webview"),
                 )
 
-                // Trang 2: Hệ Độc Lập 3KW — Solar IOT (giữ giao diện web gốc sắc nét, Cookie vĩnh viễn)
+                // Trang 2: Hệ Độc Lập 3KW — Solar IOT (đồng bộ 4 chủ đề giao diện & Tự động Sáng/Tối, Cookie vĩnh viễn)
                 AndroidView(
                     factory = { viewContext ->
                         VTSolarWebView(viewContext).apply {
@@ -771,6 +772,7 @@ fun SolarMonitorScreen(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                             )
+                            currentThemeMode = uiState.themeMode
                             configureForSolarIot(callbacks = solarIotCallbacks)
                             val initialIotUrl = uiState.solarIotUrl
                                 .trim()
@@ -1092,20 +1094,23 @@ private fun SolarIotReturnVtButton(
         themeMode.isLightNeu -> LightNeuAccentOrange
         else -> AshGrayAccentEmerald
     }
-    val textColor = when {
-        themeMode.isIceGlass -> IceSkyAccentDeepOcean
-        themeMode.isLightNeu -> LightNeuAccentOrange
-        else -> AshGrayAccentAmber
+    val textColor = when (themeMode) {
+        SolarThemeMode.ICE_SKY_BLUE_3D -> IceSkyAccentDeepOcean
+        SolarThemeMode.LIGHT_NEUMORPHISM -> LightNeuAccentOrange
+        SolarThemeMode.ASH_GRAY_3D -> AshGrayAccentAmber
+        SolarThemeMode.ORIGINAL_WEB -> androidx.compose.ui.graphics.Color(0xFFFBBF24)
     }
-    val ringColor = when {
-        themeMode.isIceGlass -> IceSkyAccentOcean.copy(alpha = 0.55f)
-        themeMode.isLightNeu -> LightNeuAccentOrange.copy(alpha = 0.42f)
-        else -> AshGrayAccentAmber.copy(alpha = 0.55f)
+    val ringColor = when (themeMode) {
+        SolarThemeMode.ICE_SKY_BLUE_3D -> IceSkyAccentOcean.copy(alpha = 0.55f)
+        SolarThemeMode.LIGHT_NEUMORPHISM -> LightNeuAccentOrange.copy(alpha = 0.42f)
+        SolarThemeMode.ASH_GRAY_3D -> AshGrayAccentAmber.copy(alpha = 0.55f)
+        SolarThemeMode.ORIGINAL_WEB -> androidx.compose.ui.graphics.Color(0xFF38BDF8).copy(alpha = 0.55f)
     }
-    val opaqueFillColor = when {
-        themeMode.isIceGlass -> IceSkyStatusBar
-        themeMode.isLightNeu -> LightNeuBase
-        else -> AshGrayBase
+    val opaqueFillColor = when (themeMode) {
+        SolarThemeMode.ICE_SKY_BLUE_3D -> IceSkyStatusBar
+        SolarThemeMode.LIGHT_NEUMORPHISM -> LightNeuBase
+        SolarThemeMode.ASH_GRAY_3D -> AshGrayBase
+        SolarThemeMode.ORIGINAL_WEB -> androidx.compose.ui.graphics.Color(0xFF0F1E36)
     }
 
     Box(

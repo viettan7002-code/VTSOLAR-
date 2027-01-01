@@ -98,6 +98,12 @@ class VTSolarWebView @JvmOverloads constructor(
         SolarAiBridgeInjector.installAndSync(this, mode, currentHasAiAlert)
     }
 
+    fun syncSolarIotTheme(mode: SolarThemeMode) {
+        currentThemeMode = mode
+        applySolarIotSurfaceColor(mode)
+        SolarIotThemeInjector.applyTheme(this, mode)
+    }
+
     fun syncAiAlertIndicator(mode: SolarThemeMode, hasAlert: Boolean) {
         currentThemeMode = mode
         currentHasAiAlert = hasAlert
@@ -116,6 +122,16 @@ class VTSolarWebView @JvmOverloads constructor(
             SolarThemeMode.ICE_SKY_BLUE_3D -> "#A5DFFF"
             SolarThemeMode.LIGHT_NEUMORPHISM -> "#E0E5EC"
             SolarThemeMode.ASH_GRAY_3D, SolarThemeMode.ORIGINAL_WEB -> "#32363D"
+        }
+        setBackgroundColor(hex.toColorInt())
+    }
+
+    internal fun applySolarIotSurfaceColor(mode: SolarThemeMode) {
+        val hex = when (mode) {
+            SolarThemeMode.ICE_SKY_BLUE_3D -> "#D2F0FF"
+            SolarThemeMode.LIGHT_NEUMORPHISM -> "#E0E5EC"
+            SolarThemeMode.ASH_GRAY_3D -> "#32363D"
+            SolarThemeMode.ORIGINAL_WEB -> "#0B1526"
         }
         setBackgroundColor(hex.toColorInt())
     }
@@ -342,7 +358,7 @@ fun VTSolarWebView.configureForManhQuanSolar(
 fun VTSolarWebView.configureForSolarIot(
     callbacks: SolarWebViewCallbacks,
 ) {
-    setBackgroundColor("#FFFFFF".toColorInt())
+    applySolarIotSurfaceColor(currentThemeMode)
     isFocusable = true
     isFocusableInTouchMode = true
     overScrollMode = View.OVER_SCROLL_NEVER
@@ -408,6 +424,7 @@ fun VTSolarWebView.configureForSolarIot(
             val host = runCatching { url?.toUri()?.host?.lowercase().orEmpty() }.getOrDefault("")
             if (isSolarIotHost(host)) {
                 SolarIotPageInjector.installAndClean(view)
+                SolarIotThemeInjector.applyTheme(view, currentThemeMode)
             }
         }
 
@@ -417,6 +434,7 @@ fun VTSolarWebView.configureForSolarIot(
             val host = runCatching { url?.toUri()?.host?.lowercase().orEmpty() }.getOrDefault("")
             if (isSolarIotHost(host)) {
                 SolarIotPageInjector.installAndClean(view)
+                SolarIotThemeInjector.applyTheme(view, currentThemeMode)
             }
             callbacks.onPageFinished(
                 url = url.orEmpty(),

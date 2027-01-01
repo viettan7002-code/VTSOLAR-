@@ -51,7 +51,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Base APK (Auto versionCode & versionName = 4.1.run_number)
+      - name: Build Base APK (Auto versionCode & versionName = 4.2.run_number)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleDebug --no-daemon
@@ -150,7 +150,7 @@ jobs:
           WORK_APK="${RUNNER_TEMP}/vtsolar-unsigned.apk"
           ALIGNED_APK="${RUNNER_TEMP}/vtsolar-aligned.apk"
           OUT_DIR="app/build/outputs/apk/signed"
-          FINAL_APK="${OUT_DIR}/VTSOLAR-v4.1.${{ github.run_number }}.apk"
+          FINAL_APK="${OUT_DIR}/VTSOLAR-v4.2.${{ github.run_number }}.apk"
 
           mkdir -p "$OUT_DIR"
           cp "$APK_SOURCE" "$WORK_APK"
@@ -186,23 +186,29 @@ jobs:
       - name: Upload VTSOLAR APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTSOLAR-APK-v4.1.${{ github.run_number }}
-          path: app/build/outputs/apk/signed/VTSOLAR-v4.1.${{ github.run_number }}.apk
+          name: VTSOLAR-APK-v4.2.${{ github.run_number }}
+          path: app/build/outputs/apk/signed/VTSOLAR-v4.2.${{ github.run_number }}.apk
           retention-days: 30
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.1.${{ github.run_number }}
-          name: VTSOLAR v4.1.${{ github.run_number }}
+          tag_name: v4.2.${{ github.run_number }}
+          name: VTSOLAR v4.2.${{ github.run_number }}
           body: |
-            Bản phát hành tự động **VTSOLAR v4.1.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
-            - **Tinh chỉnh bố cục trang SolarIOT (`https://solariot.net/app`):**
-              + **Dời nút tròn `VT` sang góc trên bên trái (`46dp`, `z-index: 9999`):** Đặt khít ngay vị trí logo gốc của SolarIOT (đồng thời ẩn gọn biểu tượng logo gốc bên dưới), giúp dòng phụ đề **"Giám sát điện mặt trời thông minh"** hiển thị trọn vẹn và thoáng đẹp.
-              + **Ẩn hoàn toàn khung ghi chú `"Số liệu ước lượng"` / `"Biến tần không có CT"`:** Tự động phát hiện và ẩn bỏ khối ghi chú dài nằm dưới thanh `TECH 3KW • Trực tiếp` bằng CSS/JS Injection + `MutationObserver` (không để lại khoảng trống thừa), đẩy sơ đồ **Energy Flow** sát lên trên cân đối hơn.
-            - **Giữ nguyên toàn bộ tính năng v4.0:** Dialog toàn màn hình cho Google OAuth 1 chạm + lưu Cookie vĩnh viễn, sửa lỗi bàn phím ảo khi chuyển tab, chạy song song Mạnh Quân Solar & SolarIOT mượt 300ms, nút Tia Sét 3D, Trợ lý Gemini AI đọc thông số cả 2 hệ thống, giọng đọc Nữ/Nam, Tự động Sáng/Tối, 4 chủ đề giao diện, Đồng hồ • Dương/Âm lịch • Thời tiết 10 ngày và cập nhật OTA.
+            Bản phát hành tự động **VTSOLAR v4.2.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
+            - **Đồng bộ hoàn toàn 3 chủ đề giao diện tùy chỉnh + Web gốc & chế độ Tự động Sáng/Tối cho CẢ 2 WebView (Mạnh Quân Solar + SolarIOT):**
+              + **Xám sáng:** Nền `#E0E5EC` và toàn bộ thẻ khối (`PIN LƯU TRỮ`, `KHỐI PIN`, `BMS 1/2`, `SOC HÔM NAY`, `NẠP / XẢ HÔM NAY`, `ĐIỆN ÁP`, `DÒNG ĐIỆN`, `NHIỆT ĐỘ`, `SOH`, sơ đồ Tổng quan & thanh menu đáy) chuyển sang nổi khối 3D không viền (`6px 6px 12px #B8BFC9, -6px -6px 12px #FFFFFF`), chữ xám than đậm `#1E242B` và nhãn phụ `#4A5568`.
+              + **Xám tro 3D:** Nền và thẻ khối `#32363D` nổi khối 3D sâu (`6px 6px 12px #22252A, -6px -6px 12px #424750`), chữ trắng bạc `#F1F5F9`.
+              + **Xanh băng:** Nền chuyển sắc xanh trời sáng (`#F0FAFF -> #D2F0FF -> #A5DFFF`), thẻ kính mờ trắng sữa (`rgba(255, 255, 255, 0.75)` + `blur(12px)`), chữ xanh biển sâu `#0C2D48`.
+              + **Web gốc:** Gỡ toàn bộ CSS đè trên cả 2 trang để hiển thị giao diện nguyên bản.
+              + **Tự động Sáng/Tối:** 06:00–17:59 tự chuyển `Xanh băng`, 18:00–05:59 tự chuyển `Xám tro 3D` đồng bộ cùng lúc cả Mạnh Quân Solar và SolarIOT.
+            - **Bảo vệ trọn vẹn màu sắc kỹ thuật trên SolarIOT & đồng bộ nút tròn `VT`:**
+              + Giữ nguyên màu sắc rực rỡ của thanh bar cell pin (`3.161V`, `3.159V`, `3.156V`), thanh tiến trình nạp/xả, huy hiệu `ON` / `Đang xả` / `Bật Sạc AC`, biểu đồ `SOC HÔM NAY`, ảnh nền banner và mũi tên động trên sơ đồ `Energy Flow`.
+              + Nút tròn **`VT`** (`46dp`) góc trên bên trái trang SolarIOT tự động đổi màu nền, viền và đổ bóng nổi đồng bộ theo cả 4 chủ đề.
+            - **Giữ nguyên toàn bộ tính năng v4.1:** Ẩn khung `"Số liệu ước lượng"` trên SolarIOT, Dialog toàn màn hình Google OAuth 1 chạm + lưu Cookie vĩnh viễn, sửa bàn phím ảo khi chuyển tab, Trợ lý Gemini AI đọc thông số cả 2 hệ thống, giọng đọc Nữ/Nam, Đồng hồ • Dương/Âm lịch • Thời tiết 10 ngày và cập nhật OTA.
           files: |
-            app/build/outputs/apk/signed/VTSOLAR-v4.1.${{ github.run_number }}.apk
+            app/build/outputs/apk/signed/VTSOLAR-v4.2.${{ github.run_number }}.apk
           draft: false
           prerelease: false
           make_latest: true

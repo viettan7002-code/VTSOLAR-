@@ -149,7 +149,7 @@
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Bản v4.1 tinh chỉnh bố cục trang SolarIOT: dời nút tròn VT (46dp) sang góc trên bên trái che khít logo gốc của SolarIOT để hiển thị trọn vẹn phụ đề \"Giám sát điện mặt trời thông minh\", đồng thời tự động ẩn khung ghi chú \"Số liệu ước lượng\" để đẩy sơ đồ Energy Flow lên sát gọn gàng.</string>
+    <string name="update_default_notes">Bản v4.2 đồng bộ hoàn toàn cả 3 chủ đề giao diện (Xám sáng, Xám tro 3D, Xanh băng), Web gốc và chế độ Tự động Sáng/Tối sang cả trang SolarIOT (https://solariot.net/app), đồng bộ màu nút tròn VT góc trái và giữ nguyên màu rực rỡ của thanh cell pin, biểu đồ SOC, huy hiệu ON/Đang xả và sơ đồ Energy Flow.</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

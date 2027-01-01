@@ -808,7 +808,7 @@ fun SolarMonitorScreen(
                         .testTag("solar_iot_webview"),
                 )
 
-                // Nút tròn nổi khối 3D "VT" ở góc trên bên phải trang Solar IOT để quay về Mạnh Quân Solar
+                // Nút tròn nổi khối 3D "VT" ở góc trên bên trái trang Solar IOT (che lấp hoàn toàn logo SolarIOT gốc)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = uiState.activeSystemPage == SolarSystemPage.SOLAR_IOT &&
                         !uiState.isCapturingShare &&
@@ -816,9 +816,9 @@ fun SolarMonitorScreen(
                     enter = fadeIn(tween(240)) + scaleIn(initialScale = 0.85f),
                     exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.85f),
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .zIndex(2f)
-                        .padding(top = 6.dp, end = 54.dp),
+                        .align(Alignment.TopStart)
+                        .zIndex(9999f)
+                        .padding(top = 9.dp, start = 9.dp),
                 ) {
                     SolarIotReturnVtButton(
                         themeMode = uiState.themeMode,
@@ -1098,25 +1098,31 @@ private fun SolarIotReturnVtButton(
         else -> AshGrayAccentAmber
     }
     val ringColor = when {
-        themeMode.isIceGlass -> IceSkyAccentOcean.copy(alpha = 0.45f)
-        themeMode.isLightNeu -> LightNeuAccentOrange.copy(alpha = 0.35f)
-        else -> AshGrayAccentAmber.copy(alpha = 0.45f)
+        themeMode.isIceGlass -> IceSkyAccentOcean.copy(alpha = 0.55f)
+        themeMode.isLightNeu -> LightNeuAccentOrange.copy(alpha = 0.42f)
+        else -> AshGrayAccentAmber.copy(alpha = 0.55f)
+    }
+    val opaqueFillColor = when {
+        themeMode.isIceGlass -> IceSkyStatusBar
+        themeMode.isLightNeu -> LightNeuBase
+        else -> AshGrayBase
     }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .size(40.dp)
+            .size(46.dp)
             .solarThemeSurface(
                 themeMode = themeMode,
-                cornerRadius = 20.dp,
+                cornerRadius = 23.dp,
                 shadowOffset = 4.dp,
                 shadowBlur = 8.dp,
                 strongIceGlass = true,
             )
+            .background(color = opaqueFillColor, shape = CircleShape)
             .border(
-                width = 1.2.dp,
+                width = 1.4.dp,
                 color = ringColor,
                 shape = CircleShape,
             )
@@ -1131,10 +1137,10 @@ private fun SolarIotReturnVtButton(
     ) {
         Text(
             text = "VT",
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 13.5.sp,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 15.sp,
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 0.6.sp,
+                letterSpacing = 0.8.sp,
             ),
             color = textColor,
             maxLines = 1,

@@ -403,9 +403,21 @@ fun VTSolarWebView.configureForSolarIot(
             )
         }
 
+        override fun onPageCommitVisible(view: WebView, url: String?) {
+            super.onPageCommitVisible(view, url)
+            val host = runCatching { url?.toUri()?.host?.lowercase().orEmpty() }.getOrDefault("")
+            if (isSolarIotHost(host)) {
+                SolarIotPageInjector.installAndClean(view)
+            }
+        }
+
         override fun onPageFinished(view: WebView, url: String?) {
             super.onPageFinished(view, url)
             CookieManager.getInstance().flush()
+            val host = runCatching { url?.toUri()?.host?.lowercase().orEmpty() }.getOrDefault("")
+            if (isSolarIotHost(host)) {
+                SolarIotPageInjector.installAndClean(view)
+            }
             callbacks.onPageFinished(
                 url = url.orEmpty(),
                 title = view.title,

@@ -51,7 +51,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Base APK (Auto versionCode & versionName = 4.0.run_number)
+      - name: Build Base APK (Auto versionCode & versionName = 4.1.run_number)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleDebug --no-daemon
@@ -150,7 +150,7 @@ jobs:
           WORK_APK="${RUNNER_TEMP}/vtsolar-unsigned.apk"
           ALIGNED_APK="${RUNNER_TEMP}/vtsolar-aligned.apk"
           OUT_DIR="app/build/outputs/apk/signed"
-          FINAL_APK="${OUT_DIR}/VTSOLAR-v4.0.${{ github.run_number }}.apk"
+          FINAL_APK="${OUT_DIR}/VTSOLAR-v4.1.${{ github.run_number }}.apk"
 
           mkdir -p "$OUT_DIR"
           cp "$APK_SOURCE" "$WORK_APK"
@@ -186,24 +186,23 @@ jobs:
       - name: Upload VTSOLAR APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTSOLAR-APK-v4.0.${{ github.run_number }}
-          path: app/build/outputs/apk/signed/VTSOLAR-v4.0.${{ github.run_number }}.apk
+          name: VTSOLAR-APK-v4.1.${{ github.run_number }}
+          path: app/build/outputs/apk/signed/VTSOLAR-v4.1.${{ github.run_number }}.apk
           retention-days: 30
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.0.${{ github.run_number }}
-          name: VTSOLAR v4.0.${{ github.run_number }}
+          tag_name: v4.1.${{ github.run_number }}
+          name: VTSOLAR v4.1.${{ github.run_number }}
           body: |
-            Bản phát hành tự động **VTSOLAR v4.0.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
-            - **Sửa triệt để lỗi đen màn hình khi bấm "Tiếp tục bằng Google" trên SolarIOT (`https://solariot.net/app`):**
-              + Hiển thị trực tiếp cửa sổ popup Google OAuth (`onCreateWindow`) bên trong **Dialog toàn màn hình** (`OAuthPopupDialog`) tách biệt hoàn toàn với lớp WebView nền, kèm thanh tiêu đề, nút Quay lại và nút **`X`** đóng góc trên bên phải.
-              + Cấu hình đầy đủ cho `popupWebView`: bật JavaScript, DOM/Database Storage, xóa `; wv` trong User-Agent và bật `CookieManager.setAcceptCookie(true)` + `setAcceptThirdPartyCookies(..., true)` cho cả popup lẫn `solarIotWebView`.
-              + Tự động lưu Cookie vĩnh viễn (`CookieManager.getInstance().flush()`), đóng Dialog popup (`oauthPopupWebView = null`) và gọi `solarIotWebView.reload()` ngay khi Google gọi `onCloseWindow` hoặc khi URL chuyển hướng về `solariot.net/app` không còn tham số OAuth.
-            - **Giữ nguyên toàn bộ tính năng v3.9:** Sửa lỗi bàn phím ảo khi chuyển tab, địa chỉ mặc định `https://solariot.net/app`, chạy song song 2 hệ thống Mạnh Quân Solar & SolarIOT với hiệu ứng chuyển mượt 300ms, nút Tia Sét 3D & nút `VT` quay về, Trợ lý Gemini AI đọc thông số cả 2 hệ thống, giọng đọc Nữ/Nam, Tự động Sáng/Tối, 4 chủ đề giao diện, Đồng hồ • Dương/Âm lịch • Thời tiết 10 ngày và cập nhật OTA.
+            Bản phát hành tự động **VTSOLAR v4.1.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
+            - **Tinh chỉnh bố cục trang SolarIOT (`https://solariot.net/app`):**
+              + **Dời nút tròn `VT` sang góc trên bên trái (`46dp`, `z-index: 9999`):** Đặt khít ngay vị trí logo gốc của SolarIOT (đồng thời ẩn gọn biểu tượng logo gốc bên dưới), giúp dòng phụ đề **"Giám sát điện mặt trời thông minh"** hiển thị trọn vẹn và thoáng đẹp.
+              + **Ẩn hoàn toàn khung ghi chú `"Số liệu ước lượng"` / `"Biến tần không có CT"`:** Tự động phát hiện và ẩn bỏ khối ghi chú dài nằm dưới thanh `TECH 3KW • Trực tiếp` bằng CSS/JS Injection + `MutationObserver` (không để lại khoảng trống thừa), đẩy sơ đồ **Energy Flow** sát lên trên cân đối hơn.
+            - **Giữ nguyên toàn bộ tính năng v4.0:** Dialog toàn màn hình cho Google OAuth 1 chạm + lưu Cookie vĩnh viễn, sửa lỗi bàn phím ảo khi chuyển tab, chạy song song Mạnh Quân Solar & SolarIOT mượt 300ms, nút Tia Sét 3D, Trợ lý Gemini AI đọc thông số cả 2 hệ thống, giọng đọc Nữ/Nam, Tự động Sáng/Tối, 4 chủ đề giao diện, Đồng hồ • Dương/Âm lịch • Thời tiết 10 ngày và cập nhật OTA.
           files: |
-            app/build/outputs/apk/signed/VTSOLAR-v4.0.${{ github.run_number }}.apk
+            app/build/outputs/apk/signed/VTSOLAR-v4.1.${{ github.run_number }}.apk
           draft: false
           prerelease: false
           make_latest: true

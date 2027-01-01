@@ -5,10 +5,12 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Message
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.ValueCallback
+import android.webkit.WebView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,6 +24,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +34,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -51,7 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -76,6 +81,7 @@ import com.example.ai.SolarSystemPage
 import com.example.ui.components.ExitConfirmationDialog
 import com.example.ui.components.InitialLoadingOverlay
 import com.example.ui.components.NeumorphicStatusToast
+import com.example.ui.components.OAuthPopupOverlay
 import com.example.ui.components.OfflineErrorOverlay
 import com.example.ui.components.QuickControlOverlay
 import com.example.ui.components.SolarAiAssistantDialog
@@ -106,6 +112,7 @@ import com.example.webview.SolarWebViewCallbacks
 import com.example.webview.VTSolarWebView
 import com.example.webview.configureForManhQuanSolar
 import com.example.webview.configureForSolarIot
+import com.example.webview.createOAuthPopupWebView
 import com.example.webview.flushPersistentCookies
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -128,6 +135,11 @@ fun SolarMonitorScreen(
     var solarIotWebViewRef by remember { mutableStateOf<VTSolarWebView?>(null) }
     var lastLoadedSolarIotUrl by remember { mutableStateOf("") }
 
+    // Lớp phủ cửa sổ popup Google OAuth (WebChromeClient.onCreateWindow) cho cả 2 WebView
+    var activePopupWebView by remember { mutableStateOf<VTSolarWebView?>(null) }
+    var popupHostLabel by remember { mutableStateOf("accounts.google.com") }
+    var popupProgress by remember { mutableIntStateOf(0) }
+
     var pendingFileChooserCallback by remember {
         mutableStateOf<ValueCallback<Array<Uri>>?>(null)
     }
@@ -136,6 +148,63 @@ fun SolarMonitorScreen(
     val activeWebView: VTSolarWebView? = when (uiState.activeSystemPage) {
         SolarSystemPage.MANH_QUAN -> manhQuanWebViewRef
         SolarSystemPage.SOLAR_IOT -> solarIotWebViewRef
+    }
+
+    fun closeOAuthPopup(reloadSolarIotUrl: String? = null) {
+        val currentPopup = activePopupWebView
+        activePopupWebView = null
+        popupProgress = 0
+        flushPersistentCookies()
+        if (currentPopup != null) {
+            runCatching {
+                (currentPopup.parent as? ViewGroup)?.removeView(currentPopup)
+                currentPopup.stopLoading()
+                currentPopup.destroy()
+            }
+        }
+        if (!reloadSolarIotUrl.isNullOrBlank()) {
+            solarIotWebViewRef?.loadUrl(reloadSolarIotUrl)
+        }
+        val targetWv = if (uiState.activeSystemPage == SolarSystemPage.SOLAR_IOT) {
+            solarIotWebViewRef
+        } else {
+            manhQuanWebViewRef
+        }
+        targetWv?.post {
+            targetWv.activateForInputFocus()
+        }
+    }
+
+    fun openOAuthPopupWindow(
+        sourcePage: SolarSystemPage,
+        resultMsg: Message,
+    ): Boolean {
+        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+        closeOAuthPopup()
+        popupHostLabel = "accounts.google.com"
+        popupProgress = 12
+        val popupWv = createOAuthPopupWebView(
+            context = context,
+            sourcePage = sourcePage,
+            onTitleOrHostChanged = { host -> popupHostLabel = host },
+            onProgressChanged = { progress -> popupProgress = progress },
+            onAutoReturnToParent = { returnUrl ->
+                closeOAuthPopup(
+                    reloadSolarIotUrl = if (sourcePage == SolarSystemPage.SOLAR_IOT) {
+                        returnUrl ?: uiState.solarIotUrl.ifBlank { SolarPortalConfig.SOLAR_IOT_DEFAULT_URL }
+                    } else {
+                        null
+                    },
+                )
+            },
+            onCloseRequested = {
+                closeOAuthPopup()
+            },
+        )
+        activePopupWebView = popupWv
+        transport.webView = popupWv
+        resultMsg.sendToTarget()
+        return true
     }
 
     val rootBackgroundModifier = when (uiState.themeMode) {
@@ -263,18 +332,20 @@ fun SolarMonitorScreen(
         }
     }
 
-    DisposableEffect(lifecycleOwner, manhQuanWebViewRef, solarIotWebViewRef) {
+    DisposableEffect(lifecycleOwner, manhQuanWebViewRef, solarIotWebViewRef, activePopupWebView) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     manhQuanWebViewRef?.onResume()
                     solarIotWebViewRef?.onResume()
+                    activePopupWebView?.onResume()
                     viewModel.syncAutoDayNightThemeNow()
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     flushPersistentCookies()
                     manhQuanWebViewRef?.onPause()
                     solarIotWebViewRef?.onPause()
+                    activePopupWebView?.onPause()
                 }
                 Lifecycle.Event.ON_STOP -> flushPersistentCookies()
                 else -> Unit
@@ -283,6 +354,52 @@ fun SolarMonitorScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activePopupWebView?.let { popup ->
+                flushPersistentCookies()
+                runCatching {
+                    (popup.parent as? ViewGroup)?.removeView(popup)
+                    popup.stopLoading()
+                    popup.destroy()
+                }
+            }
+        }
+    }
+
+    // Bắt buộc chuyển focus bàn phím ảo sang WebView đang mở mỗi khi chuyển tab giữa Mạnh Quân Solar & SolarIOT
+    LaunchedEffect(
+        uiState.activeSystemPage,
+        manhQuanWebViewRef,
+        solarIotWebViewRef,
+        activePopupWebView,
+    ) {
+        val popup = activePopupWebView
+        if (popup != null) {
+            manhQuanWebViewRef?.deactivateInputFocus()
+            solarIotWebViewRef?.deactivateInputFocus()
+            popup.post { popup.activateForInputFocus() }
+            return@LaunchedEffect
+        }
+        val activeWv: VTSolarWebView?
+        val inactiveWv: VTSolarWebView?
+        if (uiState.activeSystemPage == SolarSystemPage.SOLAR_IOT) {
+            activeWv = solarIotWebViewRef
+            inactiveWv = manhQuanWebViewRef
+        } else {
+            activeWv = manhQuanWebViewRef
+            inactiveWv = solarIotWebViewRef
+        }
+        inactiveWv?.deactivateInputFocus()
+        activeWv?.visibility = View.VISIBLE
+        activeWv?.activateForInputFocus()
+        // Xác nhận lại focus ngay sau khi hiệu ứng trượt 300ms kết thúc để bàn phím Android luôn bật bình thường
+        delay(320L)
+        if (activePopupWebView == null) {
+            activeWv?.activateForInputFocus()
         }
     }
 
@@ -295,10 +412,10 @@ fun SolarMonitorScreen(
         manhQuanWebViewRef?.syncAiAlertIndicator(uiState.themeMode, uiState.aiReport.hasAlert)
     }
 
-    // Tự động nạp trang Solar IOT 3KW ngay khi người dùng lưu URL mới (không reload khi chuyển trang)
+    // Tự động nạp trang Solar IOT 3KW ngay khi có URL mặc định hoặc khi người dùng lưu URL mới (không reload khi chuyển tab)
     LaunchedEffect(uiState.solarIotUrl, solarIotWebViewRef) {
         val iotWv = solarIotWebViewRef ?: return@LaunchedEffect
-        val targetUrl = uiState.solarIotUrl.trim()
+        val targetUrl = uiState.solarIotUrl.trim().ifBlank { SolarPortalConfig.SOLAR_IOT_DEFAULT_URL }
         if (targetUrl.isNotEmpty() && targetUrl != lastLoadedSolarIotUrl) {
             lastLoadedSolarIotUrl = targetUrl
             iotWv.loadUrl(targetUrl)
@@ -335,7 +452,15 @@ fun SolarMonitorScreen(
     }
 
     BackHandler(enabled = true) {
+        val popup = activePopupWebView
         when {
+            popup != null -> {
+                if (popup.canGoBack()) {
+                    popup.goBack()
+                } else {
+                    closeOAuthPopup()
+                }
+            }
             uiState.showSolarIotUrlDialog -> viewModel.dismissSolarIotUrlDialog()
             uiState.showAiAssistantDialog -> viewModel.dismissAiAssistantDialog()
             uiState.showForecastDialog -> viewModel.dismissForecastDialog()
@@ -387,6 +512,13 @@ fun SolarMonitorScreen(
 
             override fun onTelemetryJson(rawJson: String) {
                 viewModel.onWebTelemetryReceived(rawJson, sourcePage = SolarSystemPage.MANH_QUAN)
+            }
+
+            override fun onOpenPopupWindow(resultMsg: Message, isDialog: Boolean): Boolean {
+                return openOAuthPopupWindow(
+                    sourcePage = SolarSystemPage.MANH_QUAN,
+                    resultMsg = resultMsg,
+                )
             }
 
             override fun onShowFileChooser(
@@ -447,6 +579,13 @@ fun SolarMonitorScreen(
                 viewModel.onWebTelemetryReceived(rawJson, sourcePage = SolarSystemPage.SOLAR_IOT)
             }
 
+            override fun onOpenPopupWindow(resultMsg: Message, isDialog: Boolean): Boolean {
+                return openOAuthPopupWindow(
+                    sourcePage = SolarSystemPage.SOLAR_IOT,
+                    resultMsg = resultMsg,
+                )
+            }
+
             override fun onShowFileChooser(
                 filePathCallback: ValueCallback<Array<Uri>>,
                 acceptTypes: Array<String>,
@@ -470,13 +609,11 @@ fun SolarMonitorScreen(
         flushPersistentCookies()
         if (uiState.activeSystemPage == SolarSystemPage.SOLAR_IOT) {
             val wv = solarIotWebViewRef ?: return
-            val savedUrl = uiState.solarIotUrl.trim()
+            val savedUrl = uiState.solarIotUrl.trim().ifBlank { SolarPortalConfig.SOLAR_IOT_DEFAULT_URL }
             viewModel.showStatusMessage(context.getString(R.string.status_refreshing))
             if (wv.url.isNullOrBlank() || wv.url == "about:blank") {
-                if (savedUrl.isNotEmpty()) {
-                    lastLoadedSolarIotUrl = savedUrl
-                    wv.loadUrl(savedUrl)
-                }
+                lastLoadedSolarIotUrl = savedUrl
+                wv.loadUrl(savedUrl)
             } else {
                 wv.reload()
             }
@@ -494,8 +631,8 @@ fun SolarMonitorScreen(
     fun triggerGoHome() {
         if (uiState.activeSystemPage == SolarSystemPage.SOLAR_IOT) {
             val wv = solarIotWebViewRef
-            val savedUrl = uiState.solarIotUrl.trim()
-            if (wv != null && savedUrl.isNotEmpty()) {
+            val savedUrl = uiState.solarIotUrl.trim().ifBlank { SolarPortalConfig.SOLAR_IOT_DEFAULT_URL }
+            if (wv != null) {
                 lastLoadedSolarIotUrl = savedUrl
                 wv.loadUrl(savedUrl)
             } else {
@@ -554,6 +691,7 @@ fun SolarMonitorScreen(
             .then(rootBackgroundModifier)
             .statusBarsPadding()
             .windowInsetsPadding(WindowInsets.navigationBars)
+            .imePadding()
             .testTag("solar_monitor_root"),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -591,8 +729,14 @@ fun SolarMonitorScreen(
                         }
                     },
                     update = { webView ->
-                        webView.visibility =
-                            if (iotTransitionProgress >= 0.999f) View.INVISIBLE else View.VISIBLE
+                        val isHidden = iotTransitionProgress >= 0.999f
+                        webView.visibility = if (isHidden) View.INVISIBLE else View.VISIBLE
+                        if (isHidden) {
+                            if (webView.isFocusable) webView.deactivateInputFocus()
+                        } else if (uiState.activeSystemPage == SolarSystemPage.MANH_QUAN && activePopupWebView == null) {
+                            if (!webView.isFocusable) webView.isFocusable = true
+                            if (!webView.isFocusableInTouchMode) webView.isFocusableInTouchMode = true
+                        }
                     },
                     onRelease = { webView ->
                         flushPersistentCookies()
@@ -621,17 +765,23 @@ fun SolarMonitorScreen(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                             )
                             configureForSolarIot(callbacks = solarIotCallbacks)
-                            val initialIotUrl = uiState.solarIotUrl.trim()
-                            if (initialIotUrl.isNotEmpty()) {
-                                lastLoadedSolarIotUrl = initialIotUrl
-                                loadUrl(initialIotUrl)
-                            }
+                            val initialIotUrl = uiState.solarIotUrl
+                                .trim()
+                                .ifBlank { SolarPortalConfig.SOLAR_IOT_DEFAULT_URL }
+                            lastLoadedSolarIotUrl = initialIotUrl
+                            loadUrl(initialIotUrl)
                             solarIotWebViewRef = this
                         }
                     },
                     update = { webView ->
-                        webView.visibility =
-                            if (iotTransitionProgress <= 0.001f) View.INVISIBLE else View.VISIBLE
+                        val isHidden = iotTransitionProgress <= 0.001f
+                        webView.visibility = if (isHidden) View.INVISIBLE else View.VISIBLE
+                        if (isHidden) {
+                            if (webView.isFocusable) webView.deactivateInputFocus()
+                        } else if (uiState.activeSystemPage == SolarSystemPage.SOLAR_IOT && activePopupWebView == null) {
+                            if (!webView.isFocusable) webView.isFocusable = true
+                            if (!webView.isFocusableInTouchMode) webView.isFocusableInTouchMode = true
+                        }
                     },
                     onRelease = { webView ->
                         flushPersistentCookies()
@@ -653,7 +803,9 @@ fun SolarMonitorScreen(
 
                 // Nút tròn nổi khối 3D "VT" ở góc trên bên phải trang Solar IOT để quay về Mạnh Quân Solar
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = uiState.activeSystemPage == SolarSystemPage.SOLAR_IOT && !uiState.isCapturingShare,
+                    visible = uiState.activeSystemPage == SolarSystemPage.SOLAR_IOT &&
+                        !uiState.isCapturingShare &&
+                        activePopupWebView == null,
                     enter = fadeIn(tween(240)) + scaleIn(initialScale = 0.85f),
                     exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.85f),
                     modifier = Modifier
@@ -678,7 +830,7 @@ fun SolarMonitorScreen(
             modifier = Modifier.align(Alignment.TopCenter),
         )
 
-        if (activeErrorMsg != null) {
+        if (activeErrorMsg != null && activePopupWebView == null) {
             OfflineErrorOverlay(
                 errorDetail = activeErrorMsg,
                 onRetry = { triggerRefresh() },
@@ -692,7 +844,35 @@ fun SolarMonitorScreen(
                 activeErrorMsg == null,
         )
 
-        if (!uiState.isCapturingShare) {
+        // Lớp phủ Google OAuth Popup (giữ window.opener & chia sẻ Cookie đăng nhập vĩnh viễn)
+        val popupWebView = activePopupWebView
+        androidx.compose.animation.AnimatedVisibility(
+            visible = popupWebView != null,
+            enter = fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 12 },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 12 },
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(10f),
+        ) {
+            if (popupWebView != null) {
+                OAuthPopupOverlay(
+                    popupWebView = popupWebView,
+                    hostLabel = popupHostLabel,
+                    progress = popupProgress,
+                    themeMode = uiState.themeMode,
+                    onNavigateBack = {
+                        if (popupWebView.canGoBack()) {
+                            popupWebView.goBack()
+                        } else {
+                            closeOAuthPopup()
+                        }
+                    },
+                    onClose = { closeOAuthPopup() },
+                )
+            }
+        }
+
+        if (!uiState.isCapturingShare && activePopupWebView == null) {
             QuickControlOverlay(
                 isExpanded = uiState.isMenuExpanded,
                 keepScreenOn = uiState.keepScreenOn,

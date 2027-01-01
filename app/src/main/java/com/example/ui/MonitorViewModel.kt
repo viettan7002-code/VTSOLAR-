@@ -13,6 +13,7 @@ import com.example.ai.SolarAlertManager
 import com.example.ai.SolarAlertSettings
 import com.example.ai.SolarSystemPage
 import com.example.ai.SolarTelemetrySnapshot
+import com.example.data.DEFAULT_SOLAR_IOT_URL
 import com.example.data.SolarPreferencesRepository
 import com.example.ui.theme.SolarThemeMode
 import com.example.util.ApkDownloadResult
@@ -37,7 +38,7 @@ import kotlinx.coroutines.launch
 
 data class MonitorUiState(
     val activeSystemPage: SolarSystemPage = SolarSystemPage.MANH_QUAN,
-    val solarIotUrl: String = "",
+    val solarIotUrl: String = DEFAULT_SOLAR_IOT_URL,
     val showSolarIotUrlDialog: Boolean = false,
     val solarIotDialogOpenImmediately: Boolean = true,
     val currentUrl: String = SolarPortalConfig.HOME_URL,

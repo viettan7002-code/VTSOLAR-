@@ -51,7 +51,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Base APK (Auto versionCode & versionName = 3.8.run_number)
+      - name: Build Base APK (Auto versionCode & versionName = 3.9.run_number)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleDebug --no-daemon
@@ -150,7 +150,7 @@ jobs:
           WORK_APK="${RUNNER_TEMP}/vtsolar-unsigned.apk"
           ALIGNED_APK="${RUNNER_TEMP}/vtsolar-aligned.apk"
           OUT_DIR="app/build/outputs/apk/signed"
-          FINAL_APK="${OUT_DIR}/VTSOLAR-v3.8.${{ github.run_number }}.apk"
+          FINAL_APK="${OUT_DIR}/VTSOLAR-v3.9.${{ github.run_number }}.apk"
 
           mkdir -p "$OUT_DIR"
           cp "$APK_SOURCE" "$WORK_APK"
@@ -186,29 +186,27 @@ jobs:
       - name: Upload VTSOLAR APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTSOLAR-APK-v3.8.${{ github.run_number }}
-          path: app/build/outputs/apk/signed/VTSOLAR-v3.8.${{ github.run_number }}.apk
+          name: VTSOLAR-APK-v3.9.${{ github.run_number }}
+          path: app/build/outputs/apk/signed/VTSOLAR-v3.9.${{ github.run_number }}.apk
           retention-days: 30
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.8.${{ github.run_number }}
-          name: VTSOLAR v3.8.${{ github.run_number }}
+          tag_name: v3.9.${{ github.run_number }}
+          name: VTSOLAR v3.9.${{ github.run_number }}
           body: |
-            Bản phát hành tự động **VTSOLAR v3.8.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
-            - **Tích hợp song song 2 hệ thống (Mạnh Quân Solar & Hệ Độc Lập 3KW — Solar IOT) với hiệu ứng chuyển trang mượt 300ms:**
-              + Chạy 2 `WebView` độc lập song song, lưu Cookie đăng nhập và giữ nguyên trạng thái DOM cho cả hai hệ thống khi chuyển đổi qua lại bằng hiệu ứng Crossfade + trượt ngang mượt mà.
-              + **Trang 1 (Mạnh Quân Solar):** Áp dụng đầy đủ 4 chủ đề giao diện (`Xám sáng`, `Xám tro 3D`, `Xanh băng`, `Web gốc`) và chế độ **Tự động Sáng/Tối**.
-              + **Trang 2 (Hệ Độc Lập 3KW — Solar IOT):** Hiển thị nguyên bản giao diện web sắc nét, kèm nút tròn nổi khối 3D **`VT`** góc trên bên phải để quay về Mạnh Quân Solar chỉ với một chạm.
-              + Lưu địa chỉ URL Solar IOT vĩnh viễn trong `SharedPreferences`, kèm mục **"Link Solar IOT 3KW"** trong Menu Cài đặt và hộp thoại nhập nhanh có nút **"Dán Link"** từ Clipboard ngay lần bấm đầu tiên.
-            - **Thay thế vòng tròn `VT` bằng nút Icon SVG Tia Sét Solar IOT nổi khối 3D đồng bộ chủ đề:**
-              + Nằm gọn bên phải nút tròn **`AI`** trên Trang chủ Mạnh Quân Solar, tự động đồng bộ nền nổi 3D, đổ bóng kép và màu tia sét theo 4 chủ đề giao diện.
-            - **Gemini AI đọc & phân tích thông số chi tiết của Hệ Độc Lập 3KW (Solar IOT):**
-              + Khi mở Trợ lý AI trên trang Solar IOT 3KW, ứng dụng tự động quét công suất PV, Tải sử dụng, Ắc quy (`V` / `A` / `%`), tình trạng cân bằng **`BMS 1` / `BMS 2`**, độ lệch cell (`mV`) và nhiệt độ gửi trực tiếp cho **Gemini AI** phân tích.
-            - **Giữ nguyên toàn bộ tính năng v3.7:** Bảng Menu Cài đặt gọn gàng với chân trang **Phát triển bởi: Tân Nguyễn**, chế độ **Tự động Sáng/Tối**, Trợ lý AI hoạt động mọi màn hình (`gemini-3.5-flash-lite` + dự phòng HTTP 404), tùy chọn giọng đọc Nữ/Nam, hộp nhập Gemini API Key, Hồ sơ hệ thống mặc định, ngưỡng bảo vệ 12V/24V/quá nhiệt, thanh Đồng hồ • Dương/Âm lịch • Thời tiết 10 ngày và cập nhật OTA.
+            Bản phát hành tự động **VTSOLAR v3.9.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
+            - **Sửa triệt để lỗi bàn phím ảo không bật khi chuyển sang SolarIOT:**
+              + Tự động chuyển quyền nhận focus (`isFocusable`, `isFocusableInTouchMode`, `requestFocus()`) sang đúng `WebView` đang mở (đồng thời giải phóng focus ở tab ẩn và bổ sung `imePadding()`) để bàn phím Android luôn hiện mượt mà khi chạm vào mọi ô nhập liệu.
+            - **Hỗ trợ Đăng nhập Google 1 chạm (Google OAuth) cho cả 2 WebView:**
+              + Loại bỏ chuỗi `; wv` trong `User-Agent` của cả 2 `WebView` (và cửa sổ popup OAuth) để Google OAuth nhận diện trình duyệt Chrome chuẩn và hiển thị tài khoản Google sẵn có trên thiết bị.
+              + Bật `setSupportMultipleWindows(true)` và `javaScriptCanOpenWindowsAutomatically = true`, cấu hình `WebChromeClient.onCreateWindow` mở lớp phủ đăng nhập Google mượt mà trong ứng dụng, tự động quay về `https://solariot.net/app` sau khi hoàn tất và đồng bộ `CookieManager.getInstance().flush()` để lưu đăng nhập vĩnh viễn.
+            - **Đặt sẵn địa chỉ mặc định cho SolarIOT (`https://solariot.net/app`):**
+              + Nút tia sét SolarIOT tự động mở sẵn `https://solariot.net/app` ngay khi chưa thiết lập, đồng thời vẫn cho phép chỉnh sửa/dán link tùy ý trong Menu Cài đặt.
+            - **Giữ nguyên toàn bộ tính năng v3.8:** Chạy song song 2 hệ thống Mạnh Quân Solar & SolarIOT với chuyển trang mượt 300ms, nút Tia Sét 3D & nút `VT` quay về, Trợ lý Gemini AI đọc đầy đủ thông số cả 2 hệ thống, giọng đọc Nữ/Nam, chế độ Tự động Sáng/Tối, 4 chủ đề giao diện, Đồng hồ • Dương/Âm lịch • Thời tiết 10 ngày và cập nhật OTA.
           files: |
-            app/build/outputs/apk/signed/VTSOLAR-v3.8.${{ github.run_number }}.apk
+            app/build/outputs/apk/signed/VTSOLAR-v3.9.${{ github.run_number }}.apk
           draft: false
           prerelease: false
           make_latest: true

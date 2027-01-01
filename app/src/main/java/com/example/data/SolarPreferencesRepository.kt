@@ -31,6 +31,8 @@ private const val KEY_AI_SYSTEM_PROFILE = "ai_system_profile"
 private const val KEY_GEMINI_API_KEY = "gemini_api_key"
 private const val KEY_SOLAR_IOT_URL = "solar_iot_url"
 
+const val DEFAULT_SOLAR_IOT_URL = "https://solariot.net/app"
+
 private val Context.solarDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "vtsolar_preferences",
 )
@@ -44,7 +46,7 @@ data class SolarUserPreferences(
     val aiVoiceGender: SolarAiVoiceGender = SolarAiVoiceGender.FEMALE,
     val systemProfile: String = DEFAULT_SOLAR_SYSTEM_PROFILE,
     val geminiApiKey: String = "",
-    val solarIotUrl: String = "",
+    val solarIotUrl: String = DEFAULT_SOLAR_IOT_URL,
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
 )
@@ -163,11 +165,12 @@ class SolarPreferencesRepository(
     }
 
     fun getSolarIotUrl(): String {
-        return themePrefs.getString(KEY_SOLAR_IOT_URL, "")?.trim().orEmpty()
+        val saved = themePrefs.getString(KEY_SOLAR_IOT_URL, null)?.trim().orEmpty()
+        return saved.ifBlank { DEFAULT_SOLAR_IOT_URL }
     }
 
     fun saveSolarIotUrl(rawUrl: String): String {
-        val cleaned = rawUrl.trim()
+        val cleaned = rawUrl.trim().ifBlank { DEFAULT_SOLAR_IOT_URL }
         themePrefs.edit()
             .putString(KEY_SOLAR_IOT_URL, cleaned)
             .apply()

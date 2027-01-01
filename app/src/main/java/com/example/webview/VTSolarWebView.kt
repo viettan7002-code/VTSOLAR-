@@ -9,8 +9,11 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Message
 import android.util.AttributeSet
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.URLUtil
@@ -25,16 +28,20 @@ import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import com.example.R
 import com.example.ai.SolarSystemPage
+import com.example.data.DEFAULT_SOLAR_IOT_URL
 import com.example.ui.theme.SolarThemeMode
 
 object SolarPortalConfig {
     const val HOME_URL = "https://manhquansolar.io.vn/"
     const val PRIMARY_HOST = "manhquansolar.io.vn"
+    const val SOLAR_IOT_DEFAULT_URL = DEFAULT_SOLAR_IOT_URL
+    const val SOLAR_IOT_PRIMARY_HOST = "solariot.net"
 }
 
 /**
  * Dedicated WebView supporting both Mạnh Quân Solar (with 4-mode theme injection) and
- * Hệ Độc Lập 3KW Solar IOT (original crisp web styling) with persistent cookies and live telemetry.
+ * Hệ Độc Lập 3KW Solar IOT (original crisp web styling) with persistent cookies,
+ * reliable IME keyboard focus, Google OAuth popup support, and live telemetry.
  */
 class VTSolarWebView @JvmOverloads constructor(
     context: Context,
@@ -42,11 +49,47 @@ class VTSolarWebView @JvmOverloads constructor(
     defStyleAttr: Int = 0,
 ) : WebView(context, attrs, defStyleAttr) {
 
+    init {
+        isFocusable = true
+        isFocusableInTouchMode = true
+    }
+
     @Volatile
     var currentThemeMode: SolarThemeMode = SolarThemeMode.LIGHT_NEUMORPHISM
 
     @Volatile
     var currentHasAiAlert: Boolean = false
+
+    override fun onTouchEvent(event: MotionEvent?): Boolean {
+        if (event?.action == MotionEvent.ACTION_DOWN) {
+            if (!isFocusable) isFocusable = true
+            if (!isFocusableInTouchMode) isFocusableInTouchMode = true
+            if (!hasFocus()) {
+                requestFocus(View.FOCUS_DOWN)
+            }
+        }
+        return super.onTouchEvent(event)
+    }
+
+    /**
+     * Explicitly restores touch focus so Android's soft keyboard always opens when
+     * switching between parallel WebViews (especially Page 2: SolarIOT).
+     */
+    fun activateForInputFocus() {
+        isFocusable = true
+        isFocusableInTouchMode = true
+        requestFocus()
+        requestFocusFromTouch()
+    }
+
+    /**
+     * Clears focus on the background WebView so Android IME never binds to the hidden tab.
+     */
+    fun deactivateInputFocus() {
+        clearFocus()
+        isFocusable = false
+        isFocusableInTouchMode = false
+    }
 
     fun syncInjectedTheme(mode: SolarThemeMode) {
         currentThemeMode = mode
@@ -92,6 +135,22 @@ interface SolarWebViewCallbacks {
         filePathCallback: ValueCallback<Array<Uri>>,
         acceptTypes: Array<String>,
     ): Boolean
+
+    /**
+     * Handles `window.open` / `target="_blank"` requests (such as Google OAuth sign-in popups).
+     * Return `true` when [resultMsg] has been delivered to a child WebView transport.
+     */
+    fun onOpenPopupWindow(resultMsg: Message, isDialog: Boolean): Boolean = false
+}
+
+/**
+ * Strips the Android WebView marker (`; wv`) from the User-Agent string so Google OAuth
+ * recognizes the browser as standard Chrome and offers one-tap on-device Google accounts.
+ */
+fun sanitizeUserAgentForGoogleOAuth(rawUserAgent: String?): String {
+    val current = rawUserAgent.orEmpty()
+    if (current.isBlank()) return current
+    return current.replace("; wv", "")
 }
 
 @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
@@ -100,6 +159,8 @@ fun VTSolarWebView.configureForManhQuanSolar(
     callbacks: SolarWebViewCallbacks,
 ) {
     applyWebViewSurfaceColor(currentThemeMode)
+    isFocusable = true
+    isFocusableInTouchMode = true
     overScrollMode = View.OVER_SCROLL_NEVER
     isVerticalScrollBarEnabled = true
     isHorizontalScrollBarEnabled = false
@@ -109,7 +170,9 @@ fun VTSolarWebView.configureForManhQuanSolar(
         javaScriptEnabled = true
         domStorageEnabled = true
         databaseEnabled = true
-        javaScriptCanOpenWindowsAutomatically = false
+        setSupportMultipleWindows(true)
+        javaScriptCanOpenWindowsAutomatically = true
+        userAgentString = sanitizeUserAgentForGoogleOAuth(userAgentString)
 
         // Optimal mobile viewport fit for Mạnh Quân Solar metric cards
         useWideViewPort = true
@@ -155,8 +218,10 @@ fun VTSolarWebView.configureForManhQuanSolar(
             val scheme = uri.scheme?.lowercase().orEmpty()
             val host = uri.host?.lowercase().orEmpty()
 
-            // Keep Mạnh Quân Solar and its subdomains inside the WebView
-            if ((scheme == "https" || scheme == "http") && isInternalPortalHost(host)) {
+            // Keep Mạnh Quân Solar, its subdomains, and Google OAuth flows inside the WebView
+            if ((scheme == "https" || scheme == "http") &&
+                (isInternalPortalHost(host) || isGoogleOAuthHost(host))
+            ) {
                 return false
             }
 
@@ -175,21 +240,27 @@ fun VTSolarWebView.configureForManhQuanSolar(
 
         override fun onPageCommitVisible(view: WebView, url: String?) {
             super.onPageCommitVisible(view, url)
-            SolarThemeInjector.dismissGooglePlayPromoOverlay(view)
-            SolarThemeInjector.replaceMqBadgeWithVt(view)
-            if (currentThemeMode != SolarThemeMode.ORIGINAL_WEB) {
-                SolarThemeInjector.applyTheme(view, currentThemeMode)
+            val host = runCatching { url?.toUri()?.host?.lowercase().orEmpty() }.getOrDefault("")
+            if (isInternalPortalHost(host)) {
+                SolarThemeInjector.dismissGooglePlayPromoOverlay(view)
+                SolarThemeInjector.replaceMqBadgeWithVt(view)
+                if (currentThemeMode != SolarThemeMode.ORIGINAL_WEB) {
+                    SolarThemeInjector.applyTheme(view, currentThemeMode)
+                }
+                SolarAiBridgeInjector.installAndSync(view, currentThemeMode, currentHasAiAlert)
             }
-            SolarAiBridgeInjector.installAndSync(view, currentThemeMode, currentHasAiAlert)
         }
 
         override fun onPageFinished(view: WebView, url: String?) {
             super.onPageFinished(view, url)
             CookieManager.getInstance().flush()
-            SolarThemeInjector.dismissGooglePlayPromoOverlay(view)
-            SolarThemeInjector.replaceMqBadgeWithVt(view)
-            SolarThemeInjector.applyTheme(view, currentThemeMode)
-            SolarAiBridgeInjector.installAndSync(view, currentThemeMode, currentHasAiAlert)
+            val host = runCatching { url?.toUri()?.host?.lowercase().orEmpty() }.getOrDefault("")
+            if (isInternalPortalHost(host)) {
+                SolarThemeInjector.dismissGooglePlayPromoOverlay(view)
+                SolarThemeInjector.replaceMqBadgeWithVt(view)
+                SolarThemeInjector.applyTheme(view, currentThemeMode)
+                SolarAiBridgeInjector.installAndSync(view, currentThemeMode, currentHasAiAlert)
+            }
             callbacks.onPageFinished(
                 url = url ?: SolarPortalConfig.HOME_URL,
                 title = view.title,
@@ -225,6 +296,16 @@ fun VTSolarWebView.configureForManhQuanSolar(
             callbacks.onProgressChanged(newProgress)
         }
 
+        override fun onCreateWindow(
+            view: WebView?,
+            isDialog: Boolean,
+            isUserGesture: Boolean,
+            resultMsg: Message?,
+        ): Boolean {
+            val msg = resultMsg ?: return false
+            return callbacks.onOpenPopupWindow(msg, isDialog)
+        }
+
         override fun onShowFileChooser(
             webView: WebView?,
             filePathCallback: ValueCallback<Array<Uri>>,
@@ -253,15 +334,17 @@ fun VTSolarWebView.configureForManhQuanSolar(
 /**
  * Configures the second parallel WebView for **Hệ Độc Lập 3KW (Solar IOT)**:
  * - Keeps original crisp web UI untouched (no custom CSS theme injection).
+ * - Strips `; wv` from User-Agent and enables multi-window popups for smooth Google OAuth 1-tap login.
  * - Preserves persistent cookies, DOM Storage, and login sessions independently.
- * - Exposes `VTSolarBridge` so Gemini AI can scan PV, Load, Battery, BMS 1/2, cell diff mV, and temps.
  */
-@SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
+@SuppressLint("SetJavaScriptEnabled")
 @Suppress("DEPRECATION")
 fun VTSolarWebView.configureForSolarIot(
     callbacks: SolarWebViewCallbacks,
 ) {
     setBackgroundColor("#0F172A".toColorInt())
+    isFocusable = true
+    isFocusableInTouchMode = true
     overScrollMode = View.OVER_SCROLL_NEVER
     isVerticalScrollBarEnabled = true
     isHorizontalScrollBarEnabled = false
@@ -270,7 +353,9 @@ fun VTSolarWebView.configureForSolarIot(
         javaScriptEnabled = true
         domStorageEnabled = true
         databaseEnabled = true
-        javaScriptCanOpenWindowsAutomatically = false
+        setSupportMultipleWindows(true)
+        javaScriptCanOpenWindowsAutomatically = true
+        userAgentString = sanitizeUserAgentForGoogleOAuth(userAgentString)
 
         useWideViewPort = true
         loadWithOverviewMode = true
@@ -302,7 +387,7 @@ fun VTSolarWebView.configureForSolarIot(
         ): Boolean {
             val uri = request.url ?: return false
             val scheme = uri.scheme?.lowercase().orEmpty()
-            // Keep HTTP/HTTPS navigation (including Solar IOT dashboards, login redirects, and LAN portals) in-app
+            // Keep HTTP/HTTPS navigation (including Solar IOT dashboards, Google OAuth redirects, and LAN portals) in-app
             if (scheme == "https" || scheme == "http") {
                 return false
             }
@@ -356,6 +441,16 @@ fun VTSolarWebView.configureForSolarIot(
             callbacks.onProgressChanged(newProgress)
         }
 
+        override fun onCreateWindow(
+            view: WebView?,
+            isDialog: Boolean,
+            isUserGesture: Boolean,
+            resultMsg: Message?,
+        ): Boolean {
+            val msg = resultMsg ?: return false
+            return callbacks.onOpenPopupWindow(msg, isDialog)
+        }
+
         override fun onShowFileChooser(
             webView: WebView?,
             filePathCallback: ValueCallback<Array<Uri>>,
@@ -381,9 +476,167 @@ fun VTSolarWebView.configureForSolarIot(
     }
 }
 
+/**
+ * Creates a hardened, Chrome-compatible child [VTSolarWebView] for `onCreateWindow` popups
+ * (e.g., Google OAuth sign-in).
+ * - Strips `; wv` from User-Agent and shares persistent cookies with both parent WebViews.
+ * - Preserves `window.opener` so Google / Firebase `signInWithPopup` completes cleanly and closes itself.
+ * - Disables file access and exposes NO `JavascriptInterface`.
+ */
+@SuppressLint("SetJavaScriptEnabled")
+@Suppress("DEPRECATION")
+fun createOAuthPopupWebView(
+    context: Context,
+    sourcePage: SolarSystemPage,
+    onTitleOrHostChanged: (String) -> Unit,
+    onProgressChanged: (Int) -> Unit,
+    onAutoReturnToParent: (returnUrl: String?) -> Unit,
+    onCloseRequested: () -> Unit,
+): VTSolarWebView {
+    return VTSolarWebView(context).apply {
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        )
+        setBackgroundColor("#FFFFFF".toColorInt())
+        isFocusable = true
+        isFocusableInTouchMode = true
+
+        settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = true
+            userAgentString = sanitizeUserAgentForGoogleOAuth(userAgentString)
+
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
+            textZoom = 100
+            layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
+
+            cacheMode = WebSettings.LOAD_DEFAULT
+            allowFileAccess = false
+            allowContentAccess = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        }
+
+        // Strict isolation: never expose JavascriptInterface inside third-party OAuth popups
+        removeJavascriptInterface("VTSolarBridge")
+
+        val cookieManager = CookieManager.getInstance()
+        cookieManager.setAcceptCookie(true)
+        cookieManager.setAcceptThirdPartyCookies(this, true)
+        cookieManager.flush()
+
+        webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView,
+                request: WebResourceRequest,
+            ): Boolean {
+                val uri = request.url ?: return false
+                val scheme = uri.scheme?.lowercase().orEmpty()
+                // Strictly allow only HTTP/HTTPS inside the OAuth popup; block javascript:, file:, data:, content:
+                return scheme != "https" && scheme != "http"
+            }
+
+            override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                val host = runCatching { url?.toUri()?.host?.removePrefix("www.").orEmpty() }.getOrDefault("")
+                if (host.isNotBlank()) {
+                    onTitleOrHostChanged(host)
+                }
+            }
+
+            override fun onPageFinished(view: WebView, url: String?) {
+                super.onPageFinished(view, url)
+                CookieManager.getInstance().flush()
+                val loadedUrl = url.orEmpty()
+                val parsed = runCatching { loadedUrl.toUri() }.getOrNull()
+                val host = parsed?.host?.lowercase().orEmpty()
+                val path = parsed?.path?.lowercase().orEmpty()
+                if (host.isNotBlank()) {
+                    onTitleOrHostChanged(host.removePrefix("www."))
+                }
+
+                // If the OAuth flow redirected the popup directly back into the target dashboard
+                // (not an auth callback/handler page that still needs to call window.opener.postMessage),
+                // close the popup and return seamlessly to the parent WebView.
+                val isAuthCallbackPath = path.contains("auth") ||
+                    path.contains("oauth") ||
+                    path.contains("callback") ||
+                    path.contains("login") ||
+                    path.contains("signin")
+                if (sourcePage == SolarSystemPage.SOLAR_IOT &&
+                    isSolarIotHost(host) &&
+                    path.startsWith("/app") &&
+                    !isAuthCallbackPath
+                ) {
+                    onAutoReturnToParent(loadedUrl)
+                }
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView,
+                detail: RenderProcessGoneDetail,
+            ): Boolean {
+                onCloseRequested()
+                return true
+            }
+        }
+
+        webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                super.onProgressChanged(view, newProgress)
+                onProgressChanged(newProgress)
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                super.onCloseWindow(window)
+                CookieManager.getInstance().flush()
+                onCloseRequested()
+            }
+
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?,
+            ): Boolean {
+                // Keep nested popup navigation inside the same OAuth popup WebView
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                transport.webView = this@apply
+                resultMsg.sendToTarget()
+                return true
+            }
+        }
+    }
+}
+
 private fun isInternalPortalHost(host: String): Boolean {
     return host == SolarPortalConfig.PRIMARY_HOST ||
         host.endsWith(".${SolarPortalConfig.PRIMARY_HOST}")
+}
+
+private fun isSolarIotHost(host: String): Boolean {
+    return host == SolarPortalConfig.SOLAR_IOT_PRIMARY_HOST ||
+        host.endsWith(".${SolarPortalConfig.SOLAR_IOT_PRIMARY_HOST}")
+}
+
+private fun isGoogleOAuthHost(host: String): Boolean {
+    if (host.isBlank()) return false
+    return host == "accounts.google.com" ||
+        host == "accounts.youtube.com" ||
+        host == "google.com" ||
+        host.endsWith(".google.com") ||
+        host.endsWith(".googleapis.com") ||
+        host.endsWith(".googleusercontent.com") ||
+        host.endsWith(".gstatic.com") ||
+        host.endsWith(".firebaseapp.com") ||
+        host.endsWith(".web.app")
 }
 
 private fun openExternalUriSafely(
@@ -392,7 +645,7 @@ private fun openExternalUriSafely(
     callbacks: SolarWebViewCallbacks,
 ) {
     val scheme = uri.scheme?.lowercase().orEmpty()
-    if (scheme == "javascript" || scheme == "file" || scheme == "data") {
+    if (scheme == "javascript" || scheme == "file" || scheme == "data" || scheme == "content") {
         return
     }
     try {

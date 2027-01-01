@@ -28,7 +28,7 @@
     <!-- Solar IOT 3KW URL Configuration Dialog -->
     <string name="solar_iot_dialog_title">Hệ Độc Lập 3KW (Solar IOT)</string>
     <string name="solar_iot_dialog_subtitle">Nhập địa chỉ trang giám sát Solar IOT để chạy song song và lưu đăng nhập vĩnh viễn.</string>
-    <string name="solar_iot_url_placeholder">https://địa-chỉ-solar-iot…</string>
+    <string name="solar_iot_url_placeholder">https://solariot.net/app</string>
     <string name="solar_iot_action_paste">Dán Link</string>
     <string name="solar_iot_action_save_open">Lưu &amp; Mở ngay</string>
     <string name="solar_iot_action_save">Lưu địa chỉ</string>
@@ -37,6 +37,11 @@
     <string name="status_solar_iot_saved">Đã lưu đường dẫn Solar IOT 3KW</string>
     <string name="status_switched_solar_iot">Đã chuyển sang Hệ Độc Lập 3KW (Solar IOT)</string>
     <string name="status_switched_manh_quan">Đã quay về trang Mạnh Quân Solar</string>
+
+    <!-- Google OAuth Popup Overlay -->
+    <string name="oauth_popup_title">Đăng nhập Google</string>
+    <string name="cd_oauth_popup_back">Quay lại bước trước</string>
+    <string name="cd_oauth_popup_close">Đóng cửa sổ đăng nhập</string>
 
     <!-- Footer Credits -->
     <string name="footer_developer">Phát triển bởi: Tân Nguyễn</string>
@@ -144,7 +149,7 @@
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Bản v3.8 tích hợp song song 2 hệ thống Mạnh Quân Solar &amp; Hệ Độc Lập 3KW (Solar IOT) với chuyển trang mượt 300ms, thay nút VT bằng Icon Tia Sét Solar IOT khắc nổi 3D đồng bộ màu giao diện, thêm nút VT quay về trên trang Solar IOT và hỗ trợ Gemini AI đọc đầy đủ thông số Solar IOT 3KW (PV, tải, ắc quy, BMS 1/BMS 2, lệch cell mV, nhiệt độ).</string>
+    <string name="update_default_notes">Bản v3.9 sửa triệt để lỗi bàn phím ảo khi chuyển sang SolarIOT, bật đăng nhập Google 1 chạm (xóa ; wv trong User-Agent, hỗ trợ cửa sổ popup Google OAuth và đồng bộ Cookie đăng nhập vĩnh viễn cho cả 2 WebView) và đặt sẵn địa chỉ mặc định https://solariot.net/app cho nút tia sét SolarIOT.</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

@@ -51,7 +51,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Base APK (Auto versionCode & versionName = 4.4.run_number)
+      - name: Build Base APK (Auto versionCode & versionName = 4.5.run_number)
         env:
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: ./gradlew assembleDebug --no-daemon
@@ -150,7 +150,7 @@ jobs:
           WORK_APK="${RUNNER_TEMP}/vtsolar-unsigned.apk"
           ALIGNED_APK="${RUNNER_TEMP}/vtsolar-aligned.apk"
           OUT_DIR="app/build/outputs/apk/signed"
-          FINAL_APK="${OUT_DIR}/VTSOLAR-v4.4.${{ github.run_number }}.apk"
+          FINAL_APK="${OUT_DIR}/VTSOLAR-v4.5.${{ github.run_number }}.apk"
 
           mkdir -p "$OUT_DIR"
           cp "$APK_SOURCE" "$WORK_APK"
@@ -186,24 +186,23 @@ jobs:
       - name: Upload VTSOLAR APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTSOLAR-APK-v4.4.${{ github.run_number }}
-          path: app/build/outputs/apk/signed/VTSOLAR-v4.4.${{ github.run_number }}.apk
+          name: VTSOLAR-APK-v4.5.${{ github.run_number }}
+          path: app/build/outputs/apk/signed/VTSOLAR-v4.5.${{ github.run_number }}.apk
           retention-days: 30
 
       - name: Create GitHub Release with APK
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.4.${{ github.run_number }}
-          name: VTSOLAR v4.4.${{ github.run_number }}
+          tag_name: v4.5.${{ github.run_number }}
+          name: VTSOLAR v4.5.${{ github.run_number }}
           body: |
-            Bản phát hành tự động **VTSOLAR v4.4.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
-            - **Khôi phục 100% sơ đồ Energy Flow và toàn bộ biểu đồ trên trang SolarIOT (`https://solariot.net/app`):**
-              + Xóa bỏ hoàn toàn đoạn JS/CSS tìm và ẩn dòng chữ `"Số liệu ước lượng"` / `"Biến tần không có CT"` đã ẩn nhầm thẻ `div` cha chứa sơ đồ năng lượng ở bản v4.3.
-              + Tuyệt đối không dùng `display: none` lên bất kỳ thẻ `div` nội dung nào bên trong `solariot.net`, đảm bảo sơ đồ dòng năng lượng và toàn bộ biểu đồ hiển thị nguyên vẹn, sắc nét 100%.
-              + Chỉ giữ lại duy nhất nút tròn **`VT`** (`46dp`) ở góc trên bên trái che khít logo tròn SolarIOT để bấm quay về trang Mạnh Quân Solar.
-            - **Giữ nguyên toàn bộ tính năng v4.3:** Giao diện xanh đen gốc sắc nét trên SolarIOT kèm tự động đổi thanh trạng thái & thanh điều hướng sang `#0B132B` (icon sáng), 3 chủ đề tùy chỉnh (`Xám sáng`, `Xám tro 3D`, `Xanh băng`) + `Web gốc` + `Tự động Sáng/Tối` cho Mạnh Quân Solar & Menu Cài đặt, hiệu ứng chuyển mượt 300ms, Dialog Google OAuth 1 chạm + Cookie vĩnh viễn, sửa bàn phím ảo, Trợ lý Gemini AI đọc thông số cả 2 hệ thống, giọng đọc Nữ/Nam, Đồng hồ • Dương/Âm lịch • Thời tiết 10 ngày và cập nhật OTA.
+            Bản phát hành tự động **VTSOLAR v4.5.${{ github.run_number }}** (ký cố định bằng chứng chỉ công khai **AOSP testkey**).
+            - **Ẩn chính xác duy nhất khung hộp ghi chú `"Số liệu ước lượng"` trên trang SolarIOT (`https://solariot.net/app`):**
+              + Duyệt các thẻ `div`, `p`, `span` chứa cụm từ `"Số liệu ước lượng"` có độ dài văn bản ngắn (`innerText.length < 350`), đi ngược lên tối đa **2 cấp thẻ cha** (`parentElement`).
+              + Chỉ áp dụng `display: none !important` cho đúng khung hộp viền bao quanh khi thỏa mãn chặt chẽ điều kiện chiều cao thực tế **`40px < offsetHeight < 220px`** và `innerText.length < 350`, bảo đảm 100% không bao giờ ẩn nhầm sơ đồ `Energy Flow` hay biểu đồ `Thống kê` bên dưới.
+            - **Giữ nguyên toàn bộ tính năng v4.4:** Giao diện xanh đen gốc sắc nét trên SolarIOT, nút tròn **`VT`** (`46dp`) che khít logo SolarIOT góc trên bên trái, tự động đổi thanh trạng thái & thanh điều hướng sang `#0B132B` (icon sáng), 3 chủ đề tùy chỉnh + `Web gốc` + `Tự động Sáng/Tối` trên Mạnh Quân Solar & Menu Cài đặt, hiệu ứng chuyển mượt 300ms, Dialog Google OAuth 1 chạm + Cookie vĩnh viễn, sửa bàn phím ảo, Trợ lý Gemini AI đọc thông số cả 2 hệ thống, giọng đọc Nữ/Nam, Đồng hồ • Dương/Âm lịch • Thời tiết 10 ngày và cập nhật OTA.
           files: |
-            app/build/outputs/apk/signed/VTSOLAR-v4.4.${{ github.run_number }}.apk
+            app/build/outputs/apk/signed/VTSOLAR-v4.5.${{ github.run_number }}.apk
           draft: false
           prerelease: false
           make_latest: true

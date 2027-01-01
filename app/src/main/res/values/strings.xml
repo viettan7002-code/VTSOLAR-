@@ -149,7 +149,7 @@
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Bản v4.4 xóa bỏ hoàn toàn đoạn JS/CSS ẩn dòng ghi chú trên trang SolarIOT để khôi phục 100% sơ đồ Energy Flow và toàn bộ biểu đồ thống kê (không dùng display: none lên bất kỳ thẻ nội dung nào), chỉ giữ lại nút tròn VT ở góc trên bên trái che logo SolarIOT để quay về Mạnh Quân Solar cùng thanh trạng thái #0B132B đồng bộ.</string>
+    <string name="update_default_notes">Bản v4.5 ẩn chính xác duy nhất khung hộp ghi chú \"Số liệu ước lượng\" trên trang SolarIOT bằng chốt an toàn giới hạn chiều cao (40px &lt; offsetHeight &lt; 220px), độ dài chữ ngắn (&lt; 350 ký tự) và tối đa 2 cấp cha, đảm bảo sơ đồ Energy Flow, biểu đồ Thống kê và toàn bộ tính năng khác hiển thị đầy đủ 100%.</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

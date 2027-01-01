@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ai.SolarSystemPage
 import com.example.data.SolarPreferencesRepository
 import com.example.ui.MonitorViewModel
 import com.example.ui.SolarMonitorScreen
@@ -29,14 +30,20 @@ class MainActivity : ComponentActivity() {
         clearInvalidWebViewVariationsSeed()
 
         val initialTheme = SolarPreferencesRepository(this).getSavedThemeMode()
-        applySystemBarAppearance(themeMode = initialTheme)
+        applySystemBarAppearance(
+            themeMode = initialTheme,
+            activeSystemPage = SolarSystemPage.MANH_QUAN,
+        )
 
         setContent {
             val monitorViewModel: MonitorViewModel = viewModel()
             val uiState by monitorViewModel.uiState.collectAsStateWithLifecycle()
 
             SideEffect {
-                applySystemBarAppearance(themeMode = uiState.themeMode)
+                applySystemBarAppearance(
+                    themeMode = uiState.themeMode,
+                    activeSystemPage = uiState.activeSystemPage,
+                )
             }
 
             VTSolarTheme(themeMode = uiState.themeMode) {
@@ -49,26 +56,35 @@ class MainActivity : ComponentActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun applySystemBarAppearance(themeMode: SolarThemeMode) {
+    private fun applySystemBarAppearance(
+        themeMode: SolarThemeMode,
+        activeSystemPage: SolarSystemPage,
+    ) {
         val statusBarArgb: Int
         val navBarArgb: Int
         val useLightBars: Boolean
 
-        when (themeMode) {
-            SolarThemeMode.ICE_SKY_BLUE_3D -> {
-                statusBarArgb = Color.parseColor("#EBF8FF")
-                navBarArgb = Color.parseColor("#A5DFFF")
-                useLightBars = true
-            }
-            SolarThemeMode.LIGHT_NEUMORPHISM -> {
-                statusBarArgb = Color.parseColor("#E0E5EC")
-                navBarArgb = Color.parseColor("#E0E5EC")
-                useLightBars = true
-            }
-            SolarThemeMode.ASH_GRAY_3D, SolarThemeMode.ORIGINAL_WEB -> {
-                statusBarArgb = Color.parseColor("#32363D")
-                navBarArgb = Color.parseColor("#32363D")
-                useLightBars = false
+        if (activeSystemPage == SolarSystemPage.SOLAR_IOT) {
+            statusBarArgb = Color.parseColor("#0B132B")
+            navBarArgb = Color.parseColor("#0B132B")
+            useLightBars = false
+        } else {
+            when (themeMode) {
+                SolarThemeMode.ICE_SKY_BLUE_3D -> {
+                    statusBarArgb = Color.parseColor("#EBF8FF")
+                    navBarArgb = Color.parseColor("#A5DFFF")
+                    useLightBars = true
+                }
+                SolarThemeMode.LIGHT_NEUMORPHISM -> {
+                    statusBarArgb = Color.parseColor("#E0E5EC")
+                    navBarArgb = Color.parseColor("#E0E5EC")
+                    useLightBars = true
+                }
+                SolarThemeMode.ASH_GRAY_3D, SolarThemeMode.ORIGINAL_WEB -> {
+                    statusBarArgb = Color.parseColor("#32363D")
+                    navBarArgb = Color.parseColor("#32363D")
+                    useLightBars = false
+                }
             }
         }
 

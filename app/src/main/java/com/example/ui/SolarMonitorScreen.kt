@@ -214,14 +214,18 @@ fun SolarMonitorScreen(
         return true
     }
 
-    val rootBackgroundModifier = when (uiState.themeMode) {
-        SolarThemeMode.ICE_SKY_BLUE_3D -> Modifier.background(
-            Brush.verticalGradient(
-                colors = listOf(IceSkyStatusBar, IceSkyBgMid, IceSkyBgBottom),
-            ),
-        )
-        SolarThemeMode.LIGHT_NEUMORPHISM -> Modifier.background(LightNeuBase)
-        SolarThemeMode.ASH_GRAY_3D, SolarThemeMode.ORIGINAL_WEB -> Modifier.background(AshGrayBase)
+    val rootBackgroundModifier = if (uiState.activeSystemPage == SolarSystemPage.SOLAR_IOT) {
+        Modifier.background(androidx.compose.ui.graphics.Color(0xFF0B132B))
+    } else {
+        when (uiState.themeMode) {
+            SolarThemeMode.ICE_SKY_BLUE_3D -> Modifier.background(
+                Brush.verticalGradient(
+                    colors = listOf(IceSkyStatusBar, IceSkyBgMid, IceSkyBgBottom),
+                ),
+            )
+            SolarThemeMode.LIGHT_NEUMORPHISM -> Modifier.background(LightNeuBase)
+            SolarThemeMode.ASH_GRAY_3D, SolarThemeMode.ORIGINAL_WEB -> Modifier.background(AshGrayBase)
+        }
     }
 
     fun openSystemApkInstaller(downloadedApk: DownloadedApk) {
@@ -410,10 +414,9 @@ fun SolarMonitorScreen(
         }
     }
 
-    // Đồng bộ chủ đề giao diện & chế độ Tự động Sáng/Tối cho CẢ 2 WebView (Mạnh Quân Solar + SolarIOT)
-    LaunchedEffect(uiState.themeMode, manhQuanWebViewRef, solarIotWebViewRef) {
+    // Đồng bộ chủ đề giao diện & chế độ Tự động Sáng/Tối cho Mạnh Quân Solar (SolarIOT giữ nguyên giao diện gốc sắc nét)
+    LaunchedEffect(uiState.themeMode, manhQuanWebViewRef) {
         manhQuanWebViewRef?.syncInjectedTheme(uiState.themeMode)
-        solarIotWebViewRef?.syncSolarIotTheme(uiState.themeMode)
     }
 
     LaunchedEffect(uiState.themeMode, uiState.aiReport.hasAlert, manhQuanWebViewRef) {
@@ -764,7 +767,7 @@ fun SolarMonitorScreen(
                         .testTag("solar_webview"),
                 )
 
-                // Trang 2: Hệ Độc Lập 3KW — Solar IOT (đồng bộ 4 chủ đề giao diện & Tự động Sáng/Tối, Cookie vĩnh viễn)
+                // Trang 2: Hệ Độc Lập 3KW — Solar IOT (giữ nguyên giao diện gốc xanh đen sắc nét 100%, Cookie vĩnh viễn)
                 AndroidView(
                     factory = { viewContext ->
                         VTSolarWebView(viewContext).apply {

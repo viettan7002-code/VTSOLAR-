@@ -104,6 +104,7 @@ import com.example.ai.SolarAiEngine
 import com.example.ai.SolarAiVoiceGender
 import com.example.ai.SolarAlertSettings
 import com.example.ai.SolarAlertSeverity
+import com.example.ai.SolarSystemPage
 import com.example.ai.SolarTelemetrySnapshot
 import com.example.ui.theme.AshGrayAccentAmber
 import com.example.ui.theme.AshGrayAccentEmerald
@@ -393,78 +394,159 @@ fun SolarAiAssistantDialog(
                     }
                 }
 
-                // Live Telemetry Compact Snapshot Grid (2x2) — Dual 12V & 24V Systems
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    AiMetricTile(
-                        icon = Icons.Rounded.WbSunny,
-                        label = stringResource(R.string.ai_metric_pv),
-                        value = telemetry?.pvPowerW?.let { "${SolarAiEngine.formatCleanNumber(it)} W" } ?: "-- W",
-                        tint = warmAccent,
-                        primaryText = primaryText,
-                        secondaryText = secondaryText,
-                        themeMode = themeMode,
-                        modifier = Modifier.weight(1f),
-                    )
-                    AiMetricTile(
-                        icon = Icons.Rounded.ElectricBolt,
-                        label = stringResource(R.string.ai_metric_grid),
-                        value = telemetry?.gridPowerW?.let { "${SolarAiEngine.formatCleanNumber(it)} W" } ?: "-- W",
-                        tint = accentColor,
-                        primaryText = primaryText,
-                        secondaryText = secondaryText,
-                        themeMode = themeMode,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val sys12Text = buildString {
-                        val v12 = telemetry?.system12vVoltageV
-                        val t12 = telemetry?.system12vTempC
-                        if (v12 != null) append("${SolarAiEngine.formatOneDecimal(v12)}V")
-                        if (v12 != null && t12 != null) append(" • ")
-                        if (t12 != null) append("${SolarAiEngine.formatCleanNumber(t12)}°C")
-                        if (isEmpty()) append("--")
+                // Live Telemetry Compact Snapshot Grid (2x2) — Adaptive for Mạnh Quân (12V/24V) vs Solar IOT 3KW
+                val isSolarIotTelemetry = telemetry?.sourceSystem == SolarSystemPage.SOLAR_IOT
+                if (isSolarIotTelemetry) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        AiMetricTile(
+                            icon = Icons.Rounded.WbSunny,
+                            label = stringResource(R.string.ai_metric_pv),
+                            value = telemetry?.pvPowerW?.let { "${SolarAiEngine.formatCleanNumber(it)} W" } ?: "-- W",
+                            tint = warmAccent,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText,
+                            themeMode = themeMode,
+                            modifier = Modifier.weight(1f),
+                        )
+                        val loadVal = telemetry?.loadPowerW ?: telemetry?.gridPowerW
+                        AiMetricTile(
+                            icon = Icons.Rounded.ElectricBolt,
+                            label = stringResource(R.string.ai_metric_load),
+                            value = loadVal?.let { "${SolarAiEngine.formatCleanNumber(it)} W" } ?: "-- W",
+                            tint = accentColor,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText,
+                            themeMode = themeMode,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
-                    val sys24Text = buildString {
-                        val v24 = telemetry?.system24vVoltageV
-                        val t24 = telemetry?.system24vTempC ?: telemetry?.inverterTempC?.takeIf { telemetry.system12vTempC == null }
-                        if (v24 != null) append("${SolarAiEngine.formatOneDecimal(v24)}V")
-                        if (v24 != null && t24 != null) append(" • ")
-                        if (t24 != null) append("${SolarAiEngine.formatCleanNumber(t24)}°C")
-                        if (isEmpty()) append("--")
-                    }
-                    val is12vLowNow = telemetry?.system12vVoltageV != null &&
-                        telemetry.system12vVoltageV < alertSettings.lowBattery12vThresholdV
-                    val is24vLowNow = telemetry?.system24vVoltageV != null &&
-                        telemetry.system24vVoltageV < alertSettings.lowBattery24vThresholdV
 
-                    AiMetricTile(
-                        icon = Icons.Rounded.BatteryChargingFull,
-                        label = stringResource(R.string.ai_metric_system_12v),
-                        value = sys12Text,
-                        tint = if (is12vLowNow) alertRed else accentColor,
-                        primaryText = if (is12vLowNow) alertRed else primaryText,
-                        secondaryText = secondaryText,
-                        themeMode = themeMode,
-                        modifier = Modifier.weight(1f),
-                    )
-                    AiMetricTile(
-                        icon = Icons.Rounded.Bolt,
-                        label = stringResource(R.string.ai_metric_system_24v),
-                        value = sys24Text,
-                        tint = if (is24vLowNow) alertRed else warmAccent,
-                        primaryText = if (is24vLowNow) alertRed else primaryText,
-                        secondaryText = secondaryText,
-                        themeMode = themeMode,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        val battText = buildString {
+                            val v = telemetry?.batteryVoltageV
+                            val a = telemetry?.batteryAmpA
+                            val p = telemetry?.batteryPercent
+                            if (v != null) append("${SolarAiEngine.formatOneDecimal(v)}V")
+                            if (a != null) {
+                                if (isNotEmpty()) append(" • ")
+                                append("${SolarAiEngine.formatOneDecimal(a)}A")
+                            } else if (p != null) {
+                                if (isNotEmpty()) append(" • ")
+                                append("$p%")
+                            }
+                            if (isEmpty()) append("--")
+                        }
+                        val cellTempText = buildString {
+                            val diff = telemetry?.cellDiffMv
+                            val temp = telemetry?.peakInverterTempC
+                            if (diff != null) append("${SolarAiEngine.formatCleanNumber(diff)}mV")
+                            if (temp != null) {
+                                if (isNotEmpty()) append(" • ")
+                                append("${SolarAiEngine.formatCleanNumber(temp)}°C")
+                            }
+                            if (isEmpty()) append("--")
+                        }
+
+                        AiMetricTile(
+                            icon = Icons.Rounded.BatteryChargingFull,
+                            label = stringResource(R.string.ai_metric_battery),
+                            value = battText,
+                            tint = accentColor,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText,
+                            themeMode = themeMode,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AiMetricTile(
+                            icon = Icons.Rounded.Bolt,
+                            label = stringResource(R.string.ai_metric_cell_temp),
+                            value = cellTempText,
+                            tint = warmAccent,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText,
+                            themeMode = themeMode,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        AiMetricTile(
+                            icon = Icons.Rounded.WbSunny,
+                            label = stringResource(R.string.ai_metric_pv),
+                            value = telemetry?.pvPowerW?.let { "${SolarAiEngine.formatCleanNumber(it)} W" } ?: "-- W",
+                            tint = warmAccent,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText,
+                            themeMode = themeMode,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AiMetricTile(
+                            icon = Icons.Rounded.ElectricBolt,
+                            label = stringResource(R.string.ai_metric_grid),
+                            value = telemetry?.gridPowerW?.let { "${SolarAiEngine.formatCleanNumber(it)} W" } ?: "-- W",
+                            tint = accentColor,
+                            primaryText = primaryText,
+                            secondaryText = secondaryText,
+                            themeMode = themeMode,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        val sys12Text = buildString {
+                            val v12 = telemetry?.system12vVoltageV
+                            val t12 = telemetry?.system12vTempC
+                            if (v12 != null) append("${SolarAiEngine.formatOneDecimal(v12)}V")
+                            if (v12 != null && t12 != null) append(" • ")
+                            if (t12 != null) append("${SolarAiEngine.formatCleanNumber(t12)}°C")
+                            if (isEmpty()) append("--")
+                        }
+                        val sys24Text = buildString {
+                            val v24 = telemetry?.system24vVoltageV
+                            val t24 = telemetry?.system24vTempC ?: telemetry?.inverterTempC?.takeIf { telemetry.system12vTempC == null }
+                            if (v24 != null) append("${SolarAiEngine.formatOneDecimal(v24)}V")
+                            if (v24 != null && t24 != null) append(" • ")
+                            if (t24 != null) append("${SolarAiEngine.formatCleanNumber(t24)}°C")
+                            if (isEmpty()) append("--")
+                        }
+                        val is12vLowNow = telemetry?.system12vVoltageV != null &&
+                            telemetry.system12vVoltageV < alertSettings.lowBattery12vThresholdV
+                        val is24vLowNow = telemetry?.system24vVoltageV != null &&
+                            telemetry.system24vVoltageV < alertSettings.lowBattery24vThresholdV
+
+                        AiMetricTile(
+                            icon = Icons.Rounded.BatteryChargingFull,
+                            label = stringResource(R.string.ai_metric_system_12v),
+                            value = sys12Text,
+                            tint = if (is12vLowNow) alertRed else accentColor,
+                            primaryText = if (is12vLowNow) alertRed else primaryText,
+                            secondaryText = secondaryText,
+                            themeMode = themeMode,
+                            modifier = Modifier.weight(1f),
+                        )
+                        AiMetricTile(
+                            icon = Icons.Rounded.Bolt,
+                            label = stringResource(R.string.ai_metric_system_24v),
+                            value = sys24Text,
+                            tint = if (is24vLowNow) alertRed else warmAccent,
+                            primaryText = if (is24vLowNow) alertRed else primaryText,
+                            secondaryText = secondaryText,
+                            themeMode = themeMode,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
 
                 // Collapsible "Cài đặt AI & Ngưỡng bảo vệ" (⚙️): Gemini API Key + Thresholds + Voice + System Profile

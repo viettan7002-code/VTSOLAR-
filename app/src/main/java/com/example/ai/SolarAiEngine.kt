@@ -25,10 +25,23 @@ enum class SolarAiVoiceGender(val storageKey: String) {
     }
 }
 
+enum class SolarSystemPage(val storageKey: String) {
+    MANH_QUAN("manh_quan"),
+    SOLAR_IOT("solar_iot"),
+    ;
+
+    companion object {
+        fun fromStorageKey(key: String?): SolarSystemPage {
+            return entries.firstOrNull { it.storageKey.equals(key, ignoreCase = true) } ?: MANH_QUAN
+        }
+    }
+}
+
 enum class SolarScreenContext {
     HOME_OVERVIEW,
     GRID_TIE_24V_DETAIL,
     MPPT_12V_DETAIL,
+    SOLAR_IOT_3KW,
     OTHER_PAGE,
 }
 
@@ -49,8 +62,10 @@ data class SolarAlertSettings(
 )
 
 data class SolarTelemetrySnapshot(
+    val sourceSystem: SolarSystemPage = SolarSystemPage.MANH_QUAN,
     val pvPowerW: Double? = null,
     val gridPowerW: Double? = null,
+    val loadPowerW: Double? = null,
     val inverterPowerW: Double? = null,
     val batteryVoltageV: Double? = null,
     val batteryAmpA: Double? = null,
@@ -75,7 +90,11 @@ data class SolarTelemetrySnapshot(
     val system24vPercent: Int? = null,
     val system24vPowerW: Double? = null,
     val system24vOffline: Boolean = false,
-    // Full-page context extracted from any active WebView page (v3.6)
+    // Solar IOT 3KW Off-Grid / Hybrid BMS telemetry (v3.8)
+    val bms1Summary: String? = null,
+    val bms2Summary: String? = null,
+    val cellDiffMv: Double? = null,
+    // Full-page context extracted from any active WebView page (v3.6-v3.8)
     val pageTitle: String? = null,
     val pageUrl: String? = null,
     val rawScreenText: String? = null,
@@ -84,6 +103,7 @@ data class SolarTelemetrySnapshot(
     val hasAnyData: Boolean
         get() = pvPowerW != null ||
             gridPowerW != null ||
+            loadPowerW != null ||
             inverterPowerW != null ||
             batteryVoltageV != null ||
             system12vVoltageV != null ||
@@ -92,6 +112,9 @@ data class SolarTelemetrySnapshot(
             system12vTempC != null ||
             system24vTempC != null ||
             todayYieldKwh != null ||
+            cellDiffMv != null ||
+            !bms1Summary.isNullOrBlank() ||
+            !bms2Summary.isNullOrBlank() ||
             isOffline ||
             system12vOffline ||
             system24vOffline ||
@@ -104,6 +127,10 @@ data class SolarTelemetrySnapshot(
         get() = listOfNotNull(inverterTempC, system12vTempC, system24vTempC).maxOrNull()
 
     fun detectScreenContext(): SolarScreenContext {
+        if (sourceSystem == SolarSystemPage.SOLAR_IOT) {
+            return SolarScreenContext.SOLAR_IOT_3KW
+        }
+
         val combined = buildString {
             pageTitle?.let { append(it).append('\n') }
             pageUrl?.let { append(it).append('\n') }
@@ -111,6 +138,20 @@ data class SolarTelemetrySnapshot(
         }.uppercase(Locale.ROOT)
 
         if (combined.isBlank()) return SolarScreenContext.HOME_OVERVIEW
+
+        val isSolarIotPage = combined.contains("SOLAR IOT") ||
+            combined.contains("BMS 1") ||
+            combined.contains("BMS1") ||
+            combined.contains("BMS 2") ||
+            combined.contains("BMS2") ||
+            combined.contains("LỆCH CELL") ||
+            combined.contains("LECH CELL") ||
+            cellDiffMv != null ||
+            !bms1Summary.isNullOrBlank() ||
+            !bms2Summary.isNullOrBlank()
+        if (isSolarIotPage) {
+            return SolarScreenContext.SOLAR_IOT_3KW
+        }
 
         val hasEnergyFlow = combined.contains("ENERGY FLOW") ||
             (combined.contains("BÙ LƯỚI") && combined.contains("TIÊU THỤ")) ||
@@ -141,14 +182,27 @@ data class SolarTelemetrySnapshot(
     }
 
     companion object {
-        fun fromJson(rawJson: String): SolarTelemetrySnapshot? {
+        fun fromJson(
+            rawJson: String,
+            fallbackSource: SolarSystemPage = SolarSystemPage.MANH_QUAN,
+        ): SolarTelemetrySnapshot? {
             return runCatching {
                 val obj = JSONObject(rawJson)
+                val sourceKey = obj.optNullableString("sourceSystem")
+                val resolvedSource = if (sourceKey != null) {
+                    SolarSystemPage.fromStorageKey(sourceKey)
+                } else {
+                    fallbackSource
+                }
                 val v12 = obj.optNullableDouble("system12vVoltageV")
                 val v24 = obj.optNullableDouble("system24vVoltageV")
                 val rawBattV = obj.optNullableDouble("batteryVoltageV")
-                val resolved12v = v12 ?: rawBattV?.takeIf { it in 8.0..17.5 }
-                val resolved24v = v24 ?: rawBattV?.takeIf { it in 17.5..35.0 }
+                val resolved12v = v12 ?: rawBattV?.takeIf {
+                    resolvedSource == SolarSystemPage.MANH_QUAN && it in 8.0..17.5
+                }
+                val resolved24v = v24 ?: rawBattV?.takeIf {
+                    resolvedSource == SolarSystemPage.MANH_QUAN && it in 17.5..35.0
+                }
 
                 val t12 = obj.optNullableDouble("system12vTempC")
                 val t24 = obj.optNullableDouble("system24vTempC")
@@ -156,10 +210,12 @@ data class SolarTelemetrySnapshot(
                 val maxTemp = listOfNotNull(rawTemp, t12, t24).maxOrNull()
 
                 SolarTelemetrySnapshot(
+                    sourceSystem = resolvedSource,
                     pvPowerW = obj.optNullableDouble("pvPowerW"),
                     gridPowerW = obj.optNullableDouble("gridPowerW"),
+                    loadPowerW = obj.optNullableDouble("loadPowerW"),
                     inverterPowerW = obj.optNullableDouble("inverterPowerW"),
-                    batteryVoltageV = resolved12v ?: rawBattV,
+                    batteryVoltageV = rawBattV ?: resolved12v ?: resolved24v,
                     batteryAmpA = obj.optNullableDouble("batteryAmpA") ?: obj.optNullableDouble("system12vAmpA"),
                     batteryPercent = obj.optNullableInt("batteryPercent") ?: obj.optNullableInt("system12vPercent"),
                     inverterTempC = maxTemp,
@@ -180,9 +236,12 @@ data class SolarTelemetrySnapshot(
                     system24vPercent = obj.optNullableInt("system24vPercent"),
                     system24vPowerW = obj.optNullableDouble("system24vPowerW"),
                     system24vOffline = obj.optBoolean("system24vOffline", false),
+                    bms1Summary = obj.optNullableString("bms1Summary")?.take(240),
+                    bms2Summary = obj.optNullableString("bms2Summary")?.take(240),
+                    cellDiffMv = obj.optNullableDouble("cellDiffMv"),
                     pageTitle = obj.optNullableString("pageTitle")?.take(180),
                     pageUrl = obj.optNullableString("pageUrl")?.take(240),
-                    rawScreenText = obj.optNullableString("rawScreenText")?.take(2500),
+                    rawScreenText = obj.optNullableString("rawScreenText")?.take(3500),
                     capturedAtMillis = System.currentTimeMillis(),
                 )
             }.getOrNull()
@@ -407,35 +466,64 @@ object SolarAiEngine {
             else -> SolarAlertSeverity.NORMAL
         }
 
+        val isSolarIotSource = telemetry.sourceSystem == SolarSystemPage.SOLAR_IOT
         val headline = when (overallSeverity) {
             SolarAlertSeverity.CRITICAL -> "Phát hiện ${alerts.size} cảnh báo cần xử lý ngay"
             SolarAlertSeverity.WARNING -> "Hệ thống có ${alerts.size} điểm cần lưu ý"
-            SolarAlertSeverity.NORMAL -> "Cả hai hệ 12V & 24V vận hành ổn định"
+            SolarAlertSeverity.NORMAL -> if (isSolarIotSource) {
+                "Hệ Độc Lập 3KW (Solar IOT) vận hành ổn định"
+            } else {
+                "Cả hai hệ 12V & 24V vận hành ổn định"
+            }
         }
 
-        // Natural Vietnamese overview separating 12V & 24V readings
+        // Natural Vietnamese overview separating 12V/24V or Solar IOT 3KW readings
         val overviewParts = mutableListOf<String>()
-        if (pvW != null || gridW != null) {
-            val powerSegment = buildString {
-                if (pvW != null) append("Công suất thu PV hiện đạt ${formatCleanNumber(pvW)} W")
-                if (pvW != null && gridW != null) append(", hòa lưới ${formatCleanNumber(gridW)} W")
-                else if (gridW != null) append("Công suất hòa lưới hiện đạt ${formatCleanNumber(gridW)} W")
-                append(".")
+        if (isSolarIotSource) {
+            val loadW = telemetry.loadPowerW
+            if (pvW != null || loadW != null) {
+                val seg = buildString {
+                    if (pvW != null) append("Công suất thu PV đạt ${formatCleanNumber(pvW)} W")
+                    if (pvW != null && loadW != null) append(", tải sử dụng ${formatCleanNumber(loadW)} W")
+                    else if (loadW != null) append("Tải sử dụng hiện đạt ${formatCleanNumber(loadW)} W")
+                    append(".")
+                }
+                overviewParts += seg
             }
-            overviewParts += powerSegment
-        }
-        if (v12 != null) {
-            val state12 = classifyVoltageState(v12, settings.lowBattery12vThresholdV, 12.6, 13.4)
-            val temp12Part = t12?.let { ", máy ${formatCleanNumber(it)}°C" } ?: ""
-            overviewParts += "Hệ 12V: bình lưu trữ ${formatOneDecimal(v12)}V$temp12Part ($state12)."
-        }
-        if (v24 != null) {
-            val state24 = classifyVoltageState(v24, settings.lowBattery24vThresholdV, 25.2, 26.8)
-            val temp24Part = t24?.let { ", máy ${formatCleanNumber(it)}°C" } ?: ""
-            overviewParts += "Hòa lưới 24V: đầu vào DC ${formatOneDecimal(v24)}V$temp24Part ($state24)."
-        }
-        if (v12 == null && v24 == null && peakTempC != null) {
-            overviewParts += "Nhiệt độ biến tần ${formatCleanNumber(peakTempC)}°C."
+            telemetry.batteryVoltageV?.let { battV ->
+                val ampPart = telemetry.batteryAmpA?.let { ", dòng ${formatOneDecimal(it)}A" } ?: ""
+                val socPart = telemetry.batteryPercent?.let { " ($it%)" } ?: ""
+                overviewParts += "Ắc quy / Pin lưu trữ đạt ${formatOneDecimal(battV)}V$ampPart$socPart."
+            }
+            telemetry.cellDiffMv?.let { diffMv ->
+                overviewParts += "Độ lệch cell tối đa ${formatCleanNumber(diffMv)} mV."
+            }
+            if (peakTempC != null) {
+                overviewParts += "Nhiệt độ máy/BMS ${formatCleanNumber(peakTempC)}°C."
+            }
+        } else {
+            if (pvW != null || gridW != null) {
+                val powerSegment = buildString {
+                    if (pvW != null) append("Công suất thu PV hiện đạt ${formatCleanNumber(pvW)} W")
+                    if (pvW != null && gridW != null) append(", hòa lưới ${formatCleanNumber(gridW)} W")
+                    else if (gridW != null) append("Công suất hòa lưới hiện đạt ${formatCleanNumber(gridW)} W")
+                    append(".")
+                }
+                overviewParts += powerSegment
+            }
+            if (v12 != null) {
+                val state12 = classifyVoltageState(v12, settings.lowBattery12vThresholdV, 12.6, 13.4)
+                val temp12Part = t12?.let { ", máy ${formatCleanNumber(it)}°C" } ?: ""
+                overviewParts += "Hệ 12V: bình lưu trữ ${formatOneDecimal(v12)}V$temp12Part ($state12)."
+            }
+            if (v24 != null) {
+                val state24 = classifyVoltageState(v24, settings.lowBattery24vThresholdV, 25.2, 26.8)
+                val temp24Part = t24?.let { ", máy ${formatCleanNumber(it)}°C" } ?: ""
+                overviewParts += "Hòa lưới 24V: đầu vào DC ${formatOneDecimal(v24)}V$temp24Part ($state24)."
+            }
+            if (v12 == null && v24 == null && peakTempC != null) {
+                overviewParts += "Nhiệt độ biến tần ${formatCleanNumber(peakTempC)}°C."
+            }
         }
         if (yieldKwh != null) {
             val cleanSavings = telemetry.todaySavingsText

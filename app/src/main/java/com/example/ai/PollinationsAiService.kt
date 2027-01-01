@@ -82,13 +82,13 @@ object PollinationsAiService {
         return personaIntro +
             "Trả lời súc tích, rõ ràng trong 4 đến 6 câu, không dùng ký hiệu markdown phức tạp (không dùng dấu ** hay #), " +
             "kết hợp chính xác Hồ sơ hệ thống thực tế của người dùng cùng toàn bộ thông số đang hiển thị trên màn hình WebView hiện tại và thời tiết. " +
-            "Tự động nhận diện trang người dùng đang xem (Trang chi tiết HÒA LƯỚI với ENERGY FLOW, Trang chi tiết BỘ SẠC 12V / HỆ CỎ 12V, hay Trang chủ tổng quan 2 hệ) để phân tích đúng trọng tâm và gợi ý bật/giảm tải hợp lý."
+            "Tự động nhận diện trang người dùng đang xem (Trang chi tiết HÒA LƯỚI với ENERGY FLOW, Trang chi tiết BỘ SẠC 12V / HỆ CỎ 12V, Trang HỆ ĐỘC LẬP 3KW Solar IOT với BMS 1/BMS 2/lệch cell mV, hay Trang chủ tổng quan 2 hệ) để phân tích đúng trọng tâm và gợi ý bật/giảm tải hợp lý."
     }
 
     /**
      * Generates a natural Vietnamese analysis & load recommendation based on the user's saved system
-     * profile, full live text from the active WebView screen (Home, HÒA LƯỚI detail, or 12V MPPT detail),
-     * Open-Meteo weather, and selected voice persona (Female / Male).
+     * profile, full live text from the active WebView screen (Home, HÒA LƯỚI detail, 12V MPPT detail,
+     * or Solar IOT 3KW), Open-Meteo weather, and selected voice persona (Female / Male).
      */
     suspend fun generateLiveSummary(
         telemetry: SolarTelemetrySnapshot?,
@@ -113,6 +113,11 @@ object PollinationsAiService {
                 "Người dùng ĐANG XEM TRANG CHI TIẾT BỘ SẠC 12V (HỆ CỎ 12V). " +
                     "Hãy phân tích trực tiếp các số liệu trên màn hình: công suất/áp/dòng đầu vào dàn pin PV, dòng và điện áp sạc vào " +
                     "cụm 3 bình Yamato 12V 90Ah (đối chiếu ngưỡng an toàn 12V), trạng thái/giai đoạn sạc, nhiệt độ bộ sạc và sản lượng ngày."
+            SolarScreenContext.SOLAR_IOT_3KW ->
+                "Người dùng ĐANG XEM TRANG HỆ ĐỘC LẬP 3KW (SOLAR IOT). " +
+                    "Hãy đọc kỹ toàn bộ dữ liệu trực tiếp trên màn hình Solar IOT để phân tích chi tiết: công suất thu PV, công suất tải đang sử dụng, " +
+                    "điện áp và dòng sạc/xả ắc quy/pin lưu trữ, chi tiết hoạt động và độ cân bằng cell của BMS 1 và BMS 2 (đặc biệt nhận xét độ lệch cell mV " +
+                    "xem đang cân bằng tốt hay cần chú ý cân bằng), nhiệt độ biến tần/BMS, và gợi ý bật hoặc giảm tải phù hợp lúc này."
             SolarScreenContext.HOME_OVERVIEW ->
                 "Người dùng ĐANG XEM TRANG CHỦ TỔNG QUAN. " +
                     "Hãy đưa ra một nhận xét ngắn gọn, tự nhiên bằng tiếng Việt dựa trên hồ sơ hệ thống và số liệu thực tế về " +
@@ -291,6 +296,7 @@ object PollinationsAiService {
         val screenLabel = when (screenContext) {
             SolarScreenContext.GRID_TIE_24V_DETAIL -> "Trang chi tiết Biến tần HÒA LƯỚI (ENERGY FLOW)"
             SolarScreenContext.MPPT_12V_DETAIL -> "Trang chi tiết Bộ sạc MPPT 12V (HỆ CỎ 12V)"
+            SolarScreenContext.SOLAR_IOT_3KW -> "Trang Hệ Độc Lập 3KW (Solar IOT — PV, Tải, Ắc quy, BMS 1 & BMS 2)"
             SolarScreenContext.HOME_OVERVIEW -> "Trang chủ tổng quan 2 hệ 12V & 24V"
             SolarScreenContext.OTHER_PAGE -> "Trang thiết bị / thông số khác"
         }
@@ -312,7 +318,24 @@ object PollinationsAiService {
                 telemetry.deviceName?.let { appendLine("- Thiết bị giám sát: $it") }
                 telemetry.statusLabel?.let { appendLine("- Trạng thái chung: $it") }
                 telemetry.pvPowerW?.let { appendLine("- Thu PV / SOLAR: ${SolarAiEngine.formatCleanNumber(it)} W") }
-                telemetry.gridPowerW?.let { appendLine("- Hòa lưới / INV: ${SolarAiEngine.formatCleanNumber(it)} W") }
+                telemetry.loadPowerW?.let { appendLine("- Tải sử dụng (Load): ${SolarAiEngine.formatCleanNumber(it)} W") }
+                telemetry.gridPowerW?.let { appendLine("- Hòa lưới / INV / Grid: ${SolarAiEngine.formatCleanNumber(it)} W") }
+                if (screenContext == SolarScreenContext.SOLAR_IOT_3KW) {
+                    telemetry.batteryVoltageV?.let { battV ->
+                        val ampPart = telemetry.batteryAmpA?.let { ", dòng ${SolarAiEngine.formatOneDecimal(it)} A" } ?: ""
+                        val socPart = telemetry.batteryPercent?.let { ", dung lượng $it%" } ?: ""
+                        appendLine("- Ắc quy / Pin lưu trữ (Solar IOT): ${SolarAiEngine.formatOneDecimal(battV)} V$ampPart$socPart")
+                    }
+                    telemetry.cellDiffMv?.let { diffMv ->
+                        appendLine("- Độ lệch cell tối đa: ${SolarAiEngine.formatCleanNumber(diffMv)} mV")
+                    }
+                    telemetry.bms1Summary?.takeIf { it.isNotBlank() }?.let {
+                        appendLine("- BMS 1: $it")
+                    }
+                    telemetry.bms2Summary?.takeIf { it.isNotBlank() }?.let {
+                        appendLine("- BMS 2: $it")
+                    }
+                }
                 telemetry.system12vVoltageV?.let { v12 ->
                     val temp12 = telemetry.system12vTempC?.let { ", Nhiệt độ máy ${SolarAiEngine.formatCleanNumber(it)}°C" } ?: ""
                     val amp12 = telemetry.system12vAmpA?.let { ", dòng ${SolarAiEngine.formatOneDecimal(it)}A" } ?: ""
@@ -325,7 +348,7 @@ object PollinationsAiService {
                     appendLine("- DC Hệ 24V (HÒA LƯỚI): ${SolarAiEngine.formatOneDecimal(v24)} V$amp24$p24$temp24")
                 }
                 if (telemetry.system12vTempC == null && telemetry.system24vTempC == null) {
-                    telemetry.inverterTempC?.let { appendLine("- Nhiệt độ biến tần: ${SolarAiEngine.formatCleanNumber(it)}°C") }
+                    telemetry.inverterTempC?.let { appendLine("- Nhiệt độ biến tần / BMS: ${SolarAiEngine.formatCleanNumber(it)}°C") }
                 }
                 telemetry.todayYieldKwh?.let { appendLine("- Sản lượng hôm nay: ${SolarAiEngine.formatTwoDecimals(it)} kWh") }
                 val cleanSavings = telemetry.todaySavingsText
@@ -348,8 +371,8 @@ object PollinationsAiService {
             val fullText = telemetry?.rawScreenText?.trim().orEmpty()
             if (fullText.isNotBlank()) {
                 appendLine()
-                appendLine("[Toàn bộ nội dung chữ & số liệu đang hiển thị trên màn hình (tối đa 2500 ký tự)]")
-                appendLine(fullText.take(2500))
+                appendLine("[Toàn bộ nội dung chữ & số liệu đang hiển thị trên màn hình (tối đa 3500 ký tự)]")
+                appendLine(fullText.take(3500))
             } else if (telemetry == null || !telemetry.hasAnyData) {
                 appendLine("- Thông số thiết bị: Chưa đọc được trên trang hiện tại.")
             }

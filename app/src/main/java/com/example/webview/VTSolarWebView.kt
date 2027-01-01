@@ -24,6 +24,7 @@ import android.webkit.WebViewClient
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import com.example.R
+import com.example.ai.SolarSystemPage
 import com.example.ui.theme.SolarThemeMode
 
 object SolarPortalConfig {
@@ -32,8 +33,8 @@ object SolarPortalConfig {
 }
 
 /**
- * Dedicated WebView for Mạnh Quân Solar with native, uninterrupted scrolling for internal
- * overflow-y scroll containers (no gesture swipe-to-refresh interception) and live 3-mode CSS sync.
+ * Dedicated WebView supporting both Mạnh Quân Solar (with 4-mode theme injection) and
+ * Hệ Độc Lập 3KW Solar IOT (original crisp web styling) with persistent cookies and live telemetry.
  */
 class VTSolarWebView @JvmOverloads constructor(
     context: Context,
@@ -60,8 +61,11 @@ class VTSolarWebView @JvmOverloads constructor(
         SolarAiBridgeInjector.syncAiButtonState(this, mode, hasAlert)
     }
 
-    fun scanTelemetryNow(onResult: (String) -> Unit = {}) {
-        SolarAiBridgeInjector.scanTelemetryNow(this, onResult)
+    fun scanTelemetryNow(
+        sourcePage: SolarSystemPage = SolarSystemPage.MANH_QUAN,
+        onResult: (String) -> Unit = {},
+    ) {
+        SolarAiBridgeInjector.scanTelemetryNow(this, sourcePage, onResult)
     }
 
     internal fun applyWebViewSurfaceColor(mode: SolarThemeMode) {
@@ -81,6 +85,8 @@ interface SolarWebViewCallbacks {
     fun onMainFrameError(description: String)
     fun onStatusMessage(message: String)
     fun onOpenAiAssistant()
+    fun onOpenSolarIotPage() {}
+    fun onOpenManhQuanPage() {}
     fun onTelemetryJson(rawJson: String)
     fun onShowFileChooser(
         filePathCallback: ValueCallback<Array<Uri>>,
@@ -122,12 +128,14 @@ fun VTSolarWebView.configureForManhQuanSolar(
         mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
     }
 
-    // Native Android <-> WebView bridge for injected AI button & 15s live telemetry scraper
+    // Native Android <-> WebView bridge for injected AI + 3D Solar IOT buttons & telemetry
     removeJavascriptInterface("VTSolarBridge")
     addJavascriptInterface(
         VTSolarJsBridge(
             onOpenAiAssistant = callbacks::onOpenAiAssistant,
             onTelemetryJson = callbacks::onTelemetryJson,
+            onOpenSolarIotPage = callbacks::onOpenSolarIotPage,
+            onOpenManhQuanPage = callbacks::onOpenManhQuanPage,
         ),
         "VTSolarBridge",
     )
@@ -184,6 +192,137 @@ fun VTSolarWebView.configureForManhQuanSolar(
             SolarAiBridgeInjector.installAndSync(view, currentThemeMode, currentHasAiAlert)
             callbacks.onPageFinished(
                 url = url ?: SolarPortalConfig.HOME_URL,
+                title = view.title,
+                canGoBack = view.canGoBack(),
+            )
+        }
+
+        override fun onReceivedError(
+            view: WebView,
+            request: WebResourceRequest,
+            error: WebResourceError,
+        ) {
+            super.onReceivedError(view, request, error)
+            if (request.isForMainFrame) {
+                callbacks.onMainFrameError(
+                    error.description?.toString().orEmpty(),
+                )
+            }
+        }
+
+        override fun onRenderProcessGone(
+            view: WebView,
+            detail: RenderProcessGoneDetail,
+        ): Boolean {
+            callbacks.onMainFrameError(context.getString(R.string.error_title))
+            return true
+        }
+    }
+
+    webChromeClient = object : WebChromeClient() {
+        override fun onProgressChanged(view: WebView?, newProgress: Int) {
+            super.onProgressChanged(view, newProgress)
+            callbacks.onProgressChanged(newProgress)
+        }
+
+        override fun onShowFileChooser(
+            webView: WebView?,
+            filePathCallback: ValueCallback<Array<Uri>>,
+            fileChooserParams: FileChooserParams?,
+        ): Boolean {
+            val acceptTypes = fileChooserParams?.acceptTypes
+                ?.filter { it.isNotBlank() }
+                ?.toTypedArray()
+                ?: arrayOf("*/*")
+            return callbacks.onShowFileChooser(filePathCallback, acceptTypes)
+        }
+    }
+
+    setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+        handleSafeDownload(
+            context = context,
+            url = url,
+            userAgent = userAgent,
+            contentDisposition = contentDisposition,
+            mimeType = mimeType,
+            callbacks = callbacks,
+        )
+    }
+}
+
+/**
+ * Configures the second parallel WebView for **Hệ Độc Lập 3KW (Solar IOT)**:
+ * - Keeps original crisp web UI untouched (no custom CSS theme injection).
+ * - Preserves persistent cookies, DOM Storage, and login sessions independently.
+ * - Exposes `VTSolarBridge` so Gemini AI can scan PV, Load, Battery, BMS 1/2, cell diff mV, and temps.
+ */
+@SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
+@Suppress("DEPRECATION")
+fun VTSolarWebView.configureForSolarIot(
+    callbacks: SolarWebViewCallbacks,
+) {
+    setBackgroundColor("#0F172A".toColorInt())
+    overScrollMode = View.OVER_SCROLL_NEVER
+    isVerticalScrollBarEnabled = true
+    isHorizontalScrollBarEnabled = false
+
+    settings.apply {
+        javaScriptEnabled = true
+        domStorageEnabled = true
+        databaseEnabled = true
+        javaScriptCanOpenWindowsAutomatically = false
+
+        useWideViewPort = true
+        loadWithOverviewMode = true
+        setSupportZoom(true)
+        builtInZoomControls = true
+        displayZoomControls = false
+        textZoom = 100
+        layoutAlgorithm = WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING
+
+        cacheMode = WebSettings.LOAD_DEFAULT
+        mediaPlaybackRequiresUserGesture = false
+        allowFileAccess = false
+        allowContentAccess = true
+        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+    }
+
+    // Do not expose JavascriptInterface on user-supplied URLs; AI scanning uses evaluateJavascript callbacks directly
+    removeJavascriptInterface("VTSolarBridge")
+
+    val cookieManager = CookieManager.getInstance()
+    cookieManager.setAcceptCookie(true)
+    cookieManager.setAcceptThirdPartyCookies(this, true)
+    cookieManager.flush()
+
+    webViewClient = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(
+            view: WebView,
+            request: WebResourceRequest,
+        ): Boolean {
+            val uri = request.url ?: return false
+            val scheme = uri.scheme?.lowercase().orEmpty()
+            // Keep HTTP/HTTPS navigation (including Solar IOT dashboards, login redirects, and LAN portals) in-app
+            if (scheme == "https" || scheme == "http") {
+                return false
+            }
+            openExternalUriSafely(context, uri, callbacks)
+            return true
+        }
+
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+            super.onPageStarted(view, url, favicon)
+            callbacks.onPageStarted(
+                url = url.orEmpty(),
+                canGoBack = view.canGoBack(),
+            )
+        }
+
+        override fun onPageFinished(view: WebView, url: String?) {
+            super.onPageFinished(view, url)
+            CookieManager.getInstance().flush()
+            callbacks.onPageFinished(
+                url = url.orEmpty(),
                 title = view.title,
                 canGoBack = view.canGoBack(),
             )

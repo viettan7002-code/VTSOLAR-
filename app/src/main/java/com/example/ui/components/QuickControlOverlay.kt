@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
@@ -80,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.SolarPreferencesRepository
 import com.example.ui.theme.AshGrayAccentAmber
 import com.example.ui.theme.AshGrayAccentEmerald
 import com.example.ui.theme.AshGrayShadowDark
@@ -118,11 +120,13 @@ fun QuickControlOverlay(
     showInfoHeaderBar: Boolean,
     themeMode: SolarThemeMode,
     autoDayNightTheme: Boolean,
+    solarIotUrl: String,
     isCheckingUpdate: Boolean,
     onToggleMenu: () -> Unit,
     onCloseMenu: () -> Unit,
     onOpenAiAssistant: () -> Unit,
     onGoHome: () -> Unit,
+    onOpenSolarIotUrlSettings: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
     onToggleShowInfoHeaderBar: () -> Unit,
     onToggleAutoDayNightTheme: () -> Unit,
@@ -261,6 +265,7 @@ fun QuickControlOverlay(
                 showInfoHeaderBar = showInfoHeaderBar,
                 themeMode = themeMode,
                 autoDayNightTheme = autoDayNightTheme,
+                solarIotUrl = solarIotUrl,
                 isCheckingUpdate = isCheckingUpdate,
                 onClose = onCloseMenu,
                 onOpenAiAssistant = {
@@ -270,6 +275,10 @@ fun QuickControlOverlay(
                 onGoHome = {
                     onCloseMenu()
                     onGoHome()
+                },
+                onOpenSolarIotUrlSettings = {
+                    onCloseMenu()
+                    onOpenSolarIotUrlSettings()
                 },
                 onToggleKeepScreenOn = onToggleKeepScreenOn,
                 onToggleShowInfoHeaderBar = onToggleShowInfoHeaderBar,
@@ -392,10 +401,12 @@ private fun QuickMenuCard(
     showInfoHeaderBar: Boolean,
     themeMode: SolarThemeMode,
     autoDayNightTheme: Boolean,
+    solarIotUrl: String,
     isCheckingUpdate: Boolean,
     onClose: () -> Unit,
     onOpenAiAssistant: () -> Unit,
     onGoHome: () -> Unit,
+    onOpenSolarIotUrlSettings: () -> Unit,
     onToggleKeepScreenOn: () -> Unit,
     onToggleShowInfoHeaderBar: () -> Unit,
     onToggleAutoDayNightTheme: () -> Unit,
@@ -431,7 +442,7 @@ private fun QuickMenuCard(
     }
 
     Column(
-        verticalArrangement = Arrangement.spacedBy(7.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier
             .solarThemeSurface(
                 themeMode = themeMode,
@@ -524,6 +535,13 @@ private fun QuickMenuCard(
             themeMode = themeMode,
             testTag = "quick_action_home",
             onClick = onGoHome,
+        )
+
+        // 3. Cài đặt / Chỉnh sửa đường dẫn Solar IOT 3KW (Hệ Độc Lập)
+        QuickMenuSolarIotLinkRow(
+            solarIotUrl = solarIotUrl,
+            themeMode = themeMode,
+            onClick = onOpenSolarIotUrlSettings,
         )
 
         // 3. Giữ sáng (with live status LED indicator)
@@ -1107,5 +1125,93 @@ private fun QuickMenuHeaderSwitchRow(
             ),
             modifier = Modifier.testTag("switch_info_header_bar"),
         )
+    }
+}
+
+@Composable
+private fun QuickMenuSolarIotLinkRow(
+    solarIotUrl: String,
+    themeMode: SolarThemeMode,
+    onClick: () -> Unit,
+) {
+    val hasConfiguredUrl = solarIotUrl.isNotBlank()
+    val displayHost = remember(solarIotUrl) {
+        SolarPreferencesRepository.extractDisplayHost(solarIotUrl)
+    }
+    val subtitle = if (hasConfiguredUrl && displayHost.isNotBlank()) {
+        displayHost
+    } else {
+        stringResource(R.string.solar_iot_url_not_set)
+    }
+
+    val rippleColor = when {
+        themeMode.isIceGlass -> IceSkyAccentOcean
+        themeMode.isLightNeu -> LightNeuAccentOrange
+        else -> AshGrayAccentAmber
+    }
+    val primaryText = when {
+        themeMode.isIceGlass -> IceSkyTextPrimary
+        themeMode.isLightNeu -> LightNeuTextPrimary
+        else -> AshGrayTextPrimary
+    }
+    val secondaryText = when {
+        themeMode.isIceGlass -> IceSkyTextSecondary
+        themeMode.isLightNeu -> LightNeuTextSecondary
+        else -> AshGrayTextSecondary
+    }
+    val iconTint = when {
+        themeMode.isIceGlass -> IceSkyAccentOcean
+        themeMode.isLightNeu -> LightNeuAccentOrange
+        else -> AshGrayAccentAmber
+    }
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .solarThemeSurface(
+                themeMode = themeMode,
+                cornerRadius = 16.dp,
+                shadowOffset = 5.dp,
+                shadowBlur = 10.dp,
+            )
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = rippleColor),
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+            .testTag("quick_action_solar_iot_url"),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Link,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(20.dp),
+        )
+
+        Spacer(modifier = Modifier.width(10.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.action_solar_iot_url),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                color = if (hasConfiguredUrl) iconTint else secondaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }

@@ -21,6 +21,22 @@
     <string name="action_capture_share">Chụp &amp; Chia sẻ</string>
     <string name="action_check_update">Kiểm tra cập nhật</string>
     <string name="action_checking_update">Đang kiểm tra cập nhật…</string>
+    <string name="action_solar_iot_url">Link Solar IOT 3KW</string>
+    <string name="solar_iot_url_not_set">Chưa cài đặt • Chạm để nhập</string>
+    <string name="cd_switch_to_manh_quan">Quay lại trang Mạnh Quân Solar</string>
+
+    <!-- Solar IOT 3KW URL Configuration Dialog -->
+    <string name="solar_iot_dialog_title">Hệ Độc Lập 3KW (Solar IOT)</string>
+    <string name="solar_iot_dialog_subtitle">Nhập địa chỉ trang giám sát Solar IOT để chạy song song và lưu đăng nhập vĩnh viễn.</string>
+    <string name="solar_iot_url_placeholder">https://địa-chỉ-solar-iot…</string>
+    <string name="solar_iot_action_paste">Dán Link</string>
+    <string name="solar_iot_action_save_open">Lưu &amp; Mở ngay</string>
+    <string name="solar_iot_action_save">Lưu địa chỉ</string>
+    <string name="solar_iot_url_pasted">Đã dán đường dẫn từ bộ nhớ tạm</string>
+    <string name="solar_iot_url_invalid">Đường dẫn chưa hợp lệ. Hãy nhập địa chỉ web bắt đầu bằng http:// hoặc https://</string>
+    <string name="status_solar_iot_saved">Đã lưu đường dẫn Solar IOT 3KW</string>
+    <string name="status_switched_solar_iot">Đã chuyển sang Hệ Độc Lập 3KW (Solar IOT)</string>
+    <string name="status_switched_manh_quan">Đã quay về trang Mạnh Quân Solar</string>
 
     <!-- Footer Credits -->
     <string name="footer_developer">Phát triển bởi: Tân Nguyễn</string>
@@ -73,9 +89,11 @@
     <string name="ai_chat_replying">Trợ lý đang trả lời…</string>
     <string name="ai_metric_pv">Thu PV</string>
     <string name="ai_metric_grid">Hòa lưới</string>
+    <string name="ai_metric_load">Tải sử dụng</string>
     <string name="ai_metric_system_12v">Pin Hệ 12V</string>
     <string name="ai_metric_system_24v">DC Hệ 24V</string>
-    <string name="ai_metric_battery">Pin lưu trữ</string>
+    <string name="ai_metric_battery">Ắc quy / Pin</string>
+    <string name="ai_metric_cell_temp">Lệch cell / Nhiệt</string>
     <string name="ai_metric_temp">Nhiệt độ</string>
     <string name="ai_weather_footer">Thời tiết đối chiếu (Open-Meteo): %1$d°C • %2$s</string>
     <string name="ai_action_speak_report">Đọc báo cáo</string>
@@ -126,7 +144,7 @@
     <string name="update_up_to_date">Bạn đang sử dụng phiên bản VTSOLAR mới nhất!</string>
     <string name="update_available_title">Có phiên bản mới: %1$s</string>
     <string name="update_available_subtitle">Phiên bản hiện tại: v%1$s</string>
-    <string name="update_default_notes">Bản v3.7 rút gọn Menu Cài đặt vừa vặn màn hình (xóa nút Làm mới trang, hiển thị rõ Footer Phát triển bởi: Tân Nguyễn) và bổ sung chế độ Tự động Sáng/Tối (06:00–17:59 Xanh băng, 18:00–05:59 Xám tro 3D).</string>
+    <string name="update_default_notes">Bản v3.8 tích hợp song song 2 hệ thống Mạnh Quân Solar &amp; Hệ Độc Lập 3KW (Solar IOT) với chuyển trang mượt 300ms, thay nút VT bằng Icon Tia Sét Solar IOT khắc nổi 3D đồng bộ màu giao diện, thêm nút VT quay về trên trang Solar IOT và hỗ trợ Gemini AI đọc đầy đủ thông số Solar IOT 3KW (PV, tải, ắc quy, BMS 1/BMS 2, lệch cell mV, nhiệt độ).</string>
     <string name="update_action_later">Để sau</string>
     <string name="update_action_download">Tải &amp; Cài đặt ngay</string>
     <string name="update_action_cancel_download">Hủy tải</string>

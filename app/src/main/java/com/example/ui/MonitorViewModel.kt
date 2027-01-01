@@ -11,6 +11,7 @@ import com.example.ai.SolarAiEngine
 import com.example.ai.SolarAiVoiceGender
 import com.example.ai.SolarAlertManager
 import com.example.ai.SolarAlertSettings
+import com.example.ai.SolarSystemPage
 import com.example.ai.SolarTelemetrySnapshot
 import com.example.data.SolarPreferencesRepository
 import com.example.ui.theme.SolarThemeMode
@@ -35,13 +36,19 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class MonitorUiState(
+    val activeSystemPage: SolarSystemPage = SolarSystemPage.MANH_QUAN,
+    val solarIotUrl: String = "",
+    val showSolarIotUrlDialog: Boolean = false,
+    val solarIotDialogOpenImmediately: Boolean = true,
     val currentUrl: String = SolarPortalConfig.HOME_URL,
     val pageTitle: String = "VTSOLAR",
     val isInitialLoad: Boolean = true,
     val isRefreshing: Boolean = false,
     val loadingProgress: Int = 0,
+    val solarIotLoadingProgress: Int = 0,
     val canGoBack: Boolean = false,
     val errorMessage: String? = null,
+    val solarIotErrorMessage: String? = null,
     val isMenuExpanded: Boolean = false,
     val showExitDialog: Boolean = false,
     val isCapturingShare: Boolean = false,
@@ -90,10 +97,12 @@ class MonitorViewModel(
     private val initialVoiceGender = preferencesRepository.getAiVoiceGender()
     private val initialSystemProfile = preferencesRepository.getSystemProfile()
     private val initialGeminiApiKey = preferencesRepository.getGeminiApiKey()
+    private val initialSolarIotUrl = preferencesRepository.getSolarIotUrl()
     private val initialAutoDayNight = preferencesRepository.getAutoDayNightTheme()
     private val initialThemeMode = preferencesRepository.resolveEffectiveThemeMode()
     private val _uiState = MutableStateFlow(
         MonitorUiState(
+            solarIotUrl = initialSolarIotUrl,
             themeMode = initialThemeMode,
             autoDayNightTheme = initialAutoDayNight,
             showInfoHeaderBar = preferencesRepository.getShowInfoHeaderBar(),
@@ -134,6 +143,7 @@ class MonitorViewModel(
                         aiVoiceGender = prefs.aiVoiceGender,
                         systemProfile = prefs.systemProfile,
                         geminiApiKey = prefs.geminiApiKey,
+                        solarIotUrl = prefs.solarIotUrl,
                         aiReport = refreshedReport,
                         fabVerticalFraction = prefs.fabVerticalFraction,
                         fabAnchoredRight = prefs.fabAnchoredRight,
@@ -211,14 +221,118 @@ class MonitorViewModel(
         }
     }
 
-    fun onRefreshStarted(message: String? = null) {
+    fun onSolarIotPageStarted() {
         _uiState.update {
             it.copy(
-                isRefreshing = true,
-                errorMessage = null,
-                loadingProgress = 18,
-                statusBannerMessage = message ?: it.statusBannerMessage,
+                solarIotErrorMessage = null,
+                solarIotLoadingProgress = it.solarIotLoadingProgress.coerceAtLeast(12),
             )
+        }
+    }
+
+    fun onSolarIotProgressChanged(progress: Int) {
+        _uiState.update {
+            it.copy(solarIotLoadingProgress = progress.coerceIn(0, 100))
+        }
+    }
+
+    fun onSolarIotPageFinished() {
+        _uiState.update {
+            it.copy(
+                solarIotLoadingProgress = 100,
+                solarIotErrorMessage = null,
+            )
+        }
+    }
+
+    fun onSolarIotMainFrameError(description: String) {
+        _uiState.update {
+            it.copy(
+                solarIotLoadingProgress = 0,
+                solarIotErrorMessage = description.ifBlank { "Lỗi kết nối trang Solar IOT 3KW" },
+            )
+        }
+    }
+
+    fun onRequestOpenSolarIot(switchedStatusMsg: String) {
+        val currentSavedUrl = _uiState.value.solarIotUrl.trim()
+        if (currentSavedUrl.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    isMenuExpanded = false,
+                    showSolarIotUrlDialog = true,
+                    solarIotDialogOpenImmediately = true,
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    activeSystemPage = SolarSystemPage.SOLAR_IOT,
+                    isMenuExpanded = false,
+                    statusBannerMessage = switchedStatusMsg,
+                )
+            }
+        }
+    }
+
+    fun switchToManhQuanPage(switchedStatusMsg: String? = null) {
+        _uiState.update {
+            it.copy(
+                activeSystemPage = SolarSystemPage.MANH_QUAN,
+                isMenuExpanded = false,
+                statusBannerMessage = switchedStatusMsg ?: it.statusBannerMessage,
+            )
+        }
+    }
+
+    fun openSolarIotUrlSettingsDialog(openImmediatelyAfterSave: Boolean = true) {
+        _uiState.update {
+            it.copy(
+                isMenuExpanded = false,
+                showSolarIotUrlDialog = true,
+                solarIotDialogOpenImmediately = openImmediatelyAfterSave,
+            )
+        }
+    }
+
+    fun dismissSolarIotUrlDialog() {
+        _uiState.update { it.copy(showSolarIotUrlDialog = false) }
+    }
+
+    fun saveSolarIotUrl(
+        normalizedUrl: String,
+        openImmediately: Boolean,
+        savedMsg: String,
+        switchedMsg: String,
+    ) {
+        val saved = preferencesRepository.saveSolarIotUrl(normalizedUrl)
+        _uiState.update { state ->
+            state.copy(
+                solarIotUrl = saved,
+                showSolarIotUrlDialog = false,
+                solarIotErrorMessage = null,
+                activeSystemPage = if (openImmediately) SolarSystemPage.SOLAR_IOT else state.activeSystemPage,
+                statusBannerMessage = if (openImmediately) switchedMsg else savedMsg,
+            )
+        }
+    }
+
+    fun onRefreshStarted(message: String? = null) {
+        _uiState.update {
+            if (it.activeSystemPage == SolarSystemPage.SOLAR_IOT) {
+                it.copy(
+                    solarIotErrorMessage = null,
+                    solarIotLoadingProgress = 18,
+                    statusBannerMessage = message ?: it.statusBannerMessage,
+                )
+            } else {
+                it.copy(
+                    isRefreshing = true,
+                    errorMessage = null,
+                    loadingProgress = 18,
+                    statusBannerMessage = message ?: it.statusBannerMessage,
+                )
+            }
         }
     }
 
@@ -352,10 +466,17 @@ class MonitorViewModel(
         }
     }
 
-    fun onWebTelemetryReceived(rawJson: String) {
-        val snapshot = SolarTelemetrySnapshot.fromJson(rawJson) ?: return
-        val previousHadContent = _uiState.value.latestTelemetry?.hasAnyScreenContent == true
+    fun onWebTelemetryReceived(
+        rawJson: String,
+        sourcePage: SolarSystemPage = SolarSystemPage.MANH_QUAN,
+    ) {
         val currentState = _uiState.value
+        // Ignore background telemetry events from the inactive WebView so Solar IOT & Mạnh Quân never overwrite each other
+        if (sourcePage != currentState.activeSystemPage) return
+
+        val snapshot = SolarTelemetrySnapshot.fromJson(rawJson, fallbackSource = sourcePage) ?: return
+        val previousHadContent = currentState.latestTelemetry?.hasAnyScreenContent == true &&
+            currentState.latestTelemetry.sourceSystem == sourcePage
         val report = SolarAiEngine.analyze(
             telemetry = snapshot,
             weather = currentState.weatherInfo,
@@ -367,7 +488,7 @@ class MonitorViewModel(
                 aiReport = report,
             )
         }
-        if (report.activeAlerts.isNotEmpty()) {
+        if (report.activeAlerts.isNotEmpty() && sourcePage == SolarSystemPage.MANH_QUAN) {
             alertManager.dispatchAlertsIfNeeded(
                 alerts = report.activeAlerts,
                 voiceAlertsEnabled = currentState.alertSettings.voiceAlertsEnabled,

@@ -29,6 +29,7 @@ private const val KEY_AI_VOICE_ALERTS_ENABLED = "ai_voice_alerts_enabled"
 private const val KEY_AI_VOICE_GENDER = "ai_voice_gender"
 private const val KEY_AI_SYSTEM_PROFILE = "ai_system_profile"
 private const val KEY_GEMINI_API_KEY = "gemini_api_key"
+private const val KEY_SOLAR_IOT_URL = "solar_iot_url"
 
 private val Context.solarDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "vtsolar_preferences",
@@ -43,6 +44,7 @@ data class SolarUserPreferences(
     val aiVoiceGender: SolarAiVoiceGender = SolarAiVoiceGender.FEMALE,
     val systemProfile: String = DEFAULT_SOLAR_SYSTEM_PROFILE,
     val geminiApiKey: String = "",
+    val solarIotUrl: String = "",
     val fabVerticalFraction: Float = 0.04f,
     val fabAnchoredRight: Boolean = true,
 )
@@ -160,6 +162,18 @@ class SolarPreferencesRepository(
         return cleaned
     }
 
+    fun getSolarIotUrl(): String {
+        return themePrefs.getString(KEY_SOLAR_IOT_URL, "")?.trim().orEmpty()
+    }
+
+    fun saveSolarIotUrl(rawUrl: String): String {
+        val cleaned = rawUrl.trim()
+        themePrefs.edit()
+            .putString(KEY_SOLAR_IOT_URL, cleaned)
+            .apply()
+        return cleaned
+    }
+
     val preferencesFlow: Flow<SolarUserPreferences> = context.solarDataStore.data
         .catch { exception ->
             if (exception is IOException) {
@@ -193,6 +207,7 @@ class SolarPreferencesRepository(
                 aiVoiceGender = getAiVoiceGender(),
                 systemProfile = getSystemProfile(),
                 geminiApiKey = getGeminiApiKey(),
+                solarIotUrl = getSolarIotUrl(),
                 fabVerticalFraction = (prefs[Keys.FAB_VERTICAL_FRACTION] ?: 0.04f)
                     .coerceIn(0.02f, 0.88f),
                 fabAnchoredRight = prefs[Keys.FAB_ANCHORED_RIGHT] ?: true,
@@ -229,6 +244,56 @@ class SolarPreferencesRepository(
             } else {
                 SolarThemeMode.ASH_GRAY_3D
             }
+        }
+
+        /**
+         * Normalizes and strictly validates a user-provided Solar IOT URL.
+         * Allows only `http://` and `https://` schemes with a valid non-empty host
+         * (rejecting dangerous schemes such as `javascript:`, `file:`, `data:`, `content:`).
+         */
+        fun normalizeAndValidateSolarIotUrl(rawInput: String): String? {
+            val cleaned = rawInput
+                .trim()
+                .removeSurrounding("\"")
+                .removeSurrounding("'")
+                .replace("\n", "")
+                .replace("\r", "")
+                .trim()
+            if (cleaned.isEmpty() || cleaned.any { it.isWhitespace() }) return null
+
+            val lower = cleaned.lowercase()
+            val candidate = when {
+                lower.startsWith("https://") || lower.startsWith("http://") -> cleaned
+                cleaned.contains("://") -> return null
+                Regex("^[a-zA-Z][a-zA-Z0-9+.-]*:").containsMatchIn(cleaned) &&
+                    !Regex("^(\\d{1,3}\\.){3}\\d{1,3}:\\d+").containsMatchIn(cleaned) &&
+                    !lower.startsWith("localhost:") -> return null
+                else -> {
+                    val isLocal = lower.startsWith("localhost") ||
+                        lower.startsWith("127.") ||
+                        lower.startsWith("192.168.") ||
+                        lower.startsWith("10.") ||
+                        Regex("^172\\.(1[6-9]|2\\d|3[0-1])\\.").containsMatchIn(lower)
+                    if (isLocal) "http://$cleaned" else "https://$cleaned"
+                }
+            }
+
+            val parsed = runCatching { android.net.Uri.parse(candidate) }.getOrNull() ?: return null
+            val scheme = parsed.scheme?.lowercase().orEmpty()
+            val host = parsed.host?.trim().orEmpty()
+            if (scheme != "http" && scheme != "https") return null
+            if (host.isEmpty()) return null
+            val isValidHost = host.equals("localhost", ignoreCase = true) ||
+                host.contains(".")
+            if (!isValidHost) return null
+            return candidate
+        }
+
+        fun extractDisplayHost(url: String): String {
+            if (url.isBlank()) return ""
+            return runCatching {
+                android.net.Uri.parse(url).host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+            }.getOrNull() ?: url.removePrefix("https://").removePrefix("http://").substringBefore("/")
         }
     }
 }
